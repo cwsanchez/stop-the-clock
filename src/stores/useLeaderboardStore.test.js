@@ -14,6 +14,7 @@ const mockSupabase = {
 jest.mock('../lib/supabaseClient', () => ({
   __esModule: true,
   supabase: mockSupabase,
+  supabaseConfigured: true,
   forceReconnect: jest.fn(),
   checkAndRecoverHealth: jest.fn(async () => ({ healthy: false, recreated: true })),
 }));

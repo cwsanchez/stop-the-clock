@@ -16,15 +16,16 @@ import FeverRulesPanel from '../FeverRulesPanel/FeverRulesPanel';
 import FeverEndScreen from '../FeverEndScreen/FeverEndScreen';
 import JourneyMode from '../JourneyMode/JourneyMode';
 
-import useTimerStore from '../../stores/useTimerStore';
+import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
 import useLeaderboardStore from '../../stores/useLeaderboardStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useJourneyStore from '../../stores/useJourneyStore';
 import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
-import { isStopSuccess, formatTime } from '../../utils/formatTime';
-import { checkAndRecoverHealth } from '../../lib/supabaseClient';
+import { isStopSuccess } from '../../utils/formatTime';
+import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseClient';
+import { handlePrimaryActionKey } from '../../utils/pressHandlers';
 function GameMessage() {
   const { phase } = useTimerStore();
   const { lastResult, mode, feverRunActive, feverEnded, currentMultiplier } = useGameStore();
@@ -97,7 +98,7 @@ function GameMessage() {
 }
 
 export default function App() {
-  const { startTimer, stopTimer, resetTimer, elapsedMs, phase } = useTimerStore();
+  const { startTimer, stopTimer, resetTimer, phase } = useTimerStore();
   const {
     mode, score, incrementScore, failAttempt, resetGame, setPersonalBest,
     isNewBest, clearResult,
@@ -133,8 +134,15 @@ export default function App() {
   }, [initialize]);
 
   useEffect(() => {
+    if (!supabaseConfigured) return;
     fetchAllLeaderboards();
   }, [fetchAllLeaderboards]);
+
+  // Space / Enter press the on-screen primary action (Start / Stop / HIT!).
+  useEffect(() => {
+    window.addEventListener('keydown', handlePrimaryActionKey);
+    return () => window.removeEventListener('keydown', handlePrimaryActionKey);
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -157,6 +165,9 @@ export default function App() {
   //   3. Refetch leaderboards + flush any queued score submission after
   //      a successful health check.
   useEffect(() => {
+    // Offline mode: nothing to probe or recover.
+    if (!supabaseConfigured) return undefined;
+
     let timerId = null;
     let cancelled = false;
 
@@ -220,7 +231,7 @@ export default function App() {
   // session that died before we could write to Supabase.
   const didFlushOnMountRef = useRef(false);
   useEffect(() => {
-    if (didFlushOnMountRef.current) return;
+    if (!supabaseConfigured || didFlushOnMountRef.current) return;
     didFlushOnMountRef.current = true;
     if (hasPendingSubmit) {
       flushPendingSubmit();
@@ -318,9 +329,12 @@ export default function App() {
   }, [isFever, clearResult, startTimer, resetFever, resetTimerLoop, resetTimer, startFeverRun]);
 
   const handleStop = useCallback(() => {
-    const success = isStopSuccess(elapsedMs, mode);
-    const { centiseconds } = formatTime(elapsedMs);
-    stopTimer(success);
+    if (!useTimerStore.getState().running) return;
+    // Judge the exact moment of input, not the last painted frame, and
+    // freeze the display on that same value.
+    const judgedMs = getElapsedNow();
+    const success = isStopSuccess(judgedMs, mode);
+    stopTimer(success, judgedMs);
 
     if (success) {
       incrementScore();
@@ -336,19 +350,19 @@ export default function App() {
       failAttempt();
       playFail();
     }
-  }, [elapsedMs, mode, stopTimer, incrementScore, failAttempt, playSuccess, playFail, playNewBest, fireConfetti]);
+  }, [mode, stopTimer, incrementScore, failAttempt, playSuccess, playFail, playNewBest, fireConfetti]);
 
   const handleFeverHit = useCallback(() => {
     if (!feverRunActive) return;
 
-    const currentMs = useTimerStore.getState().elapsedMs;
+    const currentMs = getElapsedNow();
     const cs = Math.floor(currentMs / 10) % 100;
     const isPerfect = cs === 0;
     const isNearHit = cs <= 5 || cs >= 95;
 
     if (!isPerfect && !isNearHit) {
       endFeverRun(currentMs);
-      stopTimer(false);
+      stopTimer(false, currentMs);
       playFeverEnd();
       return;
     }

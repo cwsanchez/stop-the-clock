@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { Swords, Heart, Zap, Shield, Play } from 'lucide-react';
-import useTimerStore from '../../stores/useTimerStore';
+import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
 import useJourneyStore, { POWERUPS, OBJECTIVES, SPECIAL_BOSSES } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useSound from '../../hooks/useSound';
 import { formatTime } from '../../utils/formatTime';
+import { pressHandlers } from '../../utils/pressHandlers';
 import JourneyEndScreen from './JourneyEndScreen';
 import JourneyRulesPanel from './JourneyRulesPanel';
 
@@ -162,7 +163,7 @@ function FloatingTarget({ target, onCollect }) {
 
   return (
     <button
-      onClick={handleClick}
+      {...pressHandlers(handleClick)}
       className="absolute z-30 flex flex-col items-center cursor-pointer group"
       style={{
         [target.side]: '4%',
@@ -437,6 +438,7 @@ function DifficultySelect({ onSelect, onStart }) {
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.95 }}
         onClick={onStart}
+        data-primary-action=""
         className="flex items-center gap-2 px-8 py-4 rounded-2xl border font-mono uppercase tracking-wider text-purple-300 bg-purple-500/10 border-purple-500/40 hover:bg-purple-500/20 hover:shadow-[0_0_20px_rgba(168,85,247,0.3)] transition-all"
       >
         <Play size={20} />
@@ -476,6 +478,8 @@ function SpecialBossOfferModal({ offer, onAccept, onDecline }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      role="dialog"
+      aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
     >
       <motion.div
@@ -712,7 +716,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
 
   const handleJourneyEnd = useCallback((ms) => {
     endJourney(ms);
-    stopTimer(false);
+    stopTimer(false, ms);
     playFeverEnd();
   }, [endJourney, stopTimer, playFeverEnd]);
 
@@ -858,7 +862,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   const handleHit = useCallback(() => {
     if (!journeyActive) return;
 
-    const currentMs = useTimerStore.getState().elapsedMs;
+    // Judge the exact moment of input, not the last painted frame.
+    const currentMs = getElapsedNow();
     const cs = Math.floor(currentMs / 10) % 100;
     const tolerance = getTolerance();
 
@@ -911,7 +916,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   }, [journeyActive, getTolerance, journeyHit, journeyMiss, handleJourneyEnd, playFeverHit, playFeverPerfect, playMultiplierChime, playLifeLost, playShieldBreak, playBossDefeat]);
 
   const handleCollectTarget = useCallback((targetId) => {
-    const currentMs = useTimerStore.getState().elapsedMs;
+    const currentMs = getElapsedNow();
     const result = collectTarget(targetId, currentMs);
     if (result) {
       playPowerUp();
@@ -1083,7 +1088,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         {journeyActive && (
           <div className="mt-8">
             <button
-              onClick={handleHit}
+              {...pressHandlers(handleHit)}
+              data-primary-action=""
               className="flex items-center gap-2 px-8 py-4 text-base rounded-2xl border font-mono uppercase tracking-wider text-purple-300 bg-purple-500/20 border-purple-500/50 hover:bg-purple-500/30 hover:shadow-[0_0_25px_rgba(168,85,247,0.4)] hover:scale-105 active:scale-95 transition-all"
             >
               <Zap size={22} />

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { supabase, checkAndRecoverHealth } from '../lib/supabaseClient';
+import { supabase, supabaseConfigured, checkAndRecoverHealth } from '../lib/supabaseClient';
 
 const INIT_TIMEOUT_MS = 5_000;
 
@@ -24,6 +24,12 @@ const useAuthStore = create((set, get) => ({
   clearError: () => set({ authError: null }),
 
   initialize: async () => {
+    // Offline/guest mode: no Supabase configured, so there is no session.
+    if (!supabaseConfigured) {
+      set({ loading: false });
+      return;
+    }
+
     let session = null;
     try {
       const result = await withTimeout(supabase.auth.getSession(), INIT_TIMEOUT_MS);

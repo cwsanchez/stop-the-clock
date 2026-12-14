@@ -3,9 +3,9 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl = process.env.REACT_APP_SUPABASE_URL;
 const supabaseAnonKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error('Missing REACT_APP_SUPABASE_URL or REACT_APP_SUPABASE_ANON_KEY');
-}
+// When the env vars are missing we run in offline/guest mode: no client is
+// created, and callers must check `supabaseConfigured` before using it.
+export const supabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -34,7 +34,7 @@ function buildClient() {
   });
 }
 
-let _instance = buildClient();
+let _instance = supabaseConfigured ? buildClient() : null;
 
 // Callbacks registered via `onAuthStateChange` need to survive client
 // recreations. We keep them here and re-register them every time we
@@ -112,7 +112,7 @@ export const supabase = new Proxy(
 let _recreating = false;
 
 export function recreateClient(reason = 'unknown') {
-  if (_recreating) return;
+  if (!supabaseConfigured || _recreating) return;
   _recreating = true;
 
   const old = _instance;
@@ -143,6 +143,7 @@ export function forceReconnect() {
 }
 
 export function cleanupClient() {
+  if (!supabaseConfigured) return;
   try {
     _instance.removeAllChannels();
   } catch (_) {
@@ -156,6 +157,7 @@ export function cleanupClient() {
 const HEALTH_TIMEOUT_MS = 3_000;
 
 export async function checkAndRecoverHealth(reason = 'health-check') {
+  if (!supabaseConfigured) return { healthy: false, recreated: false };
   let timeoutId;
   const timeoutPromise = new Promise((_, reject) => {
     timeoutId = setTimeout(

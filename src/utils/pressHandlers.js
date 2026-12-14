@@ -1,0 +1,74 @@
+// After a press is handled on pointerdown, the browser still sends a click
+// when the finger/button is released. That click lands on whatever is under
+// the pointer *now* (e.g. the Reset button that replaced Stop), so swallow
+// the one click that ends this gesture. Browsers don't always send that click
+// (e.g. when the pressed button was removed), so the guard also disarms on
+// the next pointerdown: any genuine new click starts with one.
+function swallowTrailingClick(pointerId) {
+  let timer = null;
+  const cleanup = () => {
+    window.removeEventListener('click', onClick, true);
+    window.removeEventListener('pointerup', onUp, true);
+    window.removeEventListener('pointercancel', cleanup, true);
+    window.removeEventListener('pointerdown', cleanup, true);
+    clearTimeout(timer);
+  };
+  const onClick = (ev) => {
+    if (ev.detail === 0) return; // keyboard / programmatic, not our gesture
+    ev.preventDefault();
+    ev.stopPropagation();
+    cleanup();
+  };
+  const onUp = (ev) => {
+    if (ev.pointerId !== pointerId) return;
+    timer = setTimeout(cleanup, 1000); // safety net; the click follows pointerup at once
+  };
+  window.addEventListener('click', onClick, true);
+  window.addEventListener('pointerup', onUp, true);
+  window.addEventListener('pointercancel', cleanup, true);
+  window.addEventListener('pointerdown', cleanup, true);
+}
+
+// Props for buttons whose timing matters (Stop / HIT! / power-up targets).
+// Pointer input fires on press (pointerdown) so touch registers immediately
+// instead of on release. Keyboard or programmatic activation still arrives
+// as a click with `detail === 0`, so we accept that; the trailing click that
+// follows a real pointer press is swallowed.
+export function pressHandlers(onPress) {
+  return {
+    onPointerDown: (e) => {
+      if (e.button !== 0) return;
+      swallowTrailingClick(e.pointerId);
+      onPress(e);
+    },
+    onClick: (e) => {
+      if (e.detail === 0) onPress(e);
+    },
+  };
+}
+
+// Space / Enter trigger the on-screen primary action button (marked with
+// `data-primary-action`) unless something else should own the key: a text
+// field, an open modal, or a different focused control.
+export function handlePrimaryActionKey(e) {
+  if (e.key !== ' ' && e.key !== 'Enter') return;
+  if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (document.querySelector('[aria-modal="true"]')) return;
+
+  const primary = document.querySelector('[data-primary-action]');
+  if (!primary || primary.disabled) return;
+
+  const active = document.activeElement;
+  const focusIsFree =
+    !active ||
+    active === document.body ||
+    active === primary ||
+    !active.closest('input, textarea, select, button, a[href], [contenteditable=""], [contenteditable="true"], [role="button"], [tabindex]');
+  if (!focusIsFree) return;
+
+  // preventDefault stops page scroll on Space and the browser's own
+  // (keyup-delayed for Space) activation of a focused primary button,
+  // so the action fires exactly once, on key press.
+  e.preventDefault();
+  primary.click();
+}
