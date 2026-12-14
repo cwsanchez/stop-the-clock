@@ -1,34 +1,31 @@
 import { useRef, useCallback, useEffect } from 'react';
-import useTimerStore from '../stores/useTimerStore';
+import useTimerStore, { timerClock, getElapsedNow } from '../stores/useTimerStore';
 
 export default function useTimer() {
   const { running, setElapsedMs } = useTimerStore();
-  const startTimeRef = useRef(null);
-  const baseElapsedRef = useRef(0);
   const rafRef = useRef(null);
 
   const tick = useCallback(() => {
-    if (startTimeRef.current !== null) {
-      const now = performance.now();
-      const elapsed = baseElapsedRef.current + (now - startTimeRef.current);
-      setElapsedMs(elapsed);
+    if (timerClock.startTime !== null) {
+      setElapsedMs(getElapsedNow());
     }
     rafRef.current = requestAnimationFrame(tick);
   }, [setElapsedMs]);
 
   useEffect(() => {
     if (running) {
-      startTimeRef.current = performance.now();
+      timerClock.startTime = performance.now();
       rafRef.current = requestAnimationFrame(tick);
     } else {
       if (rafRef.current) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
-      if (startTimeRef.current !== null) {
-        const now = performance.now();
-        baseElapsedRef.current += now - startTimeRef.current;
-        startTimeRef.current = null;
+      // stopTimer() normally freezes the clock already; this covers any
+      // path that flips `running` off without going through it.
+      if (timerClock.startTime !== null) {
+        timerClock.baseElapsed = getElapsedNow();
+        timerClock.startTime = null;
       }
     }
 
@@ -40,8 +37,8 @@ export default function useTimer() {
   }, [running, tick]);
 
   const reset = useCallback(() => {
-    startTimeRef.current = null;
-    baseElapsedRef.current = 0;
+    timerClock.startTime = null;
+    timerClock.baseElapsed = 0;
     setElapsedMs(0);
   }, [setElapsedMs]);
 

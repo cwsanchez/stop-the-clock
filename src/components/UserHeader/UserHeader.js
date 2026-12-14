@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { LogIn, LogOut, User, Ghost, Pencil } from 'lucide-react';
 import useAuthStore from '../../stores/useAuthStore';
 import ProfileModal from '../ProfileModal/ProfileModal';
+import { supabaseConfigured } from '../../lib/supabaseClient';
 
 export default function UserHeader() {
   const { user, profile, signOut, setShowAuthModal } = useAuthStore();
@@ -49,15 +50,17 @@ export default function UserHeader() {
             exit={{ opacity: 0, x: 10 }}
             className="flex items-center gap-2"
           >
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => setShowAuthModal(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-neon-cyan/10 border border-neon-cyan/30 rounded-lg text-neon-cyan text-sm font-mono hover:bg-neon-cyan/20 transition-colors"
-            >
-              <LogIn size={14} />
-              Sign In
-            </motion.button>
+            {supabaseConfigured && (
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => setShowAuthModal(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-neon-cyan/10 border border-neon-cyan/30 rounded-lg text-neon-cyan text-sm font-mono hover:bg-neon-cyan/20 transition-colors"
+              >
+                <LogIn size={14} />
+                Sign In
+              </motion.button>
+            )}
             <div className="flex items-center gap-1.5 px-3 py-2 text-gray-600 text-xs font-mono">
               <Ghost size={14} />
               Guest

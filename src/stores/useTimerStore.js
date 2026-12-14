@@ -1,5 +1,19 @@
 import { create } from 'zustand';
 
+// Exact clock bookkeeping for the running timer. `useTimer` writes these
+// when the timer starts/stops/resets; `getElapsedNow()` reads them so input
+// handlers can judge the real moment of input instead of the last painted
+// frame (`elapsedMs` is only updated once per animation frame).
+export const timerClock = {
+  startTime: null, // performance.now() when the current run segment began
+  baseElapsed: 0, // ms accumulated before the current run segment
+};
+
+export function getElapsedNow() {
+  if (timerClock.startTime === null) return timerClock.baseElapsed;
+  return timerClock.baseElapsed + (performance.now() - timerClock.startTime);
+}
+
 const useTimerStore = create((set) => ({
   elapsedMs: 0,
   running: false,
@@ -9,13 +23,21 @@ const useTimerStore = create((set) => ({
   setRunning: (running) => set({ running }),
   setPhase: (phase) => set({ phase }),
 
+  getElapsedNow,
+
   startTimer: () => set({ running: true, phase: 'running' }),
 
-  stopTimer: (wasSuccess) =>
+  // Freezes the clock at `judgedMs` (the exact value that was scored) so the
+  // frozen display matches the judgement. Defaults to the exact time now.
+  stopTimer: (wasSuccess, judgedMs = getElapsedNow()) => {
+    timerClock.baseElapsed = judgedMs;
+    timerClock.startTime = null;
     set({
+      elapsedMs: judgedMs,
       running: false,
       phase: wasSuccess ? 'stopped-success' : 'stopped-fail',
-    }),
+    });
+  },
 
   resetTimer: () =>
     set({ elapsedMs: 0, running: false, phase: 'idle' }),

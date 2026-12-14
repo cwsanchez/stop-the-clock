@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   supabase,
+  supabaseConfigured,
   forceReconnect,
   checkAndRecoverHealth,
 } from '../lib/supabaseClient';
@@ -130,6 +131,7 @@ const useLeaderboardStore = create((set, get) => ({
     set({ classicLeaderboard: [], weenieLeaderboard: [], feverLeaderboard: [], journeyLeaderboard: [] }),
 
   fetchLeaderboard: async (mode) => {
+    if (!supabaseConfigured) return [];
     set({ loading: true });
 
     const { period } = get();
@@ -194,6 +196,9 @@ const useLeaderboardStore = create((set, get) => ({
   },
 
   submitScore: async (userId, mode, score, bestStreak) => {
+    if (!supabaseConfigured) {
+      return { rateLimited: false, isNewHigh: false, failed: true, queued: false };
+    }
     const now = Date.now();
     const { lastSubmitTime } = get();
     if (now - lastSubmitTime < RATE_LIMIT_MS) {
@@ -269,6 +274,7 @@ const useLeaderboardStore = create((set, get) => ({
   },
 
   flushPendingSubmit: async () => {
+    if (!supabaseConfigured) return { flushed: false };
     const pending = loadPendingSubmit();
     if (!pending || !pending.userId) return { flushed: false };
 
@@ -299,7 +305,7 @@ const useLeaderboardStore = create((set, get) => ({
   },
 
   fetchUserScores: async (userId, mode) => {
-    if (!userId) return { highScore: 0, bestStreak: 0 };
+    if (!supabaseConfigured || !userId) return { highScore: 0, bestStreak: 0 };
 
     const doQuery = () =>
       supabase

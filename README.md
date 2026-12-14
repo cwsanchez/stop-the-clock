@@ -1,6 +1,8 @@
 # ⏱️ Stop the Clock!
 
-A precision-timing game where milliseconds decide everything. Built with **React 18**, **Zustand**, **Framer Motion**, and **Supabase**.
+A precision-timing game where milliseconds decide everything. Built with **React 18**, **Zustand**, **Framer Motion**, and (optionally) **Supabase**.
+
+> **Runs offline out of the box.** With no `.env`, all four modes are fully playable as a guest. Supabase is only needed for accounts and leaderboards.
 
 > Hit the timer **exactly** when the centiseconds reach `:00`. Chain perfect stops, ride multiplier waves, defeat bosses, and climb the global leaderboard.
 
@@ -8,13 +10,15 @@ A precision-timing game where milliseconds decide everything. Built with **React
 
 ## 🎮 How to Play
 
-1. **Sign in** with email + password to save scores, or play as a **guest** (scores won't be submitted).
+1. **Sign in** with email + password to save scores, or play as a **guest** (scores won't be submitted). Without Supabase configured the app is guest-only and the Sign In button is hidden.
 2. **Pick a mode** from the top bar — Classic, Weenie Hut Jr, Fever, or Journey.
 3. **Start** the timer and watch the centiseconds fly.
 4. **Stop / Hit** when the display reads **:00** (or within tolerance, depending on mode).
 5. **Submit** your score to the global leaderboard when you're done.
 
-**Tip:** The timer uses `requestAnimationFrame` + `performance.now()` for sub-millisecond precision — no cheating with slow intervals!
+**Tip:** Press **Space** or **Enter** to Start / Stop / HIT! (when no text field or dialog has focus). On touch screens, Stop and HIT! register the moment your finger goes down.
+
+**Fair timing:** The display is redrawn every animation frame, but every Stop / HIT! is judged on the exact `performance.now()` time of the input event, not the last painted frame — so a `:00` can't slip between frames. When the clock stops, it freezes on exactly the value that was judged.
 
 ---
 
@@ -63,10 +67,10 @@ An endurance gauntlet with lives, difficulty tiers, progressive mini-bosses, run
 
 | Phase | Button | Action |
 |---|---|---|
-| Idle | **Start** | Begin the timer |
-| Running (Classic/Weenie) | **Stop** | Attempt to stop at `:00` |
-| Running (Fever) | **HIT!** | Register a hit |
-| Running (Journey) | **HIT!** | Register a hit |
+| Idle | **Start** (Space / Enter) | Begin the timer |
+| Running (Classic/Weenie) | **Stop** (Space / Enter) | Attempt to stop at `:00` |
+| Running (Fever) | **HIT!** (Space / Enter) | Register a hit |
+| Running (Journey) | **HIT!** (Space / Enter) | Register a hit |
 | Success (Classic/Weenie) | **Chain** | Restart timer, keep streak |
 | Any stopped state | **Submit** | Push score to leaderboard |
 | Any stopped state | **Reset** | Clear score and restart |
@@ -113,7 +117,8 @@ finalScore     = (rawScore + bossBonus + objectiveBonus) × max(efficiency, 0.01
 - **Supabase Auth** — Email/password sign-up, guest mode for casual play
 - **Global Leaderboards** — Separate tab per mode (top 50 each), auto-refresh every 30 s
 - **Per-User Scores** — High score + best streak saved per mode in Supabase
-- **Precision Timer** — `requestAnimationFrame` + `performance.now()`
+- **Precision Timer** — `requestAnimationFrame` display + inputs judged on exact `performance.now()` at the moment of input
+- **Offline Play** — no backend required; Supabase only adds accounts + leaderboards
 - **Dark Neon Theme** — Glowing timer, neon accents, parallax backgrounds
 - **Sound Effects** — Oscillator-based chimes for success, fail, new-best, multiplier bumps
 - **Confetti** — Canvas Confetti particle explosions on personal bests and boss defeats
@@ -154,7 +159,7 @@ useLeaderboardStore ◄─► Supabase Postgres (scores, profiles)
 
 | Store | Purpose |
 |---|---|
-| `useTimerStore` | Elapsed time, running state, phase (`idle` / `running` / `stopped-success` / `stopped-fail`) |
+| `useTimerStore` | Elapsed time, running state, phase (`idle` / `running` / `stopped-success` / `stopped-fail`); `getElapsedNow()` for the exact time at input |
 | `useGameStore` | Mode, score, personal best, Fever multiplier / total / efficiency |
 | `useJourneyStore` | Lives, mini-bosses, objectives, power-ups, floating targets, difficulty, Journey scoring |
 | `useLeaderboardStore` | Leaderboard fetch/submit, rate limiting, retries |
@@ -166,7 +171,7 @@ useLeaderboardStore ◄─► Supabase Postgres (scores, profiles)
 |---|---|---|
 | `profiles` | `id`, `display_name` | User display names |
 | `scores` | `user_id`, `mode`, `high_score`, `best_streak`, `updated_at` | Per-user high score per mode |
-| `leaderboard_daily` | (view) | Leaderboard query view |
+| `leaderboard_daily` | (view) | Daily leaderboard + per-user score reads (required; definition not included in this repo — see Supabase Setup) |
 
 The daily leaderboard resets at midnight UTC. UI shows "Daily reset in Xh Ym".
 
@@ -192,7 +197,7 @@ The daily leaderboard resets at midnight UTC. UI shows "Daily reset in Xh Ym".
 ### Prerequisites
 
 - **Node.js** 16+ and **npm** 8+
-- A **Supabase** project ([supabase.com](https://supabase.com))
+- *(Optional)* A **Supabase** project ([supabase.com](https://supabase.com)) — only for accounts and leaderboards
 
 ### 1. Clone & Install
 
@@ -202,18 +207,22 @@ cd js-react
 npm install
 ```
 
-### 2. Environment Variables
+### 2. Environment Variables (optional)
 
-Create a `.env` file in the project root:
+Skip this step to play offline: without these variables the app runs in guest mode, hides Sign In, and shows "Leaderboards need Supabase — playing offline" in the leaderboard panel.
+
+To enable accounts and leaderboards, create a `.env` file in the project root (it is gitignored — never commit it):
 
 ```env
 REACT_APP_SUPABASE_URL=https://your-project.supabase.co
 REACT_APP_SUPABASE_ANON_KEY=your-anon-key
 ```
 
-### 3. Supabase Setup
+### 3. Supabase Setup (optional)
 
 Run the following SQL in your Supabase SQL Editor:
+
+> **Note:** the app also reads from a `leaderboard_daily` **view** (daily leaderboard tab, personal-best lookups, and the pre-submit read in `submitScore`). That view is **required** for leaderboards to work, but its definition is **not** included in this repo — create it to match the columns the client selects (`user_id`, `mode`, `high_score`, `best_streak`, `updated_at`, `last_submit`, and a `profiles(display_name)` relation).
 
 ```sql
 -- Profiles table
@@ -273,7 +282,7 @@ CI=true npm test   # Run tests (non-interactive)
 ```
 src/
 ├── lib/
-│   └── supabaseClient.js          # Supabase client singleton + reconnect helper
+│   └── supabaseClient.js          # Supabase client singleton + reconnect helper (`supabaseConfigured` flag)
 ├── stores/
 │   ├── useTimerStore.js            # Timer elapsed time & phase (Zustand)
 │   ├── useGameStore.js             # Game mode, score, Fever state (Zustand)
@@ -284,7 +293,8 @@ src/
 │   ├── useTimer.js                 # requestAnimationFrame timer loop
 │   └── useSound.js                 # Web Audio API oscillator-based SFX
 ├── utils/
-│   └── formatTime.js               # Time formatting + success-check with mode tolerance
+│   ├── formatTime.js               # Time formatting + success-check with mode tolerance
+│   └── pressHandlers.js            # Press-on-pointerdown + Space/Enter primary-action helpers
 ├── components/
 │   ├── App/App.js                  # Root layout, game orchestration, mode router
 │   ├── Timer/Timer.js              # Large animated timer display

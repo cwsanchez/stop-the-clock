@@ -4,6 +4,7 @@ import { Trophy, Medal, Flame, Baby, Zap, Swords, Clock } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import useLeaderboardStore from '../../stores/useLeaderboardStore';
 import useAuthStore from '../../stores/useAuthStore';
+import { supabaseConfigured } from '../../lib/supabaseClient';
 
 function RankBadge({ rank }) {
   if (rank === 1) return <span className="text-lg">{'\u{1F947}'}</span>;
@@ -113,7 +114,12 @@ export default function Leaderboard({ iconsOnly = false }) {
         ))}
       </div>
 
-      {loading ? (
+      {!supabaseConfigured ? (
+        <div className="text-center py-8 text-gray-600 text-sm font-mono">
+          <Medal size={24} className="mx-auto mb-2 opacity-50" />
+          Leaderboards need Supabase — playing offline
+        </div>
+      ) : loading ? (
         <div className="text-center py-8">
           <div className="inline-block w-5 h-5 border-2 border-gray-700 border-t-neon-cyan rounded-full animate-spin" />
         </div>

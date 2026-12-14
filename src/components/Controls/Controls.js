@@ -4,8 +4,9 @@ import { Play, Square, RotateCcw, Trophy, Zap } from 'lucide-react';
 import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
 import useAuthStore from '../../stores/useAuthStore';
+import { pressHandlers } from '../../utils/pressHandlers';
 
-function ActionButton({ onClick, icon: Icon, label, variant = 'default', disabled = false, size = 'normal' }) {
+function ActionButton({ onClick, icon: Icon, label, variant = 'default', disabled = false, size = 'normal', onPress, primary = false }) {
   const variants = {
     start: 'bg-neon-cyan/10 border-neon-cyan/50 text-neon-cyan hover:bg-neon-cyan/20 hover:shadow-neon-cyan',
     'start-weenie': 'bg-amber-400/10 border-amber-400/50 text-amber-400 hover:bg-amber-400/20',
@@ -27,7 +28,8 @@ function ActionButton({ onClick, icon: Icon, label, variant = 'default', disable
     <motion.button
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.95 }}
-      onClick={onClick}
+      {...(onPress ? pressHandlers(onPress) : { onClick })}
+      data-primary-action={primary ? '' : undefined}
       disabled={disabled}
       className={`flex items-center gap-2 ${sizeClass} border font-mono uppercase tracking-wider transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed ${variants[variant]}`}
     >
@@ -65,17 +67,19 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
                 label="Start Fever"
                 variant="start-fever"
                 size="large"
+                primary
               />
             </div>
           )}
           {feverRunActive && phase === 'running' && (
             <div className="absolute inset-0 flex items-center justify-center">
               <ActionButton
-                onClick={onFeverHit}
+                onPress={onFeverHit}
                 icon={Zap}
                 label="HIT!"
                 variant="fever-hit"
                 size="large"
+                primary
               />
             </div>
           )}
@@ -118,11 +122,12 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
           icon={Play}
           label="Start"
           variant={isWeenie ? 'start-weenie' : 'start'}
+          primary
         />
       )}
 
       {!isFever && phase === 'running' && (
-        <ActionButton onClick={onStop} icon={Square} label="Stop" variant="stop" />
+        <ActionButton onPress={onStop} icon={Square} label="Stop" variant="stop" primary />
       )}
 
       {!isFever && phase === 'stopped-success' && (

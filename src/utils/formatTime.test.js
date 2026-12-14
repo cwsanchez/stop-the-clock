@@ -1,0 +1,82 @@
+import { formatTime, isStopSuccess, isCentisecondsZero } from './formatTime';
+
+// ms value whose centiseconds digit is `cs` (inside a later second, so
+// we're not just testing 0).
+const at = (cs, seconds = 3) => seconds * 1000 + cs * 10;
+
+describe('formatTime', () => {
+  test('zero', () => {
+    expect(formatTime(0)).toEqual({
+      minutes: '00',
+      seconds: '00',
+      centiseconds: '00',
+      raw: { minutes: 0, seconds: 0, centiseconds: 0 },
+    });
+  });
+
+  test('pads and splits minutes / seconds / centiseconds', () => {
+    const t = formatTime(65_430); // 1:05.43
+    expect([t.minutes, t.seconds, t.centiseconds]).toEqual(['01', '05', '43']);
+  });
+
+  test('floors partial centiseconds instead of rounding up', () => {
+    expect(formatTime(1_999).centiseconds).toBe('99');
+    expect(formatTime(1_999).seconds).toBe('01');
+    expect(formatTime(2_000).centiseconds).toBe('00');
+    expect(formatTime(9.99).centiseconds).toBe('00');
+  });
+
+  test('rolls seconds over into minutes', () => {
+    const t = formatTime(59_999);
+    expect([t.minutes, t.seconds, t.centiseconds]).toEqual(['00', '59', '99']);
+    const u = formatTime(60_000);
+    expect([u.minutes, u.seconds, u.centiseconds]).toEqual(['01', '00', '00']);
+  });
+});
+
+describe('isStopSuccess — classic (exact :00)', () => {
+  test.each([
+    [99, false],
+    [0, true],
+    [1, false],
+    [50, false],
+  ])('cs %i → %s', (cs, expected) => {
+    expect(isStopSuccess(at(cs), 'classic')).toBe(expected);
+  });
+
+  test('sub-centisecond times inside :00 still count', () => {
+    expect(isStopSuccess(3_000, 'classic')).toBe(true);
+    expect(isStopSuccess(3_009.9, 'classic')).toBe(true);
+    expect(isStopSuccess(3_010, 'classic')).toBe(false);
+    expect(isStopSuccess(2_999.9, 'classic')).toBe(false);
+  });
+});
+
+describe('isStopSuccess — weenie (±5 cs)', () => {
+  test.each([
+    [94, false],
+    [95, true],
+    [96, true],
+    [99, true],
+    [0, true],
+    [1, true],
+    [5, true],
+    [6, false],
+    [50, false],
+  ])('cs %i → %s', (cs, expected) => {
+    expect(isStopSuccess(at(cs), 'weenie')).toBe(expected);
+  });
+});
+
+describe('isCentisecondsZero', () => {
+  test.each([
+    [0, true],
+    [3_000, true],
+    [3_009.9, true],
+    [3_010, false],
+    [2_990, false],
+    [2_999.9, false],
+  ])('%p ms → %s', (ms, expected) => {
+    expect(isCentisecondsZero(ms)).toBe(expected);
+  });
+});

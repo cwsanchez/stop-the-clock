@@ -142,4 +142,24 @@ describe('supabaseClient Proxy + recoverable client', () => {
     const after = createClient.mock.calls.length;
     expect(after).toBe(before + 1);
   });
+
+  test('missing env vars do not throw: offline mode with no client', async () => {
+    delete process.env.REACT_APP_SUPABASE_URL;
+    delete process.env.REACT_APP_SUPABASE_ANON_KEY;
+    const { createClient } = require('@supabase/supabase-js');
+    const before = createClient.mock.calls.length;
+
+    const mod = require('./supabaseClient');
+    expect(mod.supabaseConfigured).toBe(false);
+    await expect(mod.checkAndRecoverHealth('offline')).resolves.toEqual({
+      healthy: false,
+      recreated: false,
+    });
+    mod.recreateClient('offline');
+    expect(createClient.mock.calls.length).toBe(before);
+  });
+
+  test('supabaseConfigured is true when both env vars are set', () => {
+    expect(require('./supabaseClient').supabaseConfigured).toBe(true);
+  });
 });
