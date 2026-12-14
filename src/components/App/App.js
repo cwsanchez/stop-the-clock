@@ -25,7 +25,7 @@ import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
 import { isStopSuccess } from '../../utils/formatTime';
 import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseClient';
-import { handlePrimaryActionKey } from '../../utils/pressHandlers';
+import { handlePrimaryActionKey, handlePrimaryActionKeyUp } from '../../utils/pressHandlers';
 function GameMessage() {
   const { phase } = useTimerStore();
   const { lastResult, mode, feverRunActive, feverEnded, currentMultiplier } = useGameStore();
@@ -141,7 +141,11 @@ export default function App() {
   // Space / Enter press the on-screen primary action (Start / Stop / HIT!).
   useEffect(() => {
     window.addEventListener('keydown', handlePrimaryActionKey);
-    return () => window.removeEventListener('keydown', handlePrimaryActionKey);
+    window.addEventListener('keyup', handlePrimaryActionKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handlePrimaryActionKey);
+      window.removeEventListener('keyup', handlePrimaryActionKeyUp);
+    };
   }, []);
 
   useEffect(() => {

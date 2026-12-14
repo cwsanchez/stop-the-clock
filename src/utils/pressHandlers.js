@@ -37,7 +37,10 @@ function swallowTrailingClick(pointerId) {
 export function pressHandlers(onPress) {
   return {
     onPointerDown: (e) => {
-      if (e.button !== 0) return;
+      // Only real pointer presses. framer-motion's whileTap dispatches a
+      // synthetic (untrusted) pointerdown when Enter is pressed on a focused
+      // motion.button; the keyboard path below already handles that press.
+      if (!e.nativeEvent.isTrusted || e.button !== 0) return;
       swallowTrailingClick(e.pointerId);
       onPress(e);
     },
@@ -47,12 +50,22 @@ export function pressHandlers(onPress) {
   };
 }
 
+// Keys whose initial keydown we handled and that are still held down. Their
+// auto-repeat keydowns and final keyup are swallowed so a held key neither
+// scrolls the page nor makes the browser click a focused button on keyup.
+const heldKeys = new Set();
+
 // Space / Enter trigger the on-screen primary action button (marked with
 // `data-primary-action`) unless something else should own the key: a text
 // field, an open modal, or a different focused control.
 export function handlePrimaryActionKey(e) {
   if (e.key !== ' ' && e.key !== 'Enter') return;
-  if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.repeat) {
+    if (heldKeys.has(e.key)) e.preventDefault(); // held key: no action
+    return;
+  }
+  heldKeys.delete(e.key);
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (document.querySelector('[aria-modal="true"]')) return;
 
   const primary = document.querySelector('[data-primary-action]');
@@ -70,5 +83,11 @@ export function handlePrimaryActionKey(e) {
   // (keyup-delayed for Space) activation of a focused primary button,
   // so the action fires exactly once, on key press.
   e.preventDefault();
+  heldKeys.add(e.key);
   primary.click();
+}
+
+export function handlePrimaryActionKeyUp(e) {
+  if (!heldKeys.delete(e.key)) return;
+  e.preventDefault();
 }
