@@ -4,6 +4,7 @@ import { Swords, Target, Clock, TrendingUp, Trophy, RotateCcw, Shield, Zap } fro
 import useJourneyStore, { OBJECTIVES } from '../../stores/useJourneyStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useGameStore from '../../stores/useGameStore';
+import { supabaseConfigured } from '../../lib/supabaseClient';
 
 function StatCard({ icon: Icon, label, value, color, delay }) {
   return (
@@ -161,7 +162,7 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
             </motion.button>
           )}
         </div>
-        {!user && (
+        {supabaseConfigured && !user && (
           <p className="text-xs text-gray-600 font-mono mt-1">
             Sign in to save scores & compete on the leaderboard
           </p>

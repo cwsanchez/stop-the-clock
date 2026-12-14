@@ -153,3 +153,20 @@
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-20px); }
 }
+
+/*
+ * Respect the OS "reduce motion" setting: stop looping/decorative CSS motion
+ * (scanlines, fire glow, floating bosses and orbs, screen pulses). Animations
+ * jump straight to their end state so nothing is left half-visible; colour
+ * and text feedback still change, just without movement.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

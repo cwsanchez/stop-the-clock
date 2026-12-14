@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { prefersReducedMotion } from '../../utils/motion';
 
 function Particle({ style }) {
   return (
@@ -14,7 +15,8 @@ export default function FeverParticles({ multiplier, active }) {
   const idCounter = useRef(0);
 
   useEffect(() => {
-    if (!active || multiplier < 2) {
+    // Decorative only: skip entirely when reduced motion is requested.
+    if (!active || multiplier < 2 || prefersReducedMotion()) {
       setParticles([]);
       return;
     }

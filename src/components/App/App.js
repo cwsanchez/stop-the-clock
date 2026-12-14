@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import confetti from 'canvas-confetti';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { Timer as TimerIcon, Trophy, Flame, Github } from 'lucide-react';
 
 import Timer from '../Timer/Timer';
@@ -15,6 +14,7 @@ import FeverParticles from '../FeverParticles/FeverParticles';
 import FeverRulesPanel from '../FeverRulesPanel/FeverRulesPanel';
 import FeverEndScreen from '../FeverEndScreen/FeverEndScreen';
 import JourneyMode from '../JourneyMode/JourneyMode';
+import MuteToggle from '../MuteToggle/MuteToggle';
 
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
@@ -26,6 +26,43 @@ import useSound from '../../hooks/useSound';
 import { isStopSuccess } from '../../utils/formatTime';
 import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseClient';
 import { handlePrimaryActionKey, handlePrimaryActionKeyUp } from '../../utils/pressHandlers';
+import { fireConfetti as launchConfetti } from '../../utils/motion';
+import { formatPressOffset, getPressOffset } from '../../utils/pressOffset';
+import { getModeProgress, recordStreak, recordScore } from '../../lib/localProgress';
+
+const STREAK_MODES = ['classic', 'weenie'];
+
+// Local best/streak storage is used when there is no account to save to:
+// Supabase isn't configured, or the player is a guest.
+function usesLocalProgress() {
+  return !supabaseConfigured || !useAuthStore.getState().user;
+}
+
+// After a Classic / Weenie stop: how far the judged press was from :00.
+function PressOffsetReadout() {
+  const phase = useTimerStore((s) => s.phase);
+  const elapsedMs = useTimerStore((s) => s.elapsedMs);
+  const mode = useGameStore((s) => s.mode);
+  const stopped = phase === 'stopped-success' || phase === 'stopped-fail';
+
+  if (!stopped || !STREAK_MODES.includes(mode)) {
+    return <div className="h-5 mt-1" aria-hidden="true" />;
+  }
+
+  // elapsedMs is frozen on the judged time when the timer stops.
+  const { kind } = getPressOffset(elapsedMs);
+  return (
+    <p
+      role="status"
+      data-testid="press-offset"
+      className={`h-5 mt-1 text-sm font-mono tabular-nums tracking-wide ${
+        kind === 'perfect' ? 'text-neon-green' : 'text-gray-400'
+      }`}
+    >
+      {formatPressOffset(elapsedMs)}
+    </p>
+  );
+}
 function GameMessage() {
   const { phase } = useTimerStore();
   const { lastResult, mode, feverRunActive, feverEnded, currentMultiplier } = useGameStore();
@@ -100,7 +137,7 @@ function GameMessage() {
 export default function App() {
   const { startTimer, stopTimer, resetTimer, phase } = useTimerStore();
   const {
-    mode, score, incrementScore, failAttempt, resetGame, setPersonalBest,
+    mode, score, incrementScore, failAttempt, resetGame, setPersonalBest, setBestStreak,
     isNewBest, clearResult,
     feverRunActive, feverEnded, currentMultiplier, lastHitElapsedMs,
     startFeverRun, feverHit, feverResetMultiplier, endFeverRun, resetFever,
@@ -154,9 +191,26 @@ export default function App() {
         setPersonalBest(highScore);
       });
     } else {
-      setPersonalBest(0);
+      // Offline or guest: show the best / streak saved on this device.
+      const saved = getModeProgress(mode);
+      setPersonalBest(saved.best);
+      setBestStreak(saved.bestStreak);
+      if (STREAK_MODES.includes(mode)) {
+        useGameStore.setState({ score: saved.streak });
+      }
     }
-  }, [user, mode, fetchUserScores, setPersonalBest]);
+  }, [user, mode, fetchUserScores, setPersonalBest, setBestStreak]);
+
+  // Save finished Fever / Journey runs locally when there's no account.
+  const journeyEnded = useJourneyStore((s) => s.journeyEnded);
+  useEffect(() => {
+    if (!feverEnded || !usesLocalProgress()) return;
+    recordScore('fever', useGameStore.getState().score);
+  }, [feverEnded]);
+  useEffect(() => {
+    if (!journeyEnded || !usesLocalProgress()) return;
+    recordScore('journey', Math.round(useJourneyStore.getState().finalScore));
+  }, [journeyEnded]);
 
   // Recover from tab-idle / suspension induced Supabase client freezes.
   //
@@ -286,7 +340,7 @@ export default function App() {
         ? ['#fbbf24', '#f59e0b', '#f97316', '#fcd34d', '#fef08a']
         : ['#00f0ff', '#39ff14', '#f0ff00', '#ff00e5'];
 
-    confetti({
+    launchConfetti({
       particleCount: isFever ? 120 : isWeenie ? 150 : 80,
       spread: isFever ? 90 : isWeenie ? 100 : 70,
       origin: { y: 0.6 },
@@ -295,7 +349,7 @@ export default function App() {
 
     if (isWeenie) {
       setTimeout(() => {
-        confetti({
+        launchConfetti({
           particleCount: 60,
           spread: 120,
           origin: { y: 0.4 },
@@ -306,7 +360,7 @@ export default function App() {
 
     if (isFever) {
       setTimeout(() => {
-        confetti({
+        launchConfetti({
           particleCount: 80,
           spread: 140,
           origin: { y: 0.5 },
@@ -342,6 +396,9 @@ export default function App() {
 
     if (success) {
       incrementScore();
+      if (usesLocalProgress() && STREAK_MODES.includes(mode)) {
+        recordStreak(mode, useGameStore.getState().score);
+      }
       playSuccess();
       const currentScore = useGameStore.getState().score;
       if (currentScore > useGameStore.getState().personalBest) {
@@ -352,6 +409,10 @@ export default function App() {
       }
     } else {
       failAttempt();
+      // A miss ends the streak (the score stays on screen until Reset).
+      if (usesLocalProgress() && STREAK_MODES.includes(mode)) {
+        recordStreak(mode, 0);
+      }
       playFail();
     }
   }, [mode, stopTimer, incrementScore, failAttempt, playSuccess, playFail, playNewBest, fireConfetti]);
@@ -474,12 +535,21 @@ export default function App() {
     resetTimerLoop();
     resetTimer();
     resetGame();
-  }, [isFever, resetFever, resetTimerLoop, resetTimer, resetGame]);
+    if (usesLocalProgress()) {
+      if (STREAK_MODES.includes(mode)) recordStreak(mode, 0);
+      // The finished run was saved when it ended; show it as the new Best.
+      setPersonalBest(getModeProgress(mode).best);
+    }
+  }, [isFever, mode, resetFever, resetTimerLoop, resetTimer, resetGame, setPersonalBest]);
 
   const feverBgIntensity = feverRunActive ? Math.min((currentMultiplier - 1) / 4, 1) : 0;
   const showScreenPulse = feverRunActive && currentMultiplier >= 3;
 
   return (
+    // reducedMotion="user": with the OS "reduce motion" setting on, framer
+    // drops transform animations (clock shake, pulses, slides) and keeps
+    // opacity/colour changes, so results are still clearly signalled.
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen bg-dark-900 text-white overflow-hidden">
       <div className="fixed inset-0 pointer-events-none">
         {isFever && feverRunActive ? (
@@ -529,7 +599,10 @@ export default function App() {
               Stop the Clock
             </h1>
           </div>
-          <UserHeader />
+          <div className="flex items-center gap-2">
+            <MuteToggle />
+            <UserHeader />
+          </div>
         </motion.header>
 
         <ModeSwitcher />
@@ -574,6 +647,7 @@ export default function App() {
 
                 <Timer />
                 <GameMessage />
+                <PressOffsetReadout />
 
                 <AnimatePresence>
                   {rateLimitMsg && (
@@ -646,5 +720,6 @@ export default function App() {
         onCancel={handleChallengeCancel}
       />
     </div>
+    </MotionConfig>
   );
 }
