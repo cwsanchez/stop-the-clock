@@ -2,7 +2,9 @@
 
 Journey Mode is a gauntlet layered on top of the core timer mechanic. The player starts with **5 lives**, a nonstop timer, and three difficulty tiers. Mini-bosses spawn 15 seconds apart and must be beaten within a time limit; every boss defeated raises the **tempo**, which narrows the hit window. Floating power-up orbs drift across the screen, and three run objectives track your progress. The final score is efficiency-weighted, and the end screen shows it step by step.
 
-Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms) lasts a median of about **3.7 minutes on Normal** and **6 minutes on Easy** (see [Tempo](#-tempo-escalation)).
+Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms) lasts a median of about **4 minutes on Normal** and **6 minutes on Easy**, and even a near-perfect player (SD 5 ms) about **10 minutes** (see [Tempo](#-tempo-escalation)).
+
+A roguelite **perk draft** between bosses is planned for Milestone 5c and is not in the game yet; the hit window (`getJourneyTolerance`), lives (`STARTING_LIVES` / `journeyMiss()`) and power-up effects (`POWERUPS`, `activatePowerUp()`) are the hooks it would modify.
 
 This document is the single source of truth for every Journey Mode constant, formula, and code path. All references point to the actual source files — search for the quoted strings or line ranges to jump straight into the code.
 
@@ -52,28 +54,26 @@ The difficulty picker UI lives in `src/components/JourneyMode/DifficultySelect.j
 
 1. **Hard miss** — player taps HIT (or a power-up / boss orb) outside the current hit window.
 2. **Inactivity** — 5 seconds of game time pass without any hit (time paused doesn't count; switching tabs pauses the run).
-3. **A boss escapes** — a mini-boss's time limit runs out before it is beaten.
+3. **A boss escapes** — a mini-boss's time limit runs out before it is beaten, or an accepted special boss's 60 s run out before it is beaten.
 4. **Reaper orbs slip away** — during the Soul Reaper, any number of reaper orbs expiring in the same tick cost one life.
 
-Every one of these goes through `journeyMiss()`, so the shield blocks each of them the same way, and each shows the red life-lost flash and sound (or the blue shield flash and sound).
+Every one of these goes through `journeyMiss()`, so the shield blocks each of them the same way, and each shows the red life-lost flash, clock shake and sound (or the blue shield flash and sound). With reduced motion only the sound and the lives display change.
 
 On life loss, the multiplier resets to 1×, `perfectStreak`, `consecutivePerfects`, and `hitsWithoutMiss` all reset to 0.
 
 When lives reach **0**, the journey ends immediately via `endJourney()`.
 
-**Shield exception:** If the 🛡️ Shield power-up is active, one hit that would cost a life is absorbed instead. The shield is consumed and no life is lost. The shield absorbs any of the four causes above.
+**Shield exception:** If a 🛡️ Shield the player has used is still running, one hit that would cost a life is absorbed instead. The shield is consumed and no life is lost. The shield absorbs any of the four causes above.
 
 **Code ref:** `src/stores/useJourneyStore.js` → `journeyMiss()`
 
 ```js
 journeyMiss: () => {
-  const { lives, shieldActive, activePowerUp, powerUpEndMs } = get();
-  const shieldUp = shieldActive || (activePowerUp === 'shield' && now < powerUpEndMs);
-
-  if (shieldUp) {
+  const state = get();
+  if (isEffectOn(state, 'shield')) {
     // shield absorbed the hit
-    set({ shieldActive: false, activePowerUp: null, powerUpEndMs: 0 });
-    return { shielded: true, livesRemaining: lives };
+    set({ powerUpEndsAt: { ...state.powerUpEndsAt, shield: 0 } });
+    return { shielded: true, livesRemaining: state.lives };
   }
 
   const newLives = lives - 1;
@@ -97,29 +97,40 @@ export const TEMPO_TOLERANCE_CS = {
 };
 ```
 
-Past the last column the window stays where it is. `getJourneyTolerance(difficulty, tempoLevel)` reads it; the HUD shows `Tempo N/max · ±window` from the same function, and the rules panel shows each difficulty's range.
+Past the last column the window keeps narrowing, more gently, so even a near-perfect player's run ends:
+
+```js
+export const POST_CAP_STEP_CS = 0.2;                               // per boss after the table
+export const MIN_TOLERANCE_CS = { easy: 0.5, normal: 0.5, insanity: 0 }; // the floor
+```
+
+Normal goes 2 → 1.8 → … → 0.6 → 0.5 cs (level 23 is the floor, ±5 ms around the target centisecond); Easy reaches the same floor at level 24. Insanity is exact from the start. `getJourneyTolerance(difficulty, tempoLevel)` reads table + post-cap; `getMaxTempoLevel()` counts both, so the HUD's `Tempo N/max · ±window` and the rules panel's range stay truthful.
 
 **Why a narrowing window** (rather than a faster clock or a moving target): it is one number in the pure judge, so it is deterministic and easy to simulate; it doesn't touch the shared timer, pause or display; and it makes a measurable difference to how often a given player misses. A moving target (e.g. `:37`) is not harder once learned, and a faster clock would change the clock every mode shares.
 
 The values are fractional centiseconds: `classifyPress()` works in milliseconds (a tolerance of N cs is the range `[-10N, 10N + 10)` ms around the target), which judges whole-cs tolerances exactly as before. With whole steps Normal would only have four real levels; with 0.2 cs steps, every boss is a real step.
 
-**Run length** (`src/stores/journeySim.test.js`: 41 seeded runs through the real store, a player pressing once a second with normally distributed timing error, clicking boss and power-up orbs, declining special bosses):
+**Run length** (`src/stores/journeySim.test.js`: 41 seeded runs through the real store, a player pressing once a second with normally distributed timing error, clicking boss and power-up orbs, using stored power-ups at once, declining special bosses):
 
 | Player timing SD | Normal median | Easy median |
 |---|---|---|
-| 15 ms | 338 s | 413 s |
-| **20 ms (the test's "steady average player")** | **221 s** (145–324) | **362 s** (308–391) |
-| 25 ms | 128 s | 311 s |
-| 30 ms | 80 s | 274 s |
-| 20 ms, no tempo escalation (before) | 1 109 s | never ends (30 min cap) |
+| **5 ms (the "elite player")** | **581 s** (518–688) | **615 s** (557–737) |
+| 5 ms, without the post-cap ramp (5a) | never ends (30 min cap) | never ends |
+| 10 ms | 469 s | 501 s |
+| 15 ms | 352 s | 417 s |
+| **20 ms (the "steady average player")** | **246 s** (145–329) | **366 s** (312–421) |
+| 25 ms | 147 s | 316 s |
+| 30 ms | 83 s | 284 s |
 
-The test asserts the Normal median is within 180–360 s and that every run ends. Run `SIM_REPORT=1 CI=true npx react-scripts test src/stores/journeySim` to print the numbers.
+The tests assert the steady Normal median is within 180–360 s, the elite Normal median within about 10 minutes (≤ 660 s), and that every run ends. (The steady numbers moved from 221 s / 362 s in 5a because power-ups are now stored and a 2× no longer cancels a running Shield.) Run `SIM_REPORT=1 CI=true npx react-scripts test src/stores/journeySim` to print the numbers.
 
 ---
 
 ## 🎯 Hitting the Timer
 
 Every timed press goes through `journeyPress(ms, aim)`: the **HIT!** button (`aim` = null) and taps on power-up orbs and boss orbs (`aim` = `{ type: 'powerUp' | 'bossOrb', id }`). An orb tap is a HIT press aimed at the orb. The press is judged by `judgePress()` at the exact moment of input (`getElapsedNow()`), with the current tempo's window:
+
+Each hit also gets a cosmetic **tier**, shown under the clock with its offset (`GREAT · 12ms early`) and its own sound: **PERFECT** is the target centisecond, **GREAT** is within `HIT_TIER_GREAT_FRACTION` (half) of the window's reach, **GOOD** is the rest of the window (`getHitTier()` in `src/game/judge.js`). Tiers never change the score. PERFECT's tone climbs a semitone per perfect in a row (capped at `HIT_PITCH_STREAK_CAP` = 8 in `useSound.js`).
 
 | Outcome | Condition | Result |
 |---|---|---|
@@ -148,7 +159,7 @@ So "HIT then tap the orb" and "tap the orb as the hit" both work, and a second n
 
 Points per hit: `1 × currentMultiplier × pointMultiplier`
 
-Where `pointMultiplier` is **2** when the ⚡ 2× Points power-up is active, otherwise **1**.
+Where `pointMultiplier` is **2** while a used ⚡ 2× Points is running, otherwise **1** (×3 more during a special boss's bonus).
 
 **Code ref:** `src/game/judge.js` → `judgePress()`, applied by `journeyPress()` in `src/stores/useJourneyStore.js`
 
@@ -181,7 +192,7 @@ Glowing orbs drift on the left or right edge of the screen. Tap one to attempt c
 
 Tapping an orb is a HIT press aimed at it (see [Hitting the Timer](#-hitting-the-timer)), judged with the current hit window:
 
-- **On `:00`** → power-up activates, orb disappears, and the tap is that second's hit (points, multiplier, boss progress, Hits objective).
+- **On `:00`** → the power-up goes into the first free **slot** (it does not fire yet), the orb disappears, and the tap is that second's hit (points, multiplier, boss progress, Hits objective). With both slots full the orb is not collected and stays; the tap is still the hit.
 - **Off `:00`** → a miss (life or shield); the orb stays until it expires.
 
 Collecting no longer competes with hitting: before, the collect click was a separate ±0.1 s check that was not a hit.
@@ -195,7 +206,16 @@ Collecting no longer competes with hitting: before, the collect click was a sepa
 | `doublePoints` | 2× Points | ⚡ | **10 s** | All hit points doubled |
 | `shield` | Shield | 🛡️ | **15 s** | Absorbs one miss (life saved) |
 
-Only **one** power-up can be active at a time. Collecting a new one replaces the current one. Each successful collection also increments the `powerUpsCollected` counter used by run objectives.
+### Inventory
+
+There are **2** slots (`POWERUP_SLOTS`), shown as buttons in the HUD with the emoji and key hint. **Tap a slot or press 1 / 2** to use it (`activatePowerUp(slot)`); Space / Enter stay HIT. Using a slot is not a press: the judge never sees it, so it is never a hit or a miss and doesn't use up the second's window.
+
+- 2× and Shield are **independent** effects (`powerUpEndsAt[id]`): using one never cancels the other.
+- A 2× used while one is running restarts its 10 s (no stacking).
+- A Shield can't be used while one is up; the slot stays filled.
+- Slots can't be used while the run is frozen (paused / offer open), and effects don't run down then. Slots and effects are cleared when the run ends or resets.
+
+Each collected orb (stored in a slot) increments `powerUpsCollected`, used by the Power-ups objective; using it does not.
 
 **Code ref:** `src/stores/useJourneyStore.js` → `POWERUPS` array (top of file)
 
@@ -296,11 +316,11 @@ Each objective unlocks one specific special boss (queued). The boss is offered o
 | 60 Hits | **Lich King** 💀 | Scary distortion | **10** hits in a row; a miss resets (`LICH_KING_STREAK`) |
 | 4 Mini-bosses | **Soul Reaper** ☠️ | Waves of 2–3 reaper orbs, 8 s each | destroy **6** orbs (`SOUL_REAPER_ORBS`); any click works |
 
-Progress toward the goal shows under the ×3 banner. Winning ends the challenge early (the `.50` target goes back to `:00`, reaper orbs vanish) and celebrates, but the ×3 keeps running for its full 60 s, so winning never costs reward. If the 60 s run out first, the challenge just ends.
+Progress toward the goal shows under the ×3 banner. Winning ends the challenge early (the `.50` target goes back to `:00`, reaper orbs vanish) and celebrates, but the ×3 keeps running for its full 60 s, so winning never costs reward. **If the 60 s run out first, the special boss escapes and costs one life** (a Shield blocks it), with the same "escaped!" banner and thud as a mini-boss. The offer says so before you accept.
 
 Reaper orbs that slip away cost **one life per tick** however many expired together; the shield blocks it, and it flashes and sounds like any life loss.
 
-You can accept up to **3** per run. **Accept** = ×3 multiplier for 60 s (big risk/reward). **Decline** = continue normally.
+You can accept up to **3** per run. **Accept** = ×3 multiplier for 60 s, and a life lost if you don't beat it in time. **Decline** = continue normally, at no cost.
 
 Special boss state is tracked in `useJourneyStore`: `completedObjectives`, `pendingSpecialBosses`, `specialBossOffer`, `currentSpecialBoss`, `lastSpecialBossDefeatedTime`, `specialBossMultiplierEndMs`, `specialBossesAccepted`.
 
@@ -372,9 +392,8 @@ tick(elapsedMs):
 ├── Boss spawn (Date.now() >= bossSpawnTime, no current boss) → spawnBoss()
 ├── Orb boss: spawn orbs on its interval, drop expired ones
 ├── Floating targets: drop expired; spawn one when Date.now() >= nextPowerUpAt
-├── Power-up expiry (Date.now() >= powerUpEndMs)
 ├── Soul Reaper: expired orbs → at most one journeyMiss(); new wave when empty
-├── Special boss / ×3 expiry
+├── Special boss time up, not beaten → 'bossEscaped' + journeyMiss(); ×3 expiry
 └── tryOfferSpecialBoss()
 returns { events: [{ type: 'lifeLost' | 'shieldBroken' | 'bossEscaped', … }], ended }
 ```
@@ -388,7 +407,7 @@ When `ended` is true (the last life went), the hook ends the run. When an offer 
 The run is **frozen** while the player has paused it (Pause button, **P**, or the tab was hidden) or the special-boss offer is open:
 
 - the game clock stops (`useTimerStore.pauseClock()`), so hits, inactivity and life loss stop with it, and presses are ignored;
-- `pausedAt` records when; on resume `settleWallClock()` moves every `Date.now()` timestamp (boss spawn, boss deadline, next power-up spawn, power-up end, special-boss end, orb spawn/expiry times, last special-boss time) forward by the time spent frozen, so they have exactly as long left as before.
+- `pausedAt` records when; on resume `settleWallClock()` moves every `Date.now()` timestamp (boss spawn, boss deadline, next power-up spawn, each running power-up's end, special-boss end, orb spawn/expiry times, last special-boss time) forward by the time spent frozen, so they have exactly as long left as before.
 
 A hidden tab leaves the run paused until the player presses Resume or P. **End Run** pauses, asks for confirmation, then ends the run through the same path as losing the last life (`endJourney()`), so the end screen, local best and Submit treat it like any other finished run. Not frozen: the 2 s boss-defeat animation.
 
@@ -434,9 +453,8 @@ Full initial state from `src/stores/useJourneyStore.js`:
   floatingTargets: [],
   targetIdCounter: 0,
   nextPowerUpAt: 0,          // Date.now() the next power-up orb spawns
-  activePowerUp: null,
-  powerUpEndMs: 0,
-  shieldActive: false,
+  powerUpSlots: [null, null], // power-up ids waiting to be used
+  powerUpEndsAt: { doublePoints: 0, shield: 0 }, // Date.now() each effect ends
   difficultySelected: false,
   finalScore: 0,
   efficiency: 0,
@@ -466,7 +484,8 @@ Full initial state from `src/stores/useJourneyStore.js`:
 | `setDifficulty(d)` | Set difficulty before starting |
 | `startJourney(ms)` | Reset state, mark active, set first boss spawn (15 s) |
 | `journeyPress(ms, aim)` | Judge a press (one per window), HIT or aimed at an orb, and apply it: points, multiplier/streak, boss / special-boss progress, orb taken, lives on a miss. Returns any boss defeated by this press |
-| `takeAim(aim)` | Take the aimed boss orb or power-up orb (called by `journeyPress` once the press is inside the window) |
+| `takeAim(aim)` | Take the aimed boss orb, or store the aimed power-up orb in a free slot (called by `journeyPress` once the press is inside the window) |
+| `activatePowerUp(slot)` | Use the power-up in a slot (not a press); refused while frozen, or for a Shield while one is up |
 | `tick(ms)` | One game-loop step (see [Game Loop Internals](#️-game-loop-internals)) |
 | `journeyMiss()` | Handle miss — shield check, life deduction |
 | `endJourney(ms)` | Compute `scoreBreakdown` and `finalScore`, mark ended |
@@ -497,6 +516,9 @@ Quick-reference for every constant you'd want to tweak:
 | Starting lives | `useJourneyStore.js` | `STARTING_LIVES` | `5` |
 | Default difficulty | `useJourneyStore.js` | `INITIAL_STATE.difficulty` | `'normal'` |
 | Tolerance per tempo level | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` | Easy `10 → 2` (−0.5/boss), Normal `5 → 2` (−0.2/boss), Insanity `0` |
+| Post-cap narrowing | `src/game/judge.js` | `POST_CAP_STEP_CS` / `MIN_TOLERANCE_CS` | `−0.2` cs/boss down to `0.5` cs (Easy, Normal); Insanity `0` |
+| Hit tiers (cosmetic) | `src/game/judge.js` | `HIT_TIERS` / `HIT_TIER_GREAT_FRACTION` | GREAT within `0.5` of the window |
+| Power-up slots | `useJourneyStore.js` | `POWERUP_SLOTS` | `2` |
 | Starting tolerance | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` (column 0 of the table) | `10` / `5` / `0` cs |
 | Multiplier step | `src/game/judge.js` | `MULTIPLIER_STEP` | `+0.5` |
 | Multiplier cap | `src/game/judge.js` | `MAX_MULTIPLIER` | `5` |

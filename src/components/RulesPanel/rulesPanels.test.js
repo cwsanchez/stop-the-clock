@@ -3,7 +3,7 @@ import JourneyRulesPanel from '../JourneyMode/JourneyRulesPanel';
 import FeverRulesPanel from '../FeverRulesPanel/FeverRulesPanel';
 import ClassicRulesPanel from '../ClassicRulesPanel/ClassicRulesPanel';
 import {
-  OBJECTIVES, POWERUPS, MINI_BOSSES,
+  OBJECTIVES, POWERUPS, MINI_BOSSES, POWERUP_SLOTS, SPECIAL_BOSS_POINT_FACTOR, SPECIAL_BOSS_DURATION_MS,
   STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
 } from '../../stores/useJourneyStore';
 import { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
@@ -38,7 +38,10 @@ test('the Journey rules show the numbers the game uses', () => {
   expect(JOURNEY_TOLERANCE_CS.insanity).toBe(0);
   expect(text).toContain(`Insanity exact only (×${DIFFICULTY_SCORE_MULTIPLIERS.insanity} score)`);
 
-  expect(text).toContain('tap one on :00 for a power-up');
+  expect(text).toContain(`tap one on :00 to store its power-up in one of ${POWERUP_SLOTS} slots`);
+  expect(text).toContain('press 1 / 2 to use it');
+  expect(text).toContain(`×${SPECIAL_BOSS_POINT_FACTOR} points for ${s(SPECIAL_BOSS_DURATION_MS)}`);
+  expect(text).toContain('it escapes and costs 1 life. Declining is free');
   expect(text).toContain("also the second's hit");
   expect(text).toContain(`its work + ${s(BOSS_TIME_SLACK_MS)}) or it escapes`);
   const range = (d) => `${tol(getJourneyTolerance(d, 0))} → ${tol(getJourneyTolerance(d, getMaxTempoLevel(d)))}`;
