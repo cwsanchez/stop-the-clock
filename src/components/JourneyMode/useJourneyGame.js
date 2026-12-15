@@ -7,15 +7,15 @@ import useSound from '../../hooks/useSound';
 import { fireBossDefeatConfetti } from './BossVisuals';
 import useJourneyPause, { freezeJourney, isJourneyFrozen } from './useJourneyPause';
 
-// Journey's timers and input wiring: the 250 ms game loop, the power-up
-// spawn loop, the handlers for HIT, orbs, start, reset and End Run, and
-// (via useJourneyPause) pausing. While the run is frozen, presses do nothing.
+// Journey's timers and input wiring: the 250 ms game loop (the store's
+// tick(), which also spawns bosses and power-ups), the handlers for HIT,
+// orbs, start, reset and End Run, and (via useJourneyPause) pausing. While
+// the run is frozen, presses do nothing.
 export default function useJourneyGame({ resetTimerLoop }) {
   const { startTimer, stopTimer, resetTimer } = useTimerStore();
   const {
     journeyActive, journeyEnded,
     startJourney, journeyPress, endJourney,
-    spawnFloatingTarget,
     clickReaperOrb,
     resetJourney,
   } = useJourneyStore();
@@ -26,9 +26,6 @@ export default function useJourneyGame({ resetTimerLoop }) {
 
   const frozen = useJourneyStore((s) => s.pausedAt !== null);
   const journeyIntervalRef = useRef(null);
-  const targetSpawnRef = useRef(null);
-  const targetDueRef = useRef(null); // Date.now() the next power-up orb spawns
-  const targetLeftRef = useRef(null); // ms left on that countdown when frozen
   const [shieldFlash, setShieldFlash] = useState(false);
   const [lifeLostFlash, setLifeLostFlash] = useState(false);
   const [escapedBoss, setEscapedBoss] = useState(null); // shown briefly
@@ -43,7 +40,6 @@ export default function useJourneyGame({ resetTimerLoop }) {
   useEffect(() => {
     return () => {
       if (journeyIntervalRef.current) clearInterval(journeyIntervalRef.current);
-      if (targetSpawnRef.current) clearTimeout(targetSpawnRef.current);
     };
   }, []);
 
@@ -105,40 +101,6 @@ export default function useJourneyGame({ resetTimerLoop }) {
       }
     };
   }, [journeyActive, handleJourneyEnd, flashShieldBreak, flashLifeLost]);
-
-  // Target spawning loop. Freezing stops the countdown to the next orb and
-  // thawing picks it up with the time that was left.
-  useEffect(() => {
-    if (!journeyActive) {
-      if (targetSpawnRef.current) {
-        clearTimeout(targetSpawnRef.current);
-        targetSpawnRef.current = null;
-      }
-      targetLeftRef.current = null;
-      return;
-    }
-    if (frozen) return;
-
-    const scheduleNext = (delay = 8000 + Math.random() * 4000) => {
-      targetDueRef.current = Date.now() + delay;
-      targetSpawnRef.current = setTimeout(() => {
-        if (useJourneyStore.getState().journeyActive) {
-          spawnFloatingTarget();
-          scheduleNext();
-        }
-      }, delay);
-    };
-    scheduleNext(targetLeftRef.current ?? undefined);
-    targetLeftRef.current = null;
-
-    return () => {
-      if (targetSpawnRef.current) {
-        clearTimeout(targetSpawnRef.current);
-        targetSpawnRef.current = null;
-        targetLeftRef.current = Math.max(0, targetDueRef.current - Date.now());
-      }
-    };
-  }, [journeyActive, frozen, spawnFloatingTarget]);
 
   const handleStart = useCallback(() => {
     // The rules panel is modal: nothing starts until it's closed.

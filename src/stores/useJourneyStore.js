@@ -8,6 +8,10 @@ import {
 export const STARTING_LIVES = 5;
 export const INACTIVITY_PENALTY_MS = 5000; // no hit for this long costs a life
 export const BOSS_SPAWN_DELAY_MS = 15000; // after the run starts / a boss falls
+export const POWERUP_SPAWN_MIN_MS = 8000; // a power-up orb every 8–12 s
+export const POWERUP_SPAWN_JITTER_MS = 4000;
+
+const nextPowerUpDelay = () => POWERUP_SPAWN_MIN_MS + Math.floor(Math.random() * POWERUP_SPAWN_JITTER_MS);
 export const SPECIAL_BOSS_POINT_FACTOR = 3;
 export const BOSS_DEFEAT_POINTS = 50; // flat bonus per mini-boss defeated
 export const OBJECTIVE_BONUS_MAX = 150; // all three objectives complete
@@ -129,6 +133,7 @@ const INITIAL_STATE = {
   powerUpsCollected: 0,
   floatingTargets: [],
   targetIdCounter: 0,
+  nextPowerUpAt: 0, // Date.now() when the next power-up orb appears
   activePowerUp: null,
   powerUpEndMs: 0,
   shieldActive: false,
@@ -167,6 +172,7 @@ const useJourneyStore = create((set, get) => ({
     lastHitElapsedMs: elapsedMs,
     lastInactivityPenaltyMs: elapsedMs,
     bossSpawnTime: Date.now() + BOSS_SPAWN_DELAY_MS,
+    nextPowerUpAt: Date.now() + nextPowerUpDelay(),
   }),
 
   // Judges a press at game-clock time `pressMs` and applies it. Every press
@@ -656,6 +662,10 @@ const useJourneyStore = create((set, get) => ({
     }
 
     s.removeExpiredTargets();
+    if (s.nextPowerUpAt > 0 && now >= s.nextPowerUpAt) {
+      get().spawnFloatingTarget();
+      set({ nextPowerUpAt: now + nextPowerUpDelay() });
+    }
 
     s = get();
     if (s.activePowerUp && now >= s.powerUpEndMs) {
@@ -717,6 +727,7 @@ const useJourneyStore = create((set, get) => ({
       pausedAt: now,
       bossSpawnTime: later(state.bossSpawnTime),
       bossDeadline: later(state.bossDeadline),
+      nextPowerUpAt: later(state.nextPowerUpAt),
       lastBossOrbSpawnTime: later(state.lastBossOrbSpawnTime),
       powerUpEndMs: later(state.powerUpEndMs),
       specialBossMultiplierEndMs: later(state.specialBossMultiplierEndMs),

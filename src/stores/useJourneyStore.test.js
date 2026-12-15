@@ -1,5 +1,5 @@
 import useJourneyStore, {
-  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, BOSS_DEFEAT_POINTS, getObjectiveBonus, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs,
+  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, BOSS_DEFEAT_POINTS, POWERUP_SPAWN_MIN_MS, POWERUP_SPAWN_JITTER_MS, getObjectiveBonus, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs,
 } from './useJourneyStore';
 import useGameStore from './useGameStore';
 import { TEMPO_TOLERANCE_CS } from '../game/judge';
@@ -479,5 +479,27 @@ describe('Fever store uses the same judge', () => {
     fever().feverPress(2000); // 2.0×
     expect(fever().feverPress(3040)).toMatchObject({ decayed: false, points: 2 });
     expect(fever().feverPress(5000)).toMatchObject({ decayed: true, points: 1 });
+  });
+});
+
+describe('power-up spawning', () => {
+  test('a power-up orb appears every 8–12 s, and a pause moves the next one on', () => {
+    const due = store().nextPowerUpAt - wallNow;
+    expect(due).toBeGreaterThanOrEqual(POWERUP_SPAWN_MIN_MS);
+    expect(due).toBeLessThan(POWERUP_SPAWN_MIN_MS + POWERUP_SPAWN_JITTER_MS);
+
+    store().holdWallClock();
+    wallNow += 60000;
+    store().releaseWallClock();
+    expect(store().nextPowerUpAt - wallNow).toBe(due);
+
+    useJourneyStore.setState({ lastHitElapsedMs: 1e9, lastInactivityPenaltyMs: 1e9 });
+    wallNow += due - 1;
+    store().tick(1e9);
+    expect(store().floatingTargets).toHaveLength(0);
+    wallNow += 1;
+    store().tick(1e9);
+    expect(store().floatingTargets).toHaveLength(1);
+    expect(store().nextPowerUpAt).toBeGreaterThan(wallNow);
   });
 });
