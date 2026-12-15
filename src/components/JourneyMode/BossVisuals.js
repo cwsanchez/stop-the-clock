@@ -77,7 +77,6 @@ export function BossEncounter({ boss, progress, defeated, deadline, frozen = fal
   const remaining = useRemaining(deadline, frozen);
   if (!boss) return null;
   const pct = Math.min(progress / boss.requirement, 1);
-  const timePct = boss.timeLimitMs ? Math.min(remaining / boss.timeLimitMs, 1) : 0;
   const urgent = remaining > 0 && remaining <= 5000;
 
   return (
@@ -121,22 +120,14 @@ export function BossEncounter({ boss, progress, defeated, deadline, frozen = fal
               style={{ background: boss.color, width: `${pct * 100}%` }}
             />
           </div>
-          <span className="text-[9px] font-mono text-gray-500 mt-0.5">
+          <span className="text-[9px] font-mono text-gray-500 mt-0.5 tabular-nums">
             {Math.min(Math.floor(progress), boss.requirement)}/{boss.requirement}
-          </span>
-          {deadline > 0 && (
-            <div className="flex items-center gap-1.5 mt-1" data-testid="boss-timer">
-              <div className="w-24 h-1 rounded-full bg-gray-800 overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-200"
-                  style={{ background: urgent ? '#f87171' : '#9ca3af', width: `${timePct * 100}%` }}
-                />
-              </div>
-              <span className={`text-[9px] font-mono tabular-nums ${urgent ? 'text-red-400' : 'text-gray-500'}`}>
-                {Math.ceil(remaining / 1000)}s
+            {deadline > 0 && (
+              <span data-testid="boss-timer" className={urgent ? 'text-red-400' : ''}>
+                {' · '}⏱ {Math.ceil(remaining / 1000)}s
               </span>
-            </div>
-          )}
+            )}
+          </span>
         </>
       )}
     </motion.div>
