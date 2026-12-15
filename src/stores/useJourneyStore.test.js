@@ -1,5 +1,5 @@
 import useJourneyStore, {
-  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs,
+  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs,
 } from './useJourneyStore';
 import useGameStore from './useGameStore';
 import { TEMPO_TOLERANCE_CS } from '../game/judge';
@@ -370,7 +370,7 @@ describe('special bosses', () => {
     expect(store().lives).toBe(4);
   });
 
-  test('the shield absorbs an expired reaper orb and is used up', () => {
+  test('the shield blocks the reaper\'s penalty and is used up', () => {
     accept('bosses');
     useJourneyStore.setState({
       activePowerUp: 'shield',
@@ -383,10 +383,60 @@ describe('special bosses', () => {
     });
     wallNow += 8000;
     expect(store().removeExpiredReaperOrbs()).toEqual({
-      expired: 2, shielded: 1, livesLost: 1, livesRemaining: 4,
+      expired: 2, shielded: 1, livesLost: 0, livesRemaining: 5,
     });
     expect(store().shieldActive).toBe(false);
     expect(store().activePowerUp).toBeNull();
+  });
+
+  test('several reaper orbs expiring in one tick cost one life', () => {
+    accept('bosses');
+    useJourneyStore.setState({
+      lastHitElapsedMs: 1000,
+      lastInactivityPenaltyMs: 1000,
+      reaperOrbs: [1, 2, 3].map((id) => ({ id, x: 0, y: 0, spawnTime: wallNow, expiresAt: wallNow + 8000 })),
+    });
+    wallNow += 8000;
+    const { events } = store().tick(1250);
+    expect(events.map((e) => e.type)).toEqual(['lifeLost']);
+    expect(store().lives).toBe(4);
+    // A fresh wave appears.
+    expect(store().reaperOrbs.length).toBeGreaterThan(0);
+  });
+
+  test(`destroying ${SOUL_REAPER_ORBS} reaper orbs beats the Soul Reaper and keeps the ×3`, () => {
+    accept('bosses');
+    let defeated = null;
+    for (let i = 0; i < SOUL_REAPER_ORBS; i++) {
+      if (store().reaperOrbs.length === 0) store().spawnReaperOrbs();
+      defeated = store().clickReaperOrb(store().reaperOrbs[0].id);
+      if (i < SOUL_REAPER_ORBS - 1) expect(defeated).toBeNull();
+    }
+    expect(defeated).toMatchObject({ id: 'soulReaper' });
+    expect(store().currentSpecialBoss).toBeNull();
+    expect(store().reaperOrbs).toEqual([]);
+    expect(store().specialBonusBoss).toMatchObject({ id: 'soulReaper' });
+    expect(store().specialBossMultiplierEndMs).toBeGreaterThan(wallNow);
+  });
+
+  test(`${PHANTOM_LORD_HITS} hits on .50 beat the Phantom Lord; the target goes back to :00`, () => {
+    accept('powerUps');
+    expect(store().forceHalfSecond).toBe(true);
+    expect(store().journeyPress(1000).outcome).toBe('miss'); // :00 is wrong now
+    let r;
+    for (let i = 1; i <= PHANTOM_LORD_HITS; i++) {
+      r = store().journeyPress(i * 1000 + 1500);
+      expect(r.outcome).toBe('hit');
+    }
+    expect(r.specialBossDefeated).toMatchObject({ id: 'phantomLord' });
+    expect(store().forceHalfSecond).toBe(false);
+    expect(store().journeyPress(20000).outcome).toBe('hit');
+  });
+
+  test('every special boss shows a goal from the constants', () => {
+    expect(SPECIAL_BOSSES.powerUps.goal).toBe(PHANTOM_LORD_HITS);
+    expect(SPECIAL_BOSSES.hits.goal).toBe(LICH_KING_STREAK);
+    expect(SPECIAL_BOSSES.bosses.goal).toBe(SOUL_REAPER_ORBS);
   });
 });
 

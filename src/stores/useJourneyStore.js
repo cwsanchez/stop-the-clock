@@ -11,6 +11,9 @@ export const BOSS_SPAWN_DELAY_MS = 15000; // after the run starts / a boss falls
 export const SPECIAL_BOSS_POINT_FACTOR = 3;
 export const SPECIAL_BOSS_DURATION_MS = 60000;
 export const LICH_KING_STREAK = 10; // hits in a row that beat the Lich King
+export const PHANTOM_LORD_HITS = 8; // hits on .50 that beat the Phantom Lord
+export const SOUL_REAPER_ORBS = 6; // reaper orbs destroyed to beat the Soul Reaper
+export const REAPER_ORB_LIFESPAN_MS = 8000;
 // Every mini-boss must be beaten in time, or it escapes and costs a life
 // (a shield blocks it). The limit is the boss's work plus this much slack:
 // one second per hit for chain bosses, one orb spawn per orb for orb bosses.
@@ -52,18 +55,18 @@ const OBJECTIVES = [
 const SPECIAL_BOSSES = {
   powerUps: {
     id: 'phantomLord', name: 'Phantom Lord', emoji: '👻',
-    description: 'Psychedelic background, hit .5 marks',
-    color: '#e879f9', effect: 'psychedelic',
+    description: `Psychedelic background — land ${PHANTOM_LORD_HITS} hits on the .50 mark`,
+    color: '#e879f9', effect: 'psychedelic', goal: PHANTOM_LORD_HITS, goalLabel: 'hits on .50',
   },
   hits: {
     id: 'lichKing', name: 'Lich King', emoji: '💀',
-    description: `Scary distortion, ${LICH_KING_STREAK} hits in a row`,
-    color: '#6ee7b7', effect: 'distortion',
+    description: `Scary distortion — ${LICH_KING_STREAK} hits in a row`,
+    color: '#6ee7b7', effect: 'distortion', goal: LICH_KING_STREAK, goalLabel: 'hits in a row',
   },
   bosses: {
     id: 'soulReaper', name: 'Soul Reaper', emoji: '☠️',
-    description: 'Floating reaper orbs to destroy or lose life',
-    color: '#f87171', effect: 'reaperOrbs',
+    description: `Destroy ${SOUL_REAPER_ORBS} reaper orbs — any that slip away cost a life`,
+    color: '#f87171', effect: 'reaperOrbs', goal: SOUL_REAPER_ORBS, goalLabel: 'orbs destroyed',
   },
 };
 
@@ -132,7 +135,7 @@ const INITIAL_STATE = {
   specialBonusBoss: null, // the special boss whose ×3 is running (outlives an early win)
   specialBossesAccepted: 0,
   forceHalfSecond: false,
-  specialBossStreak: 0,
+  specialBossProgress: 0, // toward the special boss's `goal`
   reaperOrbs: [],
   reaperOrbIdCounter: 0,
   paused: false, // the player paused (button, P key, or the tab was hidden)
@@ -227,14 +230,12 @@ const useJourneyStore = create((set, get) => ({
       bossDefeated = bossDefeated || aimed.bossDefeated;
     }
 
+    // Lich King counts every hit (a miss resets it, in journeyMiss); Phantom
+    // Lord counts hits while the target is .50.
     let specialBossDefeated = null;
-    if (state.currentSpecialBoss?.id === 'lichKing') {
-      const newStreak = (state.specialBossStreak || 0) + 1;
-      set({ specialBossStreak: newStreak });
-      if (newStreak >= LICH_KING_STREAK) {
-        specialBossDefeated = state.currentSpecialBoss;
-        get().defeatSpecialBoss();
-      }
+    const special = state.currentSpecialBoss;
+    if (special?.id === 'lichKing' || (special?.id === 'phantomLord' && phantomActive)) {
+      specialBossDefeated = get().advanceSpecialBoss();
     }
 
     get().checkObjectiveCompletion('hits');
@@ -289,7 +290,7 @@ const useJourneyStore = create((set, get) => ({
       perfectStreak: 0,
       consecutivePerfects: 0,
       hitsWithoutMiss: 0,
-      ...(currentSpecialBoss?.id === 'lichKing' ? { specialBossStreak: 0 } : {}),
+      ...(currentSpecialBoss?.id === 'lichKing' ? { specialBossProgress: 0 } : {}),
     });
     return { shielded: false, livesRemaining: newLives };
   },
@@ -487,12 +488,8 @@ const useJourneyStore = create((set, get) => ({
     const state = get();
     if (!state.specialBossOffer) return;
 
-    const extra = {};
-    if (state.specialBossOffer.id === 'phantomLord') {
-      extra.forceHalfSecond = true;
-    } else if (state.specialBossOffer.id === 'lichKing') {
-      extra.specialBossStreak = 0;
-    }
+    const extra = { specialBossProgress: 0 };
+    if (state.specialBossOffer.id === 'phantomLord') extra.forceHalfSecond = true;
 
     set({
       currentSpecialBoss: state.specialBossOffer,
@@ -517,6 +514,18 @@ const useJourneyStore = create((set, get) => ({
     });
   },
 
+  // One step toward the current special boss's goal. Returns the boss if
+  // that step beat it, otherwise null.
+  advanceSpecialBoss: () => {
+    const { currentSpecialBoss, specialBossProgress } = get();
+    if (!currentSpecialBoss) return null;
+    const progress = specialBossProgress + 1;
+    set({ specialBossProgress: progress });
+    if (progress < currentSpecialBoss.goal) return null;
+    get().defeatSpecialBoss();
+    return currentSpecialBoss;
+  },
+
   // Ends the special boss's challenge early (a win). The ×3 it granted keeps
   // running until its original end time, so winning never costs reward.
   defeatSpecialBoss: () => {
@@ -526,7 +535,7 @@ const useJourneyStore = create((set, get) => ({
       currentSpecialBoss: null,
       lastSpecialBossDefeatedTime: Date.now(),
       forceHalfSecond: false,
-      specialBossStreak: 0,
+      specialBossProgress: 0,
       reaperOrbs: [],
     });
   },
@@ -542,50 +551,38 @@ const useJourneyStore = create((set, get) => ({
         x: 15 + Math.random() * 70,
         y: 20 + Math.random() * 50,
         spawnTime: now,
-        expiresAt: now + 8000,
+        expiresAt: now + REAPER_ORB_LIFESPAN_MS,
       });
     }
     set({ reaperOrbs: orbs, reaperOrbIdCounter: reaperOrbIdCounter + count });
   },
 
+  // Destroys a reaper orb (any click; no timing). Returns the Soul Reaper
+  // if that was the orb that beat it, otherwise null.
   clickReaperOrb: (orbId) => {
-    const { reaperOrbs } = get();
-    set({ reaperOrbs: reaperOrbs.filter(o => o.id !== orbId) });
+    const { reaperOrbs, currentSpecialBoss } = get();
+    if (currentSpecialBoss?.id !== 'soulReaper' || !reaperOrbs.some((o) => o.id === orbId)) return null;
+    set({ reaperOrbs: reaperOrbs.filter((o) => o.id !== orbId) });
+    return get().advanceSpecialBoss();
   },
 
-  // Each expired reaper orb costs a life, unless a shield is up: the shield
-  // absorbs one orb (and is used up), like any other life loss.
+  // Reaper orbs that slip away cost one life per tick however many expired
+  // together, and the shield blocks it like any other life loss.
   // Returns { expired, shielded, livesLost, livesRemaining }.
   removeExpiredReaperOrbs: () => {
     const now = Date.now();
-    const { reaperOrbs, lives, shieldActive, activePowerUp, powerUpEndMs } = get();
-    const expired = reaperOrbs.filter(o => now >= o.expiresAt);
+    const { reaperOrbs, lives } = get();
+    const expired = reaperOrbs.filter((o) => now >= o.expiresAt);
     if (expired.length === 0) {
       return { expired: 0, shielded: 0, livesLost: 0, livesRemaining: lives };
     }
-
-    let shieldUp = shieldActive || (activePowerUp === 'shield' && now < powerUpEndMs);
-    let shielded = 0;
-    let livesLeft = lives;
-    expired.forEach(() => {
-      if (shieldUp) {
-        shieldUp = false;
-        shielded += 1;
-      } else if (livesLeft > 0) {
-        livesLeft -= 1;
-      }
-    });
-
-    set({
-      reaperOrbs: reaperOrbs.filter(o => now < o.expiresAt),
-      lives: livesLeft,
-      ...(shielded > 0 ? { shieldActive: false, activePowerUp: null, powerUpEndMs: 0 } : {}),
-    });
+    set({ reaperOrbs: reaperOrbs.filter((o) => now < o.expiresAt) });
+    const result = get().journeyMiss();
     return {
       expired: expired.length,
-      shielded,
-      livesLost: lives - livesLeft,
-      livesRemaining: livesLeft,
+      shielded: result.shielded ? 1 : 0,
+      livesLost: result.shielded ? 0 : 1,
+      livesRemaining: result.livesRemaining,
     };
   },
 
@@ -677,7 +674,7 @@ const useJourneyStore = create((set, get) => ({
         specialBonusBoss: null,
         lastSpecialBossDefeatedTime: now,
         forceHalfSecond: false,
-        specialBossStreak: 0,
+        specialBossProgress: 0,
         reaperOrbs: [],
       });
     } else if (!s.currentSpecialBoss && s.specialBonusBoss && now >= s.specialBossMultiplierEndMs) {

@@ -16,7 +16,7 @@ import {
 import { PowerUpIndicator, FloatingTarget } from './PowerUps';
 import {
   BossOrb, BossEncounter, SpecialBossEffects, SpecialMultiplierBanner,
-  PhantomTargetBanner, ReaperOrb, BossEscapedBanner,
+  PhantomTargetBanner, ReaperOrb, BossEscapedBanner, SpecialBossGoal,
 } from './BossVisuals';
 
 /* ═══════════════════════════════════════════
@@ -33,7 +33,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     powerUpsCollected,
     bossOrbs,
     specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs, specialBonusBoss,
-    forceHalfSecond, reaperOrbs, difficulty, tempoLevel, bossDeadline,
+    forceHalfSecond, reaperOrbs, difficulty, tempoLevel, bossDeadline, specialBossProgress,
   } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
   const {
@@ -81,6 +81,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       <SpecialMultiplierBanner boss={currentSpecialBoss || specialBonusBoss} endMs={specialBossMultiplierEndMs} frozen={frozen} />
 
       {currentSpecialBoss?.id === 'phantomLord' && forceHalfSecond && <PhantomTargetBanner />}
+      <SpecialBossGoal boss={currentSpecialBoss} progress={specialBossProgress} />
 
       <JourneyRulesPanel />
 

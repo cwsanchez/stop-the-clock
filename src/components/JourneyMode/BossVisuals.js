@@ -268,6 +268,20 @@ export function SpecialMultiplierBanner({ boss, endMs, frozen = false }) {
   );
 }
 
+/* ─── Special boss goal (how close the win is) ─── */
+export function SpecialBossGoal({ boss, progress }) {
+  if (!boss?.goal) return null;
+  return (
+    <div
+      data-testid="special-boss-goal"
+      className="absolute top-[5.5rem] left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full border text-[10px] font-mono"
+      style={{ borderColor: `${boss.color}40`, background: `${boss.color}10`, color: boss.color }}
+    >
+      {boss.emoji} {boss.name}: {Math.min(progress, boss.goal)}/{boss.goal} {boss.goalLabel}
+    </div>
+  );
+}
+
 /* ─── Phantom Lord .50 Target Banner ─── */
 export function PhantomTargetBanner() {
   return (

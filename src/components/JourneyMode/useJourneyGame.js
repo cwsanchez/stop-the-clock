@@ -161,8 +161,9 @@ export default function useJourneyGame({ resetTimerLoop }) {
     const result = journeyPress(currentMs, aim);
 
     // Celebrate on the press that did it, whatever kind of press it was.
-    if (result.bossDefeated) {
-      fireBossDefeatConfetti(result.bossDefeated.color || '#a855f7');
+    const defeated = result.bossDefeated || result.specialBossDefeated;
+    if (defeated) {
+      fireBossDefeatConfetti(defeated.color || '#a855f7');
       playBossDefeat();
     }
 
@@ -217,9 +218,13 @@ export default function useJourneyGame({ resetTimerLoop }) {
   }, [press]);
 
   const handleClickReaperOrb = useCallback((orbId) => {
-    if (isJourneyFrozen()) return;
-    clickReaperOrb(orbId);
-  }, [clickReaperOrb]);
+    if (!useJourneyStore.getState().journeyActive || isJourneyFrozen()) return;
+    const defeated = clickReaperOrb(orbId);
+    if (defeated) {
+      fireBossDefeatConfetti(defeated.color || '#f87171');
+      playBossDefeat();
+    }
+  }, [clickReaperOrb, playBossDefeat]);
 
   // End Run: finish now, through the same path as losing the last life, so
   // the end screen, local best and Submit treat it like any finished run.

@@ -160,3 +160,59 @@ test('the HUD shows the tempo level and window from the constants', () => {
   act(() => useJourneyStore.setState({ tempoLevel: 3 }));
   expect(screen.getByTestId('journey-tempo').textContent).toMatch(/Tempo 3\/7.*±0\.03s/);
 });
+
+// Starts the Soul Reaper right after a hit at 1.00, with `orbs` reaper orbs
+// that slip away 500 ms later, and `extra` state.
+function reaperAboutToStrike(orbs, extra = {}) {
+  beginJourney();
+  advanceClockTo(1000);
+  fireEvent.click(hitButton());
+  const { SPECIAL_BOSSES } = require('../../stores/useJourneyStore');
+  act(() => {
+    useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.bosses, objectiveId: 'bosses' } });
+    journey().acceptSpecialBoss();
+    const now = Date.now();
+    useJourneyStore.setState({
+      reaperOrbs: Array.from({ length: orbs }, (_, id) => ({
+        id: 100 + id, x: 30, y: 30, spawnTime: now, expiresAt: now + 500,
+      })),
+      ...extra(now),
+    });
+  });
+  jest.clearAllMocks();
+}
+
+// Steps time until `done()` holds (at most 1 s).
+function advanceUntil(done) {
+  for (let i = 0; i < 20 && !done(); i++) advance(50);
+  expect(done()).toBe(true);
+}
+
+test('reaper orbs slipping away together flash and sound once, and cost one life', () => {
+  reaperAboutToStrike(3, () => ({}));
+  advanceUntil(() => journey().lives < 5);
+  expect(journey().lives).toBe(4);
+  expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('life-lost-flash')).toBeInTheDocument();
+});
+
+test('the shield takes the reaper\'s life instead, with the shield flash and sound', () => {
+  reaperAboutToStrike(2, (now) => ({ activePowerUp: 'shield', shieldActive: true, powerUpEndMs: now + 15000 }));
+  advanceUntil(() => !journey().shieldActive);
+  expect(journey().lives).toBe(5);
+  expect(mockSounds.playShieldBreak).toHaveBeenCalledTimes(1);
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
+  expect(screen.getByTestId('shield-flash')).toBeInTheDocument();
+});
+
+test('the click that destroys the last reaper orb needed celebrates', () => {
+  const { SOUL_REAPER_ORBS } = require('../../stores/useJourneyStore');
+  reaperAboutToStrike(1, (now) => ({
+    specialBossProgress: SOUL_REAPER_ORBS - 1,
+    reaperOrbs: [{ id: 5, x: 30, y: 30, spawnTime: now, expiresAt: now + 8000 }],
+  }));
+  fireEvent.click(document.querySelector('.reaper-orb'));
+  expect(journey().currentSpecialBoss).toBeNull();
+  expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
+  expect(confetti).toHaveBeenCalled();
+});
