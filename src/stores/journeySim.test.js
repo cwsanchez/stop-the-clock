@@ -1,4 +1,4 @@
-import useJourneyStore from './useJourneyStore';
+import useJourneyStore, { POWERUP_SLOTS } from './useJourneyStore';
 
 // A seeded simulation of whole Journey runs, played through the real store:
 // tick() every 250 ms (as the game loop does) and journeyPress() for every
@@ -10,6 +10,7 @@ import useJourneyStore from './useJourneyStore';
 //   from a normal distribution (mean 0, SD `sigmaMs`);
 // - aims that press at a boss orb if one is on screen, else at a power-up
 //   orb if one is on screen (both count only on :00, like HIT);
+// - uses a stored power-up as soon as it can (a Shield waits while one is up);
 // - declines special-boss offers, never pauses, never mashes.
 // With SD 20 ms, a Normal player misses about 1 press in 130 at the start
 // of a run: without tempo escalation that is a 10+ minute run decided by
@@ -71,6 +72,8 @@ function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
       const pressAt = Math.max(t, Math.round(second * 1000 + gaussian(playerRand) * sigmaMs));
       if (runTo(pressAt)) break;
       const s = store();
+      // Uses whatever is in the slots at once (a Shield waits while one is up).
+      for (let slot = 0; slot < POWERUP_SLOTS; slot++) s.activatePowerUp(slot);
       const orb = s.bossOrbs[0];
       const powerUp = s.floatingTargets[0];
       const aim = orb ? { type: 'bossOrb', id: orb.id }

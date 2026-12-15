@@ -1,6 +1,6 @@
 import React from 'react';
-import { Zap, Shield } from 'lucide-react';
-import useJourneyStore from '../../stores/useJourneyStore';
+import { Zap } from 'lucide-react';
+import useJourneyStore, { POWERUPS } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { pressHandlers } from '../../utils/pressHandlers';
 import JourneyEndScreen from './JourneyEndScreen';
@@ -13,7 +13,7 @@ import {
   JourneyBackground, LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
   JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD,
 } from './JourneyHud';
-import { PowerUpIndicator, FloatingTarget } from './PowerUps';
+import { PowerUpIndicator, FloatingTarget, PowerUpSlots } from './PowerUps';
 import {
   BossOrb, BossEncounter, SpecialBossEffects, SpecialMultiplierBanner,
   PhantomTargetBanner, ReaperOrb, BossEscapedBanner, SpecialBossGoal, BossSlot,
@@ -28,8 +28,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   const {
     lives, journeyActive, journeyEnded, currentMultiplier,
     currentBoss, bossProgress, bossesDefeated,
-    bossDefeatedAnimation, floatingTargets, activePowerUp, powerUpEndMs,
-    shieldActive, journeyScore, totalHits, difficultySelected,
+    bossDefeatedAnimation, floatingTargets, powerUpSlots, powerUpEndsAt,
+    journeyScore, totalHits, difficultySelected,
     powerUpsCollected,
     bossOrbs,
     specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs, specialBonusBoss,
@@ -38,7 +38,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   const personalBest = useGameStore((s) => s.personalBest);
   const {
     shieldFlash, lifeLostFlash, escapedBoss,
-    handleStart, handleHit, handleCollectTarget, handleClickBossOrb, handleClickReaperOrb, handleReset,
+    handleStart, handleHit, handleCollectTarget, handleUsePowerUp, handleClickBossOrb, handleClickReaperOrb, handleReset,
     frozen, paused, confirmingEnd, pause, resume, requestEndRun, cancelEndRun, confirmEndRun,
     acceptOffer, declineOffer,
   } = useJourneyGame({ resetTimerLoop });
@@ -94,14 +94,10 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         <div className="flex flex-col items-end gap-2">
           <MultiplierHUD multiplier={currentMultiplier} />
           <TempoHUD difficulty={difficulty} level={tempoLevel} />
-          {activePowerUp && (
-            <PowerUpIndicator powerUpId={activePowerUp} endMs={powerUpEndMs} frozen={frozen} />
-          )}
-          {shieldActive && (
-            <div className="flex items-center gap-1 text-xs font-mono text-blue-400">
-              <Shield size={12} /> Shield Active
-            </div>
-          )}
+          {journeyActive && <PowerUpSlots slots={powerUpSlots} onUse={handleUsePowerUp} />}
+          {POWERUPS.map((p) => (
+            <PowerUpIndicator key={p.id} powerUpId={p.id} endMs={powerUpEndsAt[p.id]} frozen={frozen} />
+          ))}
         </div>
       </div>
 

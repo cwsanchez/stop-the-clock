@@ -201,8 +201,8 @@ test('reaper orbs slipping away together flash and sound once, and cost one life
 });
 
 test('the shield takes the reaper\'s life instead, with the shield flash and sound', () => {
-  reaperAboutToStrike(2, (now) => ({ activePowerUp: 'shield', shieldActive: true, powerUpEndMs: now + 15000 }));
-  advanceUntil(() => !journey().shieldActive);
+  reaperAboutToStrike(2, (now) => ({ powerUpEndsAt: { doublePoints: 0, shield: now + 15000 } }));
+  advanceUntil(() => journey().powerUpEndsAt.shield === 0);
   expect(journey().lives).toBe(5);
   expect(mockSounds.playShieldBreak).toHaveBeenCalledTimes(1);
   expect(mockSounds.playLifeLost).not.toHaveBeenCalled();

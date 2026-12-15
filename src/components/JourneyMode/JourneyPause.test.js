@@ -19,9 +19,11 @@ let useTimerStore;
 let timerClock;
 let getElapsedNow;
 let useJourneyStore;
+let isEffectOn;
 let journeyFinalScore;
 let PROGRESS_KEY;
 let RULES_SEEN_KEY;
+let mockSounds;
 
 beforeAll(() => {
   process.env = { ...originalEnv };
@@ -30,10 +32,11 @@ beforeAll(() => {
   App = require('../App/App').default;
   useGameStore = require('../../stores/useGameStore').default;
   ({ default: useTimerStore, timerClock, getElapsedNow } = require('../../stores/useTimerStore'));
-  useJourneyStore = require('../../stores/useJourneyStore').default;
+  ({ default: useJourneyStore, isEffectOn } = require('../../stores/useJourneyStore'));
   ({ journeyFinalScore } = require('../../game/judge'));
   ({ PROGRESS_KEY } = require('../../lib/localProgress'));
   ({ RULES_SEEN_KEY } = require('../../lib/rulesSeen'));
+  ({ mockSounds } = require('../../hooks/useSound'));
 });
 
 afterAll(() => {
@@ -42,6 +45,7 @@ afterAll(() => {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  jest.clearAllMocks();
   localStorage.clear();
   localStorage.setItem(RULES_SEEN_KEY, JSON.stringify({
     classic: true, weenie: true, fever: true, journey: true,
@@ -160,8 +164,7 @@ test('boss, orb and power-up timers are frozen during a pause', () => {
   const now = Date.now();
   act(() => useJourneyStore.setState({
     bossSpawnTime: now + 5000,
-    activePowerUp: 'doublePoints',
-    powerUpEndMs: now + 4000,
+    powerUpEndsAt: { doublePoints: now + 4000, shield: 0 },
     floatingTargets: [{
       id: 7, powerUp: { id: 'shield', name: 'Shield', emoji: '🛡️', duration: 15000, color: '#3b82f6' },
       side: 'left', y: 30, spawnTime: now, expiresAt: now + 3000,
@@ -171,21 +174,21 @@ test('boss, orb and power-up timers are frozen during a pause', () => {
   fireEvent.click(screen.getByRole('button', { name: /^pause$/i }));
   advance(60000);
   expect(journey().currentBoss).toBe(null);
-  expect(journey().activePowerUp).toBe('doublePoints');
+  expect(isEffectOn(journey(), 'doublePoints')).toBe(true);
   expect(journey().floatingTargets).toHaveLength(1);
 
   fireEvent.click(screen.getByRole('button', { name: /resume/i }));
   // Everything has exactly as long left as when the pause began.
   const later = Date.now();
   expect(journey().bossSpawnTime - later).toBe(5000);
-  expect(journey().powerUpEndMs - later).toBe(4000);
+  expect(journey().powerUpEndsAt.doublePoints - later).toBe(4000);
   expect(journey().floatingTargets[0].expiresAt - later).toBe(3000);
 
   advance(3250);
   expect(journey().floatingTargets).toHaveLength(0);
-  expect(journey().activePowerUp).toBe('doublePoints');
+  expect(isEffectOn(journey(), 'doublePoints')).toBe(true);
   advance(1000);
-  expect(journey().activePowerUp).toBe(null);
+  expect(isEffectOn(journey(), 'doublePoints')).toBe(false);
 });
 
 test('the special-boss offer freezes the run until it is answered', () => {
@@ -271,4 +274,44 @@ test('Tab stays inside the pause dialog', () => {
   expect(document.activeElement).toBe(resume);
   fireEvent.keyDown(document.activeElement, { key: 'Tab', shiftKey: true });
   expect(document.activeElement).toBe(endRun);
+});
+
+describe('power-up slots', () => {
+  const slotButton = (n) => within(screen.getByTestId('powerup-slots')).getAllByRole('button')[n - 1];
+
+  test('keys 1 and 2 use the slots; neither is a hit, and Space is still HIT', () => {
+    beginJourney();
+    act(() => useJourneyStore.setState({ powerUpSlots: ['doublePoints', 'shield'] }));
+    expect(slotButton(1)).toHaveAccessibleName(/use 2× points \(key 1\)/i);
+    expect(slotButton(2)).toHaveAccessibleName(/use shield \(key 2\)/i);
+
+    advanceClockTo(1500); // off :00: a HIT here would be a miss
+    fireEvent.keyDown(window, { key: '1' });
+    fireEvent.keyDown(window, { key: '2' });
+    expect(journey().powerUpSlots).toEqual([null, null]);
+    expect(isEffectOn(journey(), 'doublePoints')).toBe(true);
+    expect(isEffectOn(journey(), 'shield')).toBe(true);
+    expect(journey()).toMatchObject({ lives: 5, totalHits: 0, lastJudgedWindow: null });
+    expect(mockSounds.playPowerUp).toHaveBeenCalledTimes(2);
+    expect(slotButton(1)).toBeDisabled();
+
+    advanceClockTo(2000);
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+    expect(journey().totalHits).toBe(1);
+    expect(journey().journeyScore).toBe(2);
+  });
+
+  test('tapping a slot uses it; while paused, slots and keys do nothing', () => {
+    beginJourney();
+    act(() => useJourneyStore.setState({ powerUpSlots: ['doublePoints', 'shield'] }));
+    fireEvent.keyDown(window, { key: 'p' });
+    fireEvent.keyDown(window, { key: '1' });
+    expect(journey().powerUpSlots).toEqual(['doublePoints', 'shield']);
+    fireEvent.keyDown(window, { key: 'p' });
+
+    fireEvent.click(slotButton(2));
+    expect(journey().powerUpSlots).toEqual(['doublePoints', null]);
+    expect(isEffectOn(journey(), 'shield')).toBe(true);
+  });
 });

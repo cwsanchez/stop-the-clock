@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
-import useJourneyStore from '../../stores/useJourneyStore';
+import useJourneyStore, { POWERUP_SLOTS } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useSound from '../../hooks/useSound';
 import { fireBossDefeatConfetti } from './BossVisuals';
-import useJourneyPause, { freezeJourney, isJourneyFrozen } from './useJourneyPause';
+import useJourneyPause, { freezeJourney, isJourneyFrozen, TYPING } from './useJourneyPause';
 
 // Journey's timers and input wiring: the 250 ms game loop (the store's
 // tick(), which also spawns bosses and power-ups), the handlers for HIT,
@@ -16,7 +16,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const {
     journeyActive, journeyEnded,
     startJourney, journeyPress, endJourney,
-    clickReaperOrb,
+    clickReaperOrb, activatePowerUp,
     resetJourney,
   } = useJourneyStore();
   const {
@@ -168,12 +168,34 @@ export default function useJourneyGame({ resetTimerLoop }) {
     press();
   }, [journeyActive, press]);
 
-  // A power-up orb is collected by a press on :00, which is also that
-  // second's hit.
+  // A power-up orb is collected (into a free slot) by a press on :00, which
+  // is also that second's hit.
   const handleCollectTarget = useCallback((targetId) => {
     const result = press({ type: 'powerUp', id: targetId });
     if (result?.powerUp) playPowerUp();
   }, [press, playPowerUp]);
+
+  // Using a slot is not a press: no judging, no hit, no miss.
+  const handleUsePowerUp = useCallback((slot) => {
+    if (!useJourneyStore.getState().journeyActive || isJourneyFrozen()) return;
+    if (activatePowerUp(slot)) playPowerUp();
+  }, [activatePowerUp, playPowerUp]);
+
+  // Keys 1 and 2 (one per slot) use the slots (Space / Enter stay HIT), unless the player
+  // is typing or a dialog owns the keyboard.
+  useEffect(() => {
+    if (!journeyActive) return undefined;
+    const onKey = (e) => {
+      const slot = /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : -1;
+      if (slot < 0 || slot >= POWERUP_SLOTS || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target && e.target.closest && e.target.closest(TYPING)) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      handleUsePowerUp(slot);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [journeyActive, handleUsePowerUp]);
 
   const handleClickBossOrb = useCallback((orbId) => {
     press({ type: 'bossOrb', id: orbId });
@@ -213,6 +235,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
     handleStart,
     handleHit,
     handleCollectTarget,
+    handleUsePowerUp,
     handleClickBossOrb,
     handleClickReaperOrb,
     handleReset,
