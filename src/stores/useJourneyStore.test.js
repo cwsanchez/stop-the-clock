@@ -321,7 +321,8 @@ describe('tempo escalation', () => {
 
   test('a higher tempo judges with the narrower window', () => {
     expect(store().journeyPress(1040).outcome).toBe('hit'); // .04 is inside ±5
-    useJourneyStore.setState({ tempoLevel: 3 }); // ±3 on Normal
+    const level = TEMPO_TOLERANCE_CS.normal.indexOf(3); // ±3 on Normal
+    useJourneyStore.setState({ tempoLevel: level });
     expect(store().journeyPress(2040).outcome).toBe('miss');
     expect(store().journeyPress(3030).outcome).toBe('hit');
   });

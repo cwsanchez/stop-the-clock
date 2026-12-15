@@ -22,10 +22,13 @@ export const FEVER_TOLERANCE_CS = 5;
 // Journey tempo: every normal boss defeat raises the tempo level by one, and
 // each level narrows the hit window. Row = difficulty, column = tempo level
 // (0 at the start of a run); past the last column the window stays put.
-// Insanity is already exact-only, so it has nothing to narrow.
+// Values are centiseconds and may be fractional (classifyPress works in
+// ms): Normal loses 0.2 cs (2 ms a side) per boss, Easy 0.5 cs, so every
+// defeat is a real step. Insanity is already exact-only: nothing to narrow.
+// Tuned with the seeded steady-player sim in src/stores/journeySim.test.js.
 export const TEMPO_TOLERANCE_CS = {
-  easy: [10, 9, 8, 7, 6, 5, 4, 3],
-  normal: [5, 4, 4, 3, 3, 2, 2, 1],
+  easy: [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.5, 2],
+  normal: [5, 4.8, 4.6, 4.4, 4.2, 4, 3.8, 3.6, 3.4, 3.2, 3, 2.8, 2.6, 2.4, 2.2, 2],
   insanity: [0],
 };
 
@@ -69,12 +72,17 @@ export function getWindowId(pressMs, targetCs = 0) {
 }
 
 // 'perfect' (exactly on target), 'near' (within tolerance) or 'miss'.
+//
+// Worked in milliseconds from the target: the target centisecond is
+// [0, 10) ms, and a tolerance of N cs reaches N centiseconds either side,
+// i.e. [-10N, 10N + 10) ms. For whole N that is exactly "the displayed
+// centisecond is within N of the target". A fractional N (Journey's tempo
+// table uses half steps) narrows the window by 5 ms a side per half step.
 export function classifyPress(pressMs, toleranceCs, targetCs = 0) {
-  const cs = Math.floor(pressMs / 10) % 100;
-  const raw = Math.abs(cs - targetCs);
-  const distance = Math.min(raw, 100 - raw);
-  if (distance === 0) return 'perfect';
-  if (distance <= toleranceCs) return 'near';
+  const fromTarget = (((pressMs - targetCs * 10) % 1000) + 1000) % 1000; // [0, 1000)
+  const offset = fromTarget >= 500 ? fromTarget - 1000 : fromTarget; // [-500, 500)
+  if (offset >= 0 && offset < 10) return 'perfect';
+  if (offset >= -toleranceCs * 10 && offset < toleranceCs * 10 + 10) return 'near';
   return 'miss';
 }
 

@@ -222,10 +222,19 @@ describe('tempo escalation', () => {
     expect(getJourneyTolerance('normal', -1)).toBe(JOURNEY_TOLERANCE_CS.normal);
   });
 
+  test('every level up the table is strictly narrower (except Insanity, which has one level)', () => {
+    for (const d of ['easy', 'normal']) {
+      const row = TEMPO_TOLERANCE_CS[d];
+      for (let i = 1; i < row.length; i++) expect(row[i]).toBeLessThan(row[i - 1]);
+    }
+    expect(getMaxTempoLevel('insanity')).toBe(0);
+  });
+
   test('a press that hits at level 0 can miss at a higher level', () => {
-    const press = { ...fresh, pressMs: 5040 }; // .04
+    const press = { ...fresh, pressMs: 5052 }; // 52 ms late: in ±5 cs, out of ±4
     expect(judgePress({ ...press, toleranceCs: getJourneyTolerance('normal', 0) }).outcome).toBe('hit');
-    expect(judgePress({ ...press, toleranceCs: getJourneyTolerance('normal', 3) }).outcome).toBe('miss');
+    expect(getJourneyTolerance('normal', 5)).toBe(4);
+    expect(judgePress({ ...press, toleranceCs: getJourneyTolerance('normal', 5) }).outcome).toBe('miss');
   });
 });
 
@@ -246,5 +255,35 @@ describe('Journey score breakdown', () => {
 
   test('shows the efficiency floor it actually used', () => {
     expect(journeyScoreBreakdown(runs[1]).efficiency).toBe(0.01);
+  });
+});
+
+describe('classifyPress in milliseconds', () => {
+  // The centisecond rule it replaced.
+  function byCentisecond(pressMs, toleranceCs, targetCs) {
+    const cs = Math.floor(pressMs / 10) % 100;
+    const raw = Math.abs(cs - targetCs);
+    const distance = Math.min(raw, 100 - raw);
+    if (distance === 0) return 'perfect';
+    if (distance <= toleranceCs) return 'near';
+    return 'miss';
+  }
+
+  test('whole-centisecond tolerances judge exactly as the centisecond rule', () => {
+    for (const targetCs of [0, 50]) {
+      for (const tol of [0, 1, 2, 3, 5, 10]) {
+        for (let ms = 3000; ms < 5000; ms += 0.5) {
+          expect([ms, tol, targetCs, classifyPress(ms, tol, targetCs)])
+            .toEqual([ms, tol, targetCs, byCentisecond(ms, tol, targetCs)]);
+        }
+      }
+    }
+  });
+
+  test('a half-step tolerance narrows the window by 5 ms a side', () => {
+    expect(classifyPress(5044.9, 4.5)).toBe('near');
+    expect(classifyPress(5055, 4.5)).toBe('miss');
+    expect(classifyPress(4955, 4.5)).toBe('near');
+    expect(classifyPress(4954.9, 4.5)).toBe('miss');
   });
 });
