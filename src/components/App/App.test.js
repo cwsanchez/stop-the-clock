@@ -1,5 +1,15 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 
+// Count celebrations without drawing confetti or playing audio in jsdom.
+jest.mock('canvas-confetti', () => jest.fn());
+jest.mock('../../hooks/useSound', () => {
+  const mockSounds = {};
+  ['playSuccess', 'playFail', 'playNewBest', 'playFeverHit', 'playFeverPerfect',
+    'playMultiplierChime', 'playFeverEnd', 'playLifeLost', 'playBossDefeat',
+    'playPowerUp', 'playShieldBreak'].forEach((name) => { mockSounds[name] = jest.fn(); });
+  return { __esModule: true, default: () => mockSounds, mockSounds };
+});
+
 // Render the app the way a fresh clone runs it: no Supabase env vars.
 // supabaseConfigured is computed at import time, so clear the vars and
 // load App afterwards.
@@ -8,7 +18,11 @@ let App;
 let useGameStore;
 let useTimerStore;
 let timerClock;
+let useJourneyStore;
 let PROGRESS_KEY;
+let RULES_SEEN_KEY;
+let confetti;
+let sounds;
 
 beforeAll(() => {
   process.env = { ...originalEnv };
@@ -18,7 +32,11 @@ beforeAll(() => {
   useGameStore = require('../../stores/useGameStore').default;
   useTimerStore = require('../../stores/useTimerStore').default;
   timerClock = require('../../stores/useTimerStore').timerClock;
+  useJourneyStore = require('../../stores/useJourneyStore').default;
   PROGRESS_KEY = require('../../lib/localProgress').PROGRESS_KEY;
+  RULES_SEEN_KEY = require('../../lib/rulesSeen').RULES_SEEN_KEY;
+  confetti = require('canvas-confetti');
+  sounds = require('../../hooks/useSound').mockSounds;
 });
 
 afterAll(() => {
@@ -28,11 +46,20 @@ afterAll(() => {
 let now = 0;
 beforeEach(() => {
   localStorage.clear();
+  // Most tests are about play, not first-run guidance: treat every mode's
+  // rules panel as already seen. Guidance tests clear this.
+  markAllRulesSeen();
   now = 1000;
   jest.spyOn(performance, 'now').mockImplementation(() => now);
   freshTimer();
   useGameStore.getState().setMode('classic');
 });
+
+function markAllRulesSeen() {
+  localStorage.setItem(RULES_SEEN_KEY, JSON.stringify({
+    classic: true, weenie: true, fever: true, journey: true,
+  }));
+}
 
 function freshTimer() {
   timerClock.startTime = null;
@@ -42,7 +69,16 @@ function freshTimer() {
 
 afterEach(() => {
   jest.restoreAllMocks();
+  confetti.mockClear();
+  Object.values(sounds).forEach((fn) => fn.mockClear());
+  delete window.matchMedia;
 });
+
+const wait = (ms) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
+function modeTab(name) {
+  return screen.getAllByRole('button').find((b) => b.textContent.trim() === name);
+}
 
 function bestValue() {
   return screen.getByText(/^best$/i).parentElement.nextSibling.textContent;
@@ -125,16 +161,18 @@ test('corrupt saved progress does not break the app', () => {
   expect(bestValue()).toBe('0');
 });
 
-test('mute toggle is remembered', () => {
+test('mute toggle is remembered and its label says what it will do', () => {
   const { unmount } = render(<App />);
-  const btn = screen.getByRole('button', { name: /mute sound/i });
-  expect(btn).toHaveAttribute('aria-pressed', 'false');
+  const btn = screen.getByRole('button', { name: 'Mute sound' });
   fireEvent.click(btn);
-  expect(btn).toHaveAttribute('aria-pressed', 'true');
+  expect(btn).toHaveAccessibleName('Unmute sound');
   expect(JSON.parse(localStorage.getItem('stc:v1:settings'))).toEqual({ muted: true });
   unmount();
   render(<App />);
-  expect(screen.getByRole('button', { name: /mute sound/i })).toHaveAttribute('aria-pressed', 'true');
+  const again = screen.getByRole('button', { name: 'Unmute sound' });
+  fireEvent.click(again);
+  expect(again).toHaveAccessibleName('Mute sound');
+  expect(JSON.parse(localStorage.getItem('stc:v1:settings'))).toEqual({ muted: false });
 });
 
 test('a clicked mode tab gives up focus so Space starts the game', () => {
@@ -146,4 +184,165 @@ test('a clicked mode tab gives up focus so Space starts the game', () => {
   fireEvent.keyDown(window, { key: ' ' });
   fireEvent.keyUp(window, { key: ' ' });
   expect(useTimerStore.getState().phase).toBe('running');
+});
+
+describe('first-run rules panels', () => {
+  beforeEach(() => {
+    localStorage.removeItem(RULES_SEEN_KEY);
+  });
+
+  function closePanel() {
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  }
+
+  test('each mode opens its rules once, on the first visit only', () => {
+    const { unmount } = render(<App />);
+    // Classic is the first mode a new player sees.
+    expect(screen.getByRole('dialog', { name: 'How Classic Works' })).toBeInTheDocument();
+    closePanel();
+
+    fireEvent.click(modeTab('Weenie Hut Jr'));
+    expect(screen.getByRole('dialog', { name: 'How Weenie Hut Jr Works' })).toBeInTheDocument();
+    closePanel();
+
+    fireEvent.click(modeTab('Fever'));
+    expect(screen.getByRole('dialog', { name: 'How Fever Mode Works' })).toBeInTheDocument();
+    closePanel();
+
+    fireEvent.click(modeTab('Journey'));
+    expect(screen.getByRole('dialog', { name: 'How Journey Mode Works' })).toBeInTheDocument();
+    closePanel();
+
+    expect(JSON.parse(localStorage.getItem(RULES_SEEN_KEY))).toEqual({
+      classic: true, weenie: true, fever: true, journey: true,
+    });
+
+    // Revisit every mode, and "reload": nothing opens by itself any more.
+    fireEvent.click(modeTab('Classic'));
+    unmount();
+    render(<App />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    ['Weenie Hut Jr', 'Fever', 'Journey', 'Classic'].forEach((name) => {
+      fireEvent.click(modeTab(name));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // The (i) button still opens it on demand.
+    fireEvent.click(screen.getByRole('button', { name: 'How Classic Works' }));
+    expect(screen.getByRole('dialog', { name: 'How Classic Works' })).toBeInTheDocument();
+  });
+
+  test('the game cannot start while the panel is open, and can once it is closed', () => {
+    render(<App />);
+    expect(screen.getByRole('dialog', { name: 'How Classic Works' })).toBeInTheDocument();
+
+    // Neither the button nor Space / Enter starts the game.
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.keyUp(window, { key: 'Enter' });
+    expect(useTimerStore.getState().phase).toBe('idle');
+
+    // Clicking outside the panel only closes it.
+    fireEvent.click(screen.getByTestId('rules-backdrop'));
+    expect(useTimerStore.getState().phase).toBe('idle');
+
+    // Focus is back on the page, so Space starts the game.
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+    expect(useTimerStore.getState().phase).toBe('running');
+  });
+
+  test('Escape closes the panel and Enter then starts the game', () => {
+    render(<App />);
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.activeElement).not.toBe(close);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.keyUp(window, { key: 'Enter' });
+    expect(useTimerStore.getState().phase).toBe('running');
+  });
+
+  test('the Journey panel blocks Begin Journey while open', async () => {
+    useGameStore.getState().setMode('journey');
+    render(<App />);
+    expect(screen.getByRole('dialog', { name: 'How Journey Mode Works' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /begin journey/i }));
+    await wait(80);
+    expect(useJourneyStore.getState().journeyActive).toBe(false);
+  });
+});
+
+describe('new personal best', () => {
+  async function chainAndHit(ms) {
+    fireEvent.click(screen.getByRole('button', { name: /chain/i }));
+    await wait(80);
+    now += ms;
+    fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
+  }
+
+  test('celebrates once for each hit that sets a new best, not for other hits', async () => {
+    render(<App />);
+    playOneStop(2000); // hit: streak 1 beats best 0
+    await wait(250);
+    expect(sounds.playNewBest).toHaveBeenCalledTimes(1);
+    expect(confetti).toHaveBeenCalledTimes(1);
+
+    await chainAndHit(1000); // streak 2 beats best 1
+    await wait(250);
+    expect(sounds.playNewBest).toHaveBeenCalledTimes(2);
+    expect(confetti).toHaveBeenCalledTimes(2);
+
+    // New streak: 1 and 2 only tie or trail the best of 2.
+    fireEvent.click(screen.getByRole('button', { name: /reset/i }));
+    playOneStop(3000);
+    await chainAndHit(1000);
+    await wait(250);
+    expect(sounds.playNewBest).toHaveBeenCalledTimes(2);
+    expect(confetti).toHaveBeenCalledTimes(2);
+    expect(sounds.playSuccess).toHaveBeenCalledTimes(4);
+
+    // Streak 3 beats it again.
+    await chainAndHit(1000);
+    await wait(250);
+    expect(sounds.playNewBest).toHaveBeenCalledTimes(3);
+    expect(confetti).toHaveBeenCalledTimes(3);
+  });
+
+  test('a miss never celebrates', async () => {
+    render(<App />);
+    playOneStop(1500);
+    await wait(250);
+    expect(sounds.playNewBest).not.toHaveBeenCalled();
+    expect(confetti).not.toHaveBeenCalled();
+  });
+
+  test('with reduced motion there is no confetti, but the sound still plays', async () => {
+    window.matchMedia = jest.fn().mockImplementation((query) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    render(<App />);
+    playOneStop(2000);
+    await wait(250);
+    expect(sounds.playNewBest).toHaveBeenCalledTimes(1);
+    expect(confetti).not.toHaveBeenCalled();
+  });
+});
+
+test('Journey shows the personal best saved on this device', () => {
+  localStorage.setItem(PROGRESS_KEY, JSON.stringify({
+    version: 1,
+    modes: { journey: { best: 42, streak: 0, bestStreak: 0 } },
+  }));
+  render(<App />);
+  fireEvent.click(modeTab('Journey'));
+  expect(screen.getByTestId('journey-best')).toHaveTextContent('42');
 });

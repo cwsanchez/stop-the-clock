@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Swords, Heart, Zap, Shield, Play } from 'lucide-react';
+import { Swords, Heart, Zap, Shield, Play, Star } from 'lucide-react';
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
 import useJourneyStore, { POWERUPS, OBJECTIVES, SPECIAL_BOSSES } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
+import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useSound from '../../hooks/useSound';
 import { formatTime } from '../../utils/formatTime';
@@ -374,6 +375,7 @@ function JourneyTimer({ multiplier, active }) {
 /* ─── Difficulty Select ─── */
 function DifficultySelect({ onSelect, onStart }) {
   const { difficulty, setDifficulty } = useJourneyStore();
+  const personalBest = useGameStore((s) => s.personalBest);
 
   const difficulties = [
     { key: 'easy', label: 'Easy', desc: '±0.1s tolerance', color: '#4ade80', icon: '🌿' },
@@ -402,6 +404,12 @@ function DifficultySelect({ onSelect, onStart }) {
         Survive with 5 lives. Hit the timer, defeat mini-bosses, complete objectives.
         How far can you go?
       </p>
+
+      <div className="flex items-center gap-2" data-testid="journey-best">
+        <Star size={14} className="text-purple-400" />
+        <span className="text-xs font-mono uppercase tracking-widest text-gray-500">Best</span>
+        <span className="text-lg font-display tabular-nums text-purple-300">{personalBest}</span>
+      </div>
 
       <div className="flex flex-col gap-3 w-full max-w-xs">
         <span className="text-xs font-mono uppercase tracking-[0.3em] text-gray-500 text-center">
@@ -682,6 +690,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     resetJourney,
   } = useJourneyStore();
   const { user } = useAuthStore();
+  const personalBest = useGameStore((s) => s.personalBest);
   const {
     playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd,
     playLifeLost, playBossDefeat, playPowerUp, playShieldBreak,
@@ -850,6 +859,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   }, [journeyActive, spawnFloatingTarget]);
 
   const handleStart = useCallback(() => {
+    // The rules panel is modal: nothing starts until it's closed.
+    if (isRulesPanelOpen()) return;
     resetTimerLoop();
     resetTimer();
     setTimeout(() => {
@@ -1116,6 +1127,11 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         <div className="flex flex-col items-center">
           <span className="text-[10px] font-mono text-gray-500 uppercase tracking-wider">Bosses</span>
           <span className="text-lg font-display tabular-nums text-purple-300">{bossesDefeated}</span>
+        </div>
+        <div className="h-8 w-px bg-gray-700/50" />
+        <div className="flex flex-col items-center">
+          <span className="text-[10px] font-mono text-gray-500 uppercase tracking-wider">Best</span>
+          <span className="text-lg font-display tabular-nums text-purple-300">{personalBest}</span>
         </div>
       </div>
 

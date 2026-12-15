@@ -15,8 +15,9 @@ export default function MuteToggle() {
         blurAfterPointerClick(e);
         toggleMuted();
       }}
-      aria-label="Mute sound"
-      aria-pressed={muted}
+      // The label names what the button will do, so it's not also marked
+      // aria-pressed (screen readers would read "Unmute sound, pressed").
+      aria-label={label}
       title={label}
       className={`flex items-center justify-center p-2 rounded-lg border transition-colors ${
         muted
