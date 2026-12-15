@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import {
-  judgePress, getJourneyTolerance, getMaxTempoLevel, journeyFinalScore, shouldDecay,
+  judgePress, classifyPress, getJourneyTolerance, getMaxTempoLevel, journeyFinalScore, shouldDecay,
 } from '../game/judge';
 
 // Journey tuning. The rules panel and in-game text read these, so the
@@ -12,6 +12,10 @@ export const POWERUP_COLLECT_TOLERANCE_CS = 10; // power-up orb click window aro
 export const SPECIAL_BOSS_POINT_FACTOR = 3;
 export const SPECIAL_BOSS_DURATION_MS = 60000;
 export const LICH_KING_STREAK = 10; // hits in a row that beat the Lich King
+// Every mini-boss must be beaten in time, or it escapes and costs a life
+// (a shield blocks it). The limit is the boss's work plus this much slack:
+// one second per hit for chain bosses, one orb spawn per orb for orb bosses.
+export const BOSS_TIME_SLACK_MS = 10000;
 
 const MINI_BOSSES = [
   {
@@ -67,10 +71,15 @@ const POWERUPS = [
   { id: 'shield', name: 'Shield', emoji: '🛡️', duration: 15000, color: '#3b82f6' },
 ];
 
+export function getBossTimeLimitMs(boss, requirement) {
+  const perStep = boss.objective === 'orbCollect' ? (boss.orbSpawnInterval || 2000) : 1000;
+  return requirement * perStep + BOSS_TIME_SLACK_MS;
+}
+
 function getBossObjectiveDesc(boss, requirement) {
   switch (boss.objective) {
     case 'chainHit': return `Chain ${requirement} hits!`;
-    case 'orbCollect': return `Click ${requirement} orbs!`;
+    case 'orbCollect': return `Click ${requirement} orbs on :00!`;
     default: return '';
   }
 }
@@ -83,6 +92,7 @@ const INITIAL_STATE = {
   journeyStartMs: 0,
   lastHitElapsedMs: 0,
   lastJudgedWindow: null, // window id of the last judged HIT press
+  lastJudgedHit: false, // whether that press was a hit
   currentMultiplier: 1,
   perfectStreak: 0,
   totalHits: 0,
@@ -92,6 +102,7 @@ const INITIAL_STATE = {
   bossesDefeated: 0,
   tempoLevel: 0, // +1 per normal boss defeated (see TEMPO_TOLERANCE_CS)
   bossSpawnTime: 0,
+  bossDeadline: 0, // Date.now() by which the current boss must be beaten
   bossDefeatedAnimation: false,
   consecutivePerfects: 0,
   hitsWithoutMiss: 0,
@@ -143,18 +154,31 @@ const useJourneyStore = create((set, get) => ({
     bossSpawnTime: Date.now() + BOSS_SPAWN_DELAY_MS,
   }),
 
-  // Judges a HIT press at game-clock time `pressMs` and applies it.
+  // Judges a press at game-clock time `pressMs` and applies it. Every press
+  // goes through here: the HIT button, and clicks on boss orbs, which are
+  // HIT presses aimed at something. `aim` is null for HIT, or
+  // { type: 'bossOrb', id }.
+  //
+  // An aimed press is judged like HIT and, if it lands in the window, also
+  // takes the orb. If this second's window was already a hit, an aimed press
+  // that is still inside the window takes the orb without a second hit.
+  //
   // Returns the judgement plus what happened:
-  //   'ignored'  same window as the last judged press; nothing changed
+  //   'ignored'  same window as the last judged press; no hit, no miss
   //   'miss'     also { shielded, livesRemaining } from journeyMiss()
-  //   'hit'      also { bossDefeated, specialBossDefeated } (the boss
-  //              objects, or null), decided synchronously on this hit
-  journeyPress: (pressMs) => {
+  //   'hit'      a hit
+  // and, for every outcome, { bossDefeated, specialBossDefeated } (the boss
+  // objects, or null), decided synchronously on this press, and `took`
+  // (true when the aimed orb was taken).
+  journeyPress: (pressMs, aim = null) => {
     const state = get();
     const now = Date.now();
     const doubleActive = state.activePowerUp === 'doublePoints' && now < state.powerUpEndMs;
     const specialActive = now < state.specialBossMultiplierEndMs;
     const phantomActive = state.currentSpecialBoss?.id === 'phantomLord' && state.forceHalfSecond;
+    const toleranceCs = getJourneyTolerance(state.difficulty, state.tempoLevel);
+    const targetCs = phantomActive ? 50 : 0;
+    const none = { bossDefeated: null, specialBossDefeated: null, took: false };
 
     const result = judgePress({
       pressMs,
@@ -162,16 +186,22 @@ const useJourneyStore = create((set, get) => ({
       lastWindowId: state.lastJudgedWindow,
       multiplier: state.currentMultiplier,
       perfectStreak: state.perfectStreak,
-      toleranceCs: getJourneyTolerance(state.difficulty, state.tempoLevel),
-      targetCs: phantomActive ? 50 : 0,
+      toleranceCs,
+      targetCs,
       pointFactor: (doubleActive ? 2 : 1) * (specialActive ? SPECIAL_BOSS_POINT_FACTOR : 1),
     });
 
-    if (result.outcome === 'ignored') return result;
+    if (result.outcome === 'ignored') {
+      const inWindow = classifyPress(pressMs, toleranceCs, targetCs) !== 'miss';
+      if (aim && state.lastJudgedHit && inWindow) {
+        return { ...result, ...none, ...get().takeAim(aim) };
+      }
+      return { ...result, ...none };
+    }
 
     if (result.outcome === 'miss') {
-      set({ lastJudgedWindow: result.windowId });
-      return { ...result, ...get().journeyMiss() };
+      set({ lastJudgedWindow: result.windowId, lastJudgedHit: false });
+      return { ...result, ...none, ...get().journeyMiss() };
     }
 
     const { isPerfect } = result;
@@ -182,13 +212,20 @@ const useJourneyStore = create((set, get) => ({
       perfectStreak: result.perfectStreak,
       lastHitElapsedMs: pressMs,
       lastJudgedWindow: result.windowId,
+      lastJudgedHit: true,
       lastInactivityPenaltyMs: pressMs,
       consecutivePerfects: isPerfect ? state.consecutivePerfects + 1 : 0,
       hitsWithoutMiss: state.hitsWithoutMiss + 1,
       bossHits: state.bossHits + 1,
     });
 
-    const bossDefeated = state.currentBoss ? get().checkBossProgress() : null;
+    let bossDefeated = state.currentBoss ? get().checkBossProgress() : null;
+    let took = false;
+    if (aim) {
+      const aimed = get().takeAim(aim);
+      took = aimed.took;
+      bossDefeated = bossDefeated || aimed.bossDefeated;
+    }
 
     let specialBossDefeated = null;
     if (state.currentSpecialBoss?.id === 'lichKing') {
@@ -202,7 +239,22 @@ const useJourneyStore = create((set, get) => ({
 
     get().checkObjectiveCompletion('hits');
 
-    return { ...result, bossDefeated, specialBossDefeated };
+    return { ...result, bossDefeated, specialBossDefeated, took };
+  },
+
+  // Applies an aimed press that was judged inside the window.
+  takeAim: (aim) => {
+    if (aim.type === 'bossOrb') {
+      const { bossOrbs, bossProgress, currentBoss, bossDefeatedAnimation } = get();
+      if (!bossOrbs.some((o) => o.id === aim.id) || !currentBoss || bossDefeatedAnimation) {
+        return { took: false, bossDefeated: null };
+      }
+      const newProgress = bossProgress + 1;
+      set({ bossOrbs: bossOrbs.filter((o) => o.id !== aim.id), bossProgress: newProgress });
+      const bossDefeated = newProgress >= currentBoss.requirement ? get().defeatBoss() : null;
+      return { took: true, bossDefeated };
+    }
+    return { took: false, bossDefeated: null };
   },
 
   journeyMiss: () => {
@@ -267,12 +319,15 @@ const useJourneyStore = create((set, get) => ({
     const ramp = survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0;
     const requirement = boss.baseRequirement + ramp;
 
+    const timeLimitMs = getBossTimeLimitMs(boss, requirement);
     set({
       currentBoss: {
         ...boss,
         requirement,
+        timeLimitMs,
         objectiveDesc: getBossObjectiveDesc(boss, requirement),
       },
+      bossDeadline: Date.now() + timeLimitMs,
       bossProgress: 0,
       bossHits: 0,
       bossPowerUpsCollected: 0,
@@ -318,6 +373,7 @@ const useJourneyStore = create((set, get) => ({
       currentMultiplier: bonusMultiplier,
       journeyScore: journeyScore + 50,
       bossesDefeated: bossesDefeated + 1,
+      bossDeadline: 0,
       bossSpawnTime: Date.now() + BOSS_SPAWN_DELAY_MS,
     });
 
@@ -401,23 +457,6 @@ const useJourneyStore = create((set, get) => ({
       bossOrbIdCounter: bossOrbIdCounter + 1,
       lastBossOrbSpawnTime: Date.now(),
     });
-  },
-
-  // Returns the defeated boss if this click defeated it, otherwise null.
-  clickBossOrb: (orbId) => {
-    const { bossOrbs, bossProgress, currentBoss, bossDefeatedAnimation } = get();
-    if (!bossOrbs.find(o => o.id === orbId) || !currentBoss || bossDefeatedAnimation) return null;
-
-    const newProgress = bossProgress + 1;
-    set({
-      bossOrbs: bossOrbs.filter(o => o.id !== orbId),
-      bossProgress: newProgress,
-    });
-
-    if (newProgress >= currentBoss.requirement) {
-      return get().defeatBoss();
-    }
-    return null;
   },
 
   removeExpiredBossOrbs: () => {
@@ -568,7 +607,8 @@ const useJourneyStore = create((set, get) => ({
   // One step of the game loop (the hook runs it every 250 ms while the clock
   // is running). `elapsedMs` is the game clock; boss, orb and power-up timers
   // use Date.now(). Returns what the player should see or hear:
-  //   events  a list of { type } in order: 'lifeLost', 'shieldBroken'
+  //   events  a list of { type } in order: 'lifeLost', 'shieldBroken',
+  //           'bossEscaped' (with `boss`; a lifeLost/shieldBroken follows)
   //   ended   true if the last life went: the caller ends the run
   tick: (elapsedMs) => {
     const events = [];
@@ -596,6 +636,20 @@ const useJourneyStore = create((set, get) => ({
     // stops the HUD showing a multiplier that hit will not keep.
     if (shouldDecay(msSinceLastHit) && s.currentMultiplier > 1) {
       set({ currentMultiplier: 1, perfectStreak: 0 });
+    }
+
+    if (s.currentBoss && !s.bossDefeatedAnimation && s.bossDeadline > 0 && now >= s.bossDeadline) {
+      // Out of time: the boss escapes and takes a life (or the shield).
+      events.push({ type: 'bossEscaped', boss: s.currentBoss });
+      set({
+        currentBoss: null,
+        bossProgress: 0,
+        bossOrbs: [],
+        bossDeadline: 0,
+        bossSpawnTime: now + BOSS_SPAWN_DELAY_MS,
+      });
+      if (lostLife(get().journeyMiss())) return { events, ended: true };
+      s = get();
     }
 
     if (!s.currentBoss && !s.bossDefeatedAnimation && s.bossSpawnTime > 0 && now >= s.bossSpawnTime) {
@@ -670,6 +724,7 @@ const useJourneyStore = create((set, get) => ({
     set({
       pausedAt: now,
       bossSpawnTime: later(state.bossSpawnTime),
+      bossDeadline: later(state.bossDeadline),
       lastBossOrbSpawnTime: later(state.lastBossOrbSpawnTime),
       powerUpEndMs: later(state.powerUpEndMs),
       specialBossMultiplierEndMs: later(state.specialBossMultiplierEndMs),

@@ -16,7 +16,7 @@ import {
 import { PowerUpIndicator, FloatingTarget } from './PowerUps';
 import {
   BossOrb, BossEncounter, SpecialBossEffects, SpecialMultiplierBanner,
-  PhantomTargetBanner, ReaperOrb,
+  PhantomTargetBanner, ReaperOrb, BossEscapedBanner,
 } from './BossVisuals';
 
 /* ═══════════════════════════════════════════
@@ -33,11 +33,11 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     powerUpsCollected,
     bossOrbs,
     specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs, specialBonusBoss,
-    forceHalfSecond, reaperOrbs, difficulty, tempoLevel,
+    forceHalfSecond, reaperOrbs, difficulty, tempoLevel, bossDeadline,
   } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
   const {
-    shieldFlash, lifeLostFlash,
+    shieldFlash, lifeLostFlash, escapedBoss,
     handleStart, handleHit, handleCollectTarget, handleClickBossOrb, handleClickReaperOrb, handleReset,
     frozen, paused, confirmingEnd, pause, resume, requestEndRun, cancelEndRun, confirmEndRun,
     acceptOffer, declineOffer,
@@ -105,7 +105,14 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       </div>
 
       {/* Boss */}
-      <BossEncounter boss={currentBoss} progress={bossProgress} defeated={bossDefeatedAnimation} />
+      <BossEncounter
+        boss={currentBoss}
+        progress={bossProgress}
+        defeated={bossDefeatedAnimation}
+        deadline={bossDeadline}
+        frozen={frozen}
+      />
+      <BossEscapedBanner boss={escapedBoss} />
 
       {/* Floating Targets */}
       {floatingTargets.map(t => (

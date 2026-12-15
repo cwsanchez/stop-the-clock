@@ -16,7 +16,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
     journeyActive, journeyEnded,
     startJourney, journeyPress, endJourney,
     spawnFloatingTarget, collectTarget,
-    clickBossOrb, clickReaperOrb,
+    clickReaperOrb,
     resetJourney,
   } = useJourneyStore();
   const {
@@ -31,6 +31,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const targetLeftRef = useRef(null); // ms left on that countdown when frozen
   const [shieldFlash, setShieldFlash] = useState(false);
   const [lifeLostFlash, setLifeLostFlash] = useState(false);
+  const [escapedBoss, setEscapedBoss] = useState(null); // shown briefly
 
   useEffect(() => {
     if (journeyEnded) {
@@ -83,6 +84,10 @@ export default function useJourneyGame({ resetTimerLoop }) {
       events.forEach((e) => {
         if (e.type === 'shieldBroken') flashShieldBreak();
         else if (e.type === 'lifeLost') flashLifeLost();
+        else if (e.type === 'bossEscaped') {
+          setEscapedBoss(e.boss);
+          setTimeout(() => setEscapedBoss(null), 1800);
+        }
       });
       if (ended) {
         handleJourneyEnd(tState.elapsedMs);
@@ -147,15 +152,23 @@ export default function useJourneyGame({ resetTimerLoop }) {
     }, 50);
   }, [resetTimerLoop, resetTimer, startTimer, startJourney]);
 
-  const handleHit = useCallback(() => {
-    if (!journeyActive || isJourneyFrozen()) return;
+  // Every timed press: HIT, or a click on a boss orb (`aim`).
+  const press = useCallback((aim = null) => {
+    if (!useJourneyStore.getState().journeyActive || isJourneyFrozen()) return null;
 
     // Judge the exact moment of input, not the last painted frame.
     const currentMs = getElapsedNow();
-    const result = journeyPress(currentMs);
+    const result = journeyPress(currentMs, aim);
 
-    // A second press in the same window is ignored: no hit, no miss.
-    if (result.outcome === 'ignored') return;
+    // Celebrate on the press that did it, whatever kind of press it was.
+    if (result.bossDefeated) {
+      fireBossDefeatConfetti(result.bossDefeated.color || '#a855f7');
+      playBossDefeat();
+    }
+
+    // A second press in the same window is not judged again: no hit, no
+    // miss (an aimed one may still have taken its orb, above).
+    if (result.outcome === 'ignored') return result;
 
     if (result.outcome === 'miss') {
       if (result.shielded) {
@@ -166,7 +179,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
           handleJourneyEnd(currentMs);
         }
       }
-      return;
+      return result;
     }
 
     const { isPerfect, multiplier: newMultiplier, oldMultiplier } = result;
@@ -184,12 +197,13 @@ export default function useJourneyGame({ resetTimerLoop }) {
         setTimeout(() => playMultiplierChime(newMultiplier), 150);
       }
     }
+    return result;
+  }, [journeyPress, handleJourneyEnd, flashShieldBreak, flashLifeLost, playFeverHit, playFeverPerfect, playMultiplierChime, playBossDefeat]);
 
-    if (result.bossDefeated) {
-      fireBossDefeatConfetti(result.bossDefeated.color || '#a855f7');
-      playBossDefeat();
-    }
-  }, [journeyActive, journeyPress, handleJourneyEnd, flashShieldBreak, flashLifeLost, playFeverHit, playFeverPerfect, playMultiplierChime, playBossDefeat]);
+  const handleHit = useCallback(() => {
+    if (!journeyActive) return;
+    press();
+  }, [journeyActive, press]);
 
   const handleCollectTarget = useCallback((targetId) => {
     if (isJourneyFrozen()) return;
@@ -201,13 +215,8 @@ export default function useJourneyGame({ resetTimerLoop }) {
   }, [collectTarget, playPowerUp]);
 
   const handleClickBossOrb = useCallback((orbId) => {
-    if (isJourneyFrozen()) return;
-    const defeated = clickBossOrb(orbId);
-    if (defeated) {
-      fireBossDefeatConfetti(defeated.color || '#a855f7');
-      playBossDefeat();
-    }
-  }, [clickBossOrb, playBossDefeat]);
+    press({ type: 'bossOrb', id: orbId });
+  }, [press]);
 
   const handleClickReaperOrb = useCallback((orbId) => {
     if (isJourneyFrozen()) return;
@@ -235,6 +244,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   return {
     shieldFlash,
     lifeLostFlash,
+    escapedBoss,
     handleStart,
     handleHit,
     handleCollectTarget,

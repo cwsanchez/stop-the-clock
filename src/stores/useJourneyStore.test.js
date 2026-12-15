@@ -1,4 +1,6 @@
-import useJourneyStore, { MINI_BOSSES, SPECIAL_BOSSES } from './useJourneyStore';
+import useJourneyStore, {
+  MINI_BOSSES, SPECIAL_BOSSES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs,
+} from './useJourneyStore';
 import useGameStore from './useGameStore';
 import { TEMPO_TOLERANCE_CS } from '../game/judge';
 
@@ -118,13 +120,125 @@ describe('mini-boss defeat', () => {
   });
 
   test('the orb click that completes an orb boss reports the defeat', () => {
-    const bucky = MINI_BOSSES.find((b) => b.id === 'bucky');
-    useJourneyStore.setState({
-      currentBoss: { ...bucky, requirement: 1, objectiveDesc: '' },
-      bossOrbs: [{ id: 7, x: 0, y: 0, spawnTime: wallNow, expiresAt: wallNow + 3000 }],
-    });
-    expect(store().clickBossOrb(7)).toMatchObject({ id: 'bucky' });
+    giveOrbBoss(1, [7]);
+    const r = store().journeyPress(1000, { type: 'bossOrb', id: 7 });
+    expect(r).toMatchObject({ outcome: 'hit', took: true, bossDefeated: { id: 'bucky' } });
     expect(store().bossesDefeated).toBe(1);
+  });
+});
+
+const bucky = MINI_BOSSES.find((b) => b.id === 'bucky');
+function giveOrbBoss(requirement, orbIds) {
+  useJourneyStore.setState({
+    currentBoss: { ...bucky, requirement, objectiveDesc: '' },
+    bossProgress: 0,
+    bossOrbs: orbIds.map((id) => ({ id, x: 0, y: 0, spawnTime: wallNow, expiresAt: wallNow + 3000 })),
+  });
+}
+
+describe('orb bosses need :00-timed clicks', () => {
+  test('an orb clicked off the window is a miss and stays on screen', () => {
+    giveOrbBoss(4, [1]);
+    const r = store().journeyPress(1300, { type: 'bossOrb', id: 1 });
+    expect(r).toMatchObject({ outcome: 'miss', took: false });
+    expect(store().lives).toBe(4);
+    expect(store().bossProgress).toBe(0);
+    expect(store().bossOrbs).toHaveLength(1);
+  });
+
+  test('an orb clicked on :00 is that second\'s hit and counts for the boss', () => {
+    giveOrbBoss(4, [1]);
+    const r = store().journeyPress(2020, { type: 'bossOrb', id: 1 });
+    expect(r).toMatchObject({ outcome: 'hit', took: true });
+    expect(store().totalHits).toBe(1);
+    expect(store().bossProgress).toBe(1);
+  });
+
+  test('after HIT, an orb clicked in the same window counts without a second hit', () => {
+    giveOrbBoss(4, [1, 2]);
+    store().journeyPress(3000);
+    const r = store().journeyPress(3030, { type: 'bossOrb', id: 1 });
+    expect(r).toMatchObject({ outcome: 'ignored', took: true });
+    expect(store().totalHits).toBe(1);
+    expect(store().bossProgress).toBe(1);
+    // Later in that window but outside the hit window: nothing.
+    expect(store().journeyPress(3300, { type: 'bossOrb', id: 2 })).toMatchObject({ outcome: 'ignored', took: false });
+    expect(store().bossProgress).toBe(1);
+    expect(store().lives).toBe(5);
+  });
+
+  test('after a miss, an orb in the same window cannot be taken', () => {
+    giveOrbBoss(4, [1]);
+    store().journeyPress(3300);
+    expect(store().journeyPress(3400, { type: 'bossOrb', id: 1 }).took).toBe(false);
+  });
+});
+
+describe('boss time limits', () => {
+  function spawnSentinel() {
+    jest.spyOn(Math, 'random').mockReturnValue(0); // first available boss
+    store().spawnBoss(20000);
+    Math.random.mockRestore();
+    expect(store().currentBoss.id).toBe('sentinel');
+    // Just hit, so the inactivity rule stays out of these tests.
+    useJourneyStore.setState({ lastHitElapsedMs: 20000, lastInactivityPenaltyMs: 20000 });
+  }
+
+  test('every boss gets a limit from its work plus the slack', () => {
+    for (const boss of MINI_BOSSES) {
+      const per = boss.objective === 'orbCollect' ? boss.orbSpawnInterval : 1000;
+      expect(getBossTimeLimitMs(boss, 5)).toBe(5 * per + BOSS_TIME_SLACK_MS);
+    }
+    spawnSentinel();
+    expect(store().bossDeadline - wallNow).toBe(store().currentBoss.timeLimitMs);
+  });
+
+  test('a boss that runs out of time escapes and costs a life', () => {
+    spawnSentinel();
+    wallNow = store().bossDeadline - 1;
+    expect(store().tick(20000).events).toEqual([]);
+    wallNow += 1;
+    const { events, ended } = store().tick(20250);
+    expect(events.map((e) => e.type)).toEqual(['bossEscaped', 'lifeLost']);
+    expect(ended).toBe(false);
+    expect(store().lives).toBe(4);
+    expect(store().currentBoss).toBeNull();
+    expect(store().tempoLevel).toBe(0); // only a defeat raises the tempo
+    expect(store().bossSpawnTime - wallNow).toBe(BOSS_SPAWN_DELAY_MS);
+  });
+
+  test('the shield blocks the escape penalty', () => {
+    spawnSentinel();
+    useJourneyStore.setState({ activePowerUp: 'shield', shieldActive: true, powerUpEndMs: wallNow + 60000 });
+    wallNow = store().bossDeadline;
+    expect(store().tick(20000).events.map((e) => e.type)).toEqual(['bossEscaped', 'shieldBroken']);
+    expect(store().lives).toBe(5);
+    expect(store().shieldActive).toBe(false);
+  });
+
+  test('an escape on the last life ends the run', () => {
+    spawnSentinel();
+    useJourneyStore.setState({ lives: 1 });
+    wallNow = store().bossDeadline;
+    expect(store().tick(20000).ended).toBe(true);
+  });
+
+  test('a defeated boss cannot escape', () => {
+    spawnSentinel();
+    useJourneyStore.setState({ hitsWithoutMiss: 0 });
+    hitEverySecond(21, 21 + store().currentBoss.requirement - 1);
+    expect(store().bossesDefeated).toBe(1);
+    wallNow += 60000;
+    expect(store().tick(30000).events.map((e) => e.type)).not.toContain('bossEscaped');
+  });
+
+  test('pausing moves the deadline on by the time paused', () => {
+    spawnSentinel();
+    const left = store().bossDeadline - wallNow;
+    store().holdWallClock();
+    wallNow += 30000;
+    store().releaseWallClock();
+    expect(store().bossDeadline - wallNow).toBe(left);
   });
 });
 

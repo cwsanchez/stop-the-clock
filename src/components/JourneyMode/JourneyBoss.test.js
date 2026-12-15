@@ -1,0 +1,162 @@
+import { render, screen, fireEvent, act } from '@testing-library/react';
+
+jest.mock('canvas-confetti', () => jest.fn());
+jest.mock('../../hooks/useSound', () => {
+  const mockSounds = {};
+  ['playSuccess', 'playFail', 'playNewBest', 'playFeverHit', 'playFeverPerfect',
+    'playMultiplierChime', 'playFeverEnd', 'playLifeLost', 'playBossDefeat',
+    'playPowerUp', 'playShieldBreak'].forEach((name) => { mockSounds[name] = jest.fn(); });
+  return { __esModule: true, default: () => mockSounds, mockSounds };
+});
+
+// Offline, like a fresh clone. Fake timers drive Date.now(), the game clock
+// and animation frames together.
+const originalEnv = process.env;
+let App;
+let useGameStore;
+let useTimerStore;
+let timerClock;
+let getElapsedNow;
+let useJourneyStore;
+let MINI_BOSSES;
+let confetti;
+let mockSounds;
+let RULES_SEEN_KEY;
+
+beforeAll(() => {
+  process.env = { ...originalEnv };
+  delete process.env.REACT_APP_SUPABASE_URL;
+  delete process.env.REACT_APP_SUPABASE_ANON_KEY;
+  App = require('../App/App').default;
+  useGameStore = require('../../stores/useGameStore').default;
+  ({ default: useTimerStore, timerClock, getElapsedNow } = require('../../stores/useTimerStore'));
+  ({ default: useJourneyStore, MINI_BOSSES } = require('../../stores/useJourneyStore'));
+  confetti = require('canvas-confetti');
+  ({ mockSounds } = require('../../hooks/useSound'));
+  ({ RULES_SEEN_KEY } = require('../../lib/rulesSeen'));
+});
+
+afterAll(() => {
+  process.env = originalEnv;
+});
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+  localStorage.clear();
+  localStorage.setItem(RULES_SEEN_KEY, JSON.stringify({
+    classic: true, weenie: true, fever: true, journey: true,
+  }));
+  timerClock.startTime = null;
+  timerClock.baseElapsed = 0;
+  useTimerStore.getState().resetTimer();
+  useGameStore.getState().setMode('journey');
+  useJourneyStore.getState().resetJourney();
+  useJourneyStore.getState().setDifficulty('normal');
+});
+
+afterEach(() => {
+  act(() => useJourneyStore.getState().resetJourney());
+  jest.useRealTimers();
+});
+
+const advance = (ms) => act(() => { jest.advanceTimersByTime(ms); });
+const journey = () => useJourneyStore.getState();
+const boss = (id) => MINI_BOSSES.find((b) => b.id === id);
+
+function beginJourney() {
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: /begin journey/i }));
+  advance(50);
+  expect(journey().journeyActive).toBe(true);
+}
+
+function advanceClockTo(ms) {
+  advance(ms - getElapsedNow());
+  expect(getElapsedNow()).toBe(ms);
+}
+
+function setBoss(b, requirement, extra = {}) {
+  act(() => useJourneyStore.setState({
+    currentBoss: { ...b, requirement, objectiveDesc: '', timeLimitMs: 60000 },
+    bossDeadline: Date.now() + 60000,
+    bossProgress: 0,
+    hitsWithoutMiss: 0,
+    bossSpawnTime: 0,
+    ...extra,
+  }));
+}
+
+const hitButton = () => screen.getByRole('button', { name: /hit!/i });
+
+test('a chain boss celebrates on the defeating HIT, every time', () => {
+  beginJourney();
+  for (let round = 0; round < 3; round++) {
+    const start = 1000 + round * 5000;
+    setBoss(boss('sentinel'), 2);
+    advanceClockTo(start);
+    fireEvent.click(hitButton());
+    expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(round);
+
+    advanceClockTo(start + 1000);
+    const confettiBefore = confetti.mock.calls.length;
+    fireEvent.click(hitButton()); // the defeating hit
+    // Synchronously, on this input: no later press or timer needed.
+    expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(round + 1);
+    expect(confetti.mock.calls.length).toBeGreaterThan(confettiBefore);
+    expect(journey().bossesDefeated).toBe(round + 1);
+
+    advance(2500); // the defeat animation clears the boss
+    expect(journey().currentBoss).toBeNull();
+  }
+});
+
+test('an orb boss celebrates on the defeating :00 orb click', () => {
+  beginJourney();
+  advanceClockTo(2000);
+  setBoss(boss('bucky'), 1, {
+    bossOrbs: [{ id: 3, x: 50, y: 50, spawnTime: Date.now(), expiresAt: Date.now() + 3000 }],
+    lastBossOrbSpawnTime: Date.now(),
+  });
+  fireEvent.click(screen.getByRole('button', { name: /boss orb/i }));
+  expect(journey().bossesDefeated).toBe(1);
+  expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
+  expect(confetti).toHaveBeenCalled();
+});
+
+test('an orb clicked off :00 does not count and costs a life', () => {
+  beginJourney();
+  advanceClockTo(2400);
+  setBoss(boss('bucky'), 1, {
+    bossOrbs: [{ id: 3, x: 50, y: 50, spawnTime: Date.now(), expiresAt: Date.now() + 3000 }],
+    lastBossOrbSpawnTime: Date.now(),
+  });
+  fireEvent.click(screen.getByRole('button', { name: /boss orb/i }));
+  expect(journey().bossesDefeated).toBe(0);
+  expect(journey().lives).toBe(4);
+  expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('life-lost-flash')).toBeInTheDocument();
+});
+
+test('a boss that runs out of time escapes with a flash and a sound', () => {
+  beginJourney();
+  advanceClockTo(1000);
+  fireEvent.click(hitButton());
+  setBoss(boss('sentinel'), 5);
+  act(() => useJourneyStore.setState({ bossDeadline: Date.now() + 1000 }));
+  advanceClockTo(2000);
+  fireEvent.click(hitButton());
+  advance(250);
+  expect(journey().currentBoss).toBeNull();
+  expect(journey().lives).toBe(4);
+  expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('life-lost-flash')).toBeInTheDocument();
+  expect(screen.getByText(/the sentinel escaped/i)).toBeInTheDocument();
+});
+
+test('the HUD shows the tempo level and window from the constants', () => {
+  beginJourney();
+  expect(screen.getByTestId('journey-tempo').textContent).toMatch(/Tempo 0\/7.*±0\.05s/);
+  act(() => useJourneyStore.setState({ tempoLevel: 3 }));
+  expect(screen.getByTestId('journey-tempo').textContent).toMatch(/Tempo 3\/7.*±0\.03s/);
+});

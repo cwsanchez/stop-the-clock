@@ -2,6 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { fireConfetti as confetti } from '../../utils/motion';
 import { SPECIAL_BOSS_POINT_FACTOR } from '../../stores/useJourneyStore';
+import { pressHandlers } from '../../utils/pressHandlers';
+
+// Milliseconds left until `endMs` (a Date.now() time), refreshed every
+// 250 ms. Frozen (paused): holds the last value; endMs moves on when play
+// resumes.
+function useRemaining(endMs, frozen) {
+  const [remaining, setRemaining] = useState(0);
+  useEffect(() => {
+    if (!endMs || frozen) return undefined;
+    const tick = () => setRemaining(Math.max(0, endMs - Date.now()));
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [endMs, frozen]);
+  return remaining;
+}
 
 // Mini-boss and special-boss visuals: the boss card, its orbs, the special
 // bosses' screen effects and the ×3 banner.
@@ -29,7 +45,8 @@ export function BossOrb({ orb, bossColor, lifespan, onClick }) {
       animate={{ opacity: startOpacity, scale: 1 }}
       exit={{ opacity: 0, scale: 0 }}
       transition={{ duration: 0.25 }}
-      onClick={() => onClick(orb.id)}
+      {...pressHandlers(() => onClick(orb.id))}
+      aria-label="Boss orb"
       className="absolute z-30 cursor-pointer"
       style={{
         left: `${orb.x}%`,
@@ -56,9 +73,12 @@ export function BossOrb({ orb, bossColor, lifespan, onClick }) {
 }
 
 /* ─── Boss Encounter ─── */
-export function BossEncounter({ boss, progress, defeated }) {
+export function BossEncounter({ boss, progress, defeated, deadline, frozen = false }) {
+  const remaining = useRemaining(deadline, frozen);
   if (!boss) return null;
   const pct = Math.min(progress / boss.requirement, 1);
+  const timePct = boss.timeLimitMs ? Math.min(remaining / boss.timeLimitMs, 1) : 0;
+  const urgent = remaining > 0 && remaining <= 5000;
 
   return (
     <motion.div
@@ -104,9 +124,37 @@ export function BossEncounter({ boss, progress, defeated }) {
           <span className="text-[9px] font-mono text-gray-500 mt-0.5">
             {Math.min(Math.floor(progress), boss.requirement)}/{boss.requirement}
           </span>
+          {deadline > 0 && (
+            <div className="flex items-center gap-1.5 mt-1" data-testid="boss-timer">
+              <div className="w-24 h-1 rounded-full bg-gray-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-200"
+                  style={{ background: urgent ? '#f87171' : '#9ca3af', width: `${timePct * 100}%` }}
+                />
+              </div>
+              <span className={`text-[9px] font-mono tabular-nums ${urgent ? 'text-red-400' : 'text-gray-500'}`}>
+                {Math.ceil(remaining / 1000)}s
+              </span>
+            </div>
+          )}
         </>
       )}
     </motion.div>
+  );
+}
+
+/* ─── Boss escaped (ran out of time) ─── */
+export function BossEscapedBanner({ boss }) {
+  if (!boss) return null;
+  return (
+    <div
+      role="status"
+      className="absolute top-[22%] left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full border border-red-500/40 bg-red-950/60"
+    >
+      <span className="text-xs font-display uppercase tracking-wider text-red-300">
+        {boss.emoji} {boss.name} escaped!
+      </span>
+    </div>
   );
 }
 
@@ -191,16 +239,7 @@ export function SpecialBossEffects({ boss }) {
 
 /* ─── Special Boss x3 Multiplier Banner ─── */
 export function SpecialMultiplierBanner({ boss, endMs, frozen = false }) {
-  const [remaining, setRemaining] = useState(0);
-
-  // Frozen (paused): hold the last value; endMs moves on when play resumes.
-  useEffect(() => {
-    if (!endMs || frozen) return;
-    const tick = () => setRemaining(Math.max(0, endMs - Date.now()));
-    tick();
-    const id = setInterval(tick, 250);
-    return () => clearInterval(id);
-  }, [endMs, frozen]);
+  const remaining = useRemaining(endMs, frozen);
 
   if (!boss || remaining <= 0) return null;
 
