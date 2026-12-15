@@ -16,7 +16,7 @@ import {
 import { PowerUpIndicator, FloatingTarget } from './PowerUps';
 import {
   BossOrb, BossEncounter, SpecialBossEffects, SpecialMultiplierBanner,
-  PhantomTargetBanner, ReaperOrb, BossEscapedBanner, SpecialBossGoal,
+  PhantomTargetBanner, ReaperOrb, BossEscapedBanner, SpecialBossGoal, BossSlot,
 } from './BossVisuals';
 
 /* ═══════════════════════════════════════════
@@ -105,15 +105,22 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         </div>
       </div>
 
-      {/* Boss */}
-      <BossEncounter
-        boss={currentBoss}
-        progress={bossProgress}
-        defeated={bossDefeatedAnimation}
-        deadline={bossDeadline}
-        frozen={frozen}
-      />
-      <BossEscapedBanner boss={escapedBoss} />
+      {/* Boss: its own row above the clock, so it never covers the digits */}
+      {journeyActive && (
+        <BossSlot>
+          {currentBoss ? (
+            <BossEncounter
+              boss={currentBoss}
+              progress={bossProgress}
+              defeated={bossDefeatedAnimation}
+              deadline={bossDeadline}
+              frozen={frozen}
+            />
+          ) : (
+            <BossEscapedBanner boss={escapedBoss} />
+          )}
+        </BossSlot>
+      )}
 
       {/* Floating Targets */}
       {floatingTargets.map(t => (
@@ -137,7 +144,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       ))}
 
       {/* Center: Timer + Message + Controls */}
-      <div className="relative z-10 flex flex-col items-center justify-center mt-8">
+      <div className="relative z-10 flex flex-col items-center justify-center mt-2">
         <JourneyTimer
           multiplier={currentMultiplier}
           active={journeyActive}

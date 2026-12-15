@@ -174,6 +174,7 @@ export function JourneyTimer({ multiplier, active }) {
   return (
     <div className="select-none">
       <div
+        data-testid="journey-clock"
         className="flex items-baseline justify-center font-display tracking-tight transition-all duration-300"
         style={{
           fontSize: active && multiplier >= 3 ? 'clamp(4rem, 12vw, 10rem)' : 'clamp(3.5rem, 10vw, 8rem)',

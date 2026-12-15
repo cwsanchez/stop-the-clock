@@ -245,3 +245,28 @@ test('the end screen shows the breakdown the final score was computed from', () 
   expect(table.textContent).toMatch(/Normal ×1\.5/);
   expect(b.final).toBe(journey().finalScore);
 });
+
+test('during a boss fight the countdown is visible, in its own row above the clock', () => {
+  beginJourney();
+  advanceClockTo(1000);
+  setBoss(boss('sentinel'), 5);
+  act(() => useJourneyStore.setState({ bossDeadline: Date.now() + 12000 }));
+  advance(1000);
+
+  const timer = screen.getByTestId('boss-timer');
+  expect(timer).toBeVisible();
+  expect(timer.textContent).toMatch(/⏱ 1[01]s/);
+  advance(3000);
+  expect(screen.getByTestId('boss-timer').textContent).toMatch(/⏱ [78]s/);
+
+  // Laid out in flow, not floated over the digits: neither the card nor
+  // its row is absolutely positioned, and the row comes before the clock.
+  const card = screen.getByTestId('boss-card');
+  const slot = screen.getByTestId('boss-slot');
+  expect(slot).toContainElement(card);
+  expect(card.className).not.toMatch(/\babsolute\b/);
+  expect(slot.className).not.toMatch(/\babsolute\b/);
+  const clockDigits = screen.getByTestId('journey-clock');
+  expect(slot.compareDocumentPosition(clockDigits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(slot).not.toContainElement(clockDigits);
+});
