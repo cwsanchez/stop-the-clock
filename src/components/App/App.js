@@ -18,14 +18,14 @@ import JourneyMode from '../JourneyMode/JourneyMode';
 import MuteToggle from '../MuteToggle/MuteToggle';
 
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
-import useGameStore from '../../stores/useGameStore';
+import useGameStore, { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
 import useLeaderboardStore from '../../stores/useLeaderboardStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useJourneyStore from '../../stores/useJourneyStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
-import { isStopSuccess } from '../../utils/formatTime';
+import { isStopSuccess, csToSeconds, STOP_TOLERANCE_CS } from '../../utils/formatTime';
 import { shouldDecay } from '../../game/judge';
 import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseClient';
 import { handlePrimaryActionKey, handlePrimaryActionKeyUp } from '../../utils/pressHandlers';
@@ -109,7 +109,7 @@ function GameMessage() {
     },
     running: {
       text: isWeenie
-        ? 'Stop near :00 — you have ±0.05s forgiveness!'
+        ? `Stop near :00 — you have ±${csToSeconds(STOP_TOLERANCE_CS.weenie)}s forgiveness!`
         : 'Stop when centiseconds hit 00!',
       color: isWeenie ? 'text-amber-400' : 'text-neon-cyan',
     },
@@ -318,7 +318,7 @@ export default function App() {
 
       const msSinceLastHit = timerState.elapsedMs - state.lastHitElapsedMs;
 
-      if (msSinceLastHit >= 5000) {
+      if (msSinceLastHit >= FEVER_INACTIVITY_MS) {
         endFeverRun(timerState.elapsedMs);
         stopTimer(false);
         playFeverEnd();
@@ -711,7 +711,7 @@ export default function App() {
                 : mode === 'fever'
                   ? 'Fever Mode — nonstop timer + multiplier madness'
                   : mode === 'weenie'
-                    ? 'Stop near :00 (±0.05s)'
+                    ? `Stop near :00 (±${csToSeconds(STOP_TOLERANCE_CS.weenie)}s)`
                     : 'Stop exactly on :00'
             } to score
           </div>

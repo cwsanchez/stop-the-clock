@@ -12,10 +12,18 @@ export function formatTime(ms) {
   };
 }
 
+// Hit window around :00 in centiseconds for the stop-the-clock modes.
+export const STOP_TOLERANCE_CS = { classic: 0, weenie: 5 };
+
 export function isStopSuccess(ms, mode) {
   const cs = Math.floor(ms / 10) % 100;
-  const tolerance = mode === 'weenie' ? 5 : 0;
+  const tolerance = mode === 'weenie' ? STOP_TOLERANCE_CS.weenie : STOP_TOLERANCE_CS.classic;
   return cs <= tolerance || cs >= (100 - tolerance);
+}
+
+// A centisecond tolerance as seconds for rules text: 10 -> "0.1", 5 -> "0.05".
+export function csToSeconds(cs) {
+  return String(cs / 100);
 }
 
 export function isCentisecondsZero(ms) {

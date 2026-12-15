@@ -1,6 +1,16 @@
 import { create } from 'zustand';
 import { judgePress, getJourneyTolerance, journeyFinalScore } from '../game/judge';
 
+// Journey tuning. The rules panel and in-game text read these, so the
+// numbers players see are the numbers the game uses.
+export const STARTING_LIVES = 5;
+export const INACTIVITY_PENALTY_MS = 5000; // no hit for this long costs a life
+export const BOSS_SPAWN_DELAY_MS = 15000; // after the run starts / a boss falls
+export const POWERUP_COLLECT_TOLERANCE_CS = 10; // power-up orb click window around :00
+export const SPECIAL_BOSS_POINT_FACTOR = 3;
+export const SPECIAL_BOSS_DURATION_MS = 60000;
+export const LICH_KING_STREAK = 10; // hits in a row that beat the Lich King
+
 const MINI_BOSSES = [
   {
     id: 'sentinel', name: 'The Sentinel', emoji: '👁️',
@@ -40,7 +50,7 @@ const SPECIAL_BOSSES = {
   },
   hits: {
     id: 'lichKing', name: 'Lich King', emoji: '💀',
-    description: 'Scary distortion, 10 hits in a row',
+    description: `Scary distortion, ${LICH_KING_STREAK} hits in a row`,
     color: '#6ee7b7', effect: 'distortion',
   },
   bosses: {
@@ -64,7 +74,7 @@ function getBossObjectiveDesc(boss, requirement) {
 }
 
 const INITIAL_STATE = {
-  lives: 5,
+  lives: STARTING_LIVES,
   difficulty: 'normal',
   journeyActive: false,
   journeyEnded: false,
@@ -110,6 +120,8 @@ const INITIAL_STATE = {
   specialBossStreak: 0,
   reaperOrbs: [],
   reaperOrbIdCounter: 0,
+  paused: false, // the player paused (button, P key, or the tab was hidden)
+  pausedAt: null, // Date.now() when the run froze, while it is frozen
 };
 
 const useJourneyStore = create((set, get) => ({
@@ -125,7 +137,7 @@ const useJourneyStore = create((set, get) => ({
     journeyStartMs: elapsedMs,
     lastHitElapsedMs: elapsedMs,
     lastInactivityPenaltyMs: elapsedMs,
-    bossSpawnTime: Date.now() + 15000,
+    bossSpawnTime: Date.now() + BOSS_SPAWN_DELAY_MS,
   }),
 
   // Judges a HIT press at game-clock time `pressMs` and applies it.
@@ -149,7 +161,7 @@ const useJourneyStore = create((set, get) => ({
       perfectStreak: state.perfectStreak,
       toleranceCs: getJourneyTolerance(state.difficulty),
       targetCs: phantomActive ? 50 : 0,
-      pointFactor: (doubleActive ? 2 : 1) * (specialActive ? 3 : 1),
+      pointFactor: (doubleActive ? 2 : 1) * (specialActive ? SPECIAL_BOSS_POINT_FACTOR : 1),
     });
 
     if (result.outcome === 'ignored') return result;
@@ -179,7 +191,7 @@ const useJourneyStore = create((set, get) => ({
     if (state.currentSpecialBoss?.id === 'lichKing') {
       const newStreak = (state.specialBossStreak || 0) + 1;
       set({ specialBossStreak: newStreak });
-      if (newStreak >= 10) {
+      if (newStreak >= LICH_KING_STREAK) {
         specialBossDefeated = state.currentSpecialBoss;
         get().defeatSpecialBoss();
       }
@@ -299,7 +311,7 @@ const useJourneyStore = create((set, get) => ({
       currentMultiplier: bonusMultiplier,
       journeyScore: journeyScore + 50,
       bossesDefeated: bossesDefeated + 1,
-      bossSpawnTime: Date.now() + 15000,
+      bossSpawnTime: Date.now() + BOSS_SPAWN_DELAY_MS,
     });
 
     setTimeout(() => {
@@ -333,7 +345,7 @@ const useJourneyStore = create((set, get) => ({
     if (!target) return null;
 
     const cs = Math.floor(elapsedMs / 10) % 100;
-    const success = cs <= 10 || cs >= 90;
+    const success = cs <= POWERUP_COLLECT_TOLERANCE_CS || cs >= 100 - POWERUP_COLLECT_TOLERANCE_CS;
 
     if (success) {
       const newBossPowerUps = bossPowerUpsCollected + 1;
@@ -455,7 +467,7 @@ const useJourneyStore = create((set, get) => ({
       currentSpecialBoss: state.specialBossOffer,
       specialBossOffer: null,
       pendingSpecialBosses: state.pendingSpecialBosses.slice(1),
-      specialBossMultiplierEndMs: Date.now() + 60000,
+      specialBossMultiplierEndMs: Date.now() + SPECIAL_BOSS_DURATION_MS,
       specialBonusBoss: state.specialBossOffer,
       specialBossesAccepted: state.specialBossesAccepted + 1,
       ...extra,
@@ -544,6 +556,40 @@ const useJourneyStore = create((set, get) => ({
       livesLost: lives - livesLeft,
       livesRemaining: livesLeft,
     };
+  },
+
+  // While the run is frozen (paused, or the special-boss offer is open),
+  // `pausedAt` holds when that began. Boss spawns, orbs, power-ups and
+  // special bosses are timed with Date.now(), so settling moves each of
+  // those timestamps forward by the time spent frozen: nothing runs down
+  // during a pause. Settle before setting new timestamps mid-pause.
+  holdWallClock: () => {
+    if (get().pausedAt === null) set({ pausedAt: Date.now() });
+  },
+
+  settleWallClock: () => {
+    const state = get();
+    if (state.pausedAt === null) return;
+    const now = Date.now();
+    const d = now - state.pausedAt;
+    const later = (t) => (t > 0 ? t + d : t);
+    const shiftOrbs = (list) => list.map((o) => ({ ...o, spawnTime: o.spawnTime + d, expiresAt: o.expiresAt + d }));
+    set({
+      pausedAt: now,
+      bossSpawnTime: later(state.bossSpawnTime),
+      lastBossOrbSpawnTime: later(state.lastBossOrbSpawnTime),
+      powerUpEndMs: later(state.powerUpEndMs),
+      specialBossMultiplierEndMs: later(state.specialBossMultiplierEndMs),
+      lastSpecialBossDefeatedTime: later(state.lastSpecialBossDefeatedTime),
+      floatingTargets: shiftOrbs(state.floatingTargets),
+      bossOrbs: shiftOrbs(state.bossOrbs),
+      reaperOrbs: shiftOrbs(state.reaperOrbs),
+    });
+  },
+
+  releaseWallClock: () => {
+    get().settleWallClock();
+    set({ pausedAt: null });
   },
 
   resetJourney: () => set({ ...INITIAL_STATE }),

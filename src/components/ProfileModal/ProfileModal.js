@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, User, Loader2, Check, AlertCircle, Save } from 'lucide-react';
 import useAuthStore from '../../stores/useAuthStore';
+import useFocusTrap from '../../hooks/useFocusTrap';
 
 const NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
 
@@ -12,6 +13,8 @@ export default function ProfileModal({ isOpen, onClose }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [availability, setAvailability] = useState({ status: 'idle', message: '' });
+  const dialogRef = useRef(null);
+  useFocusTrap(dialogRef, isOpen, { onEscape: onClose });
 
   useEffect(() => {
     if (isOpen) {
@@ -99,6 +102,7 @@ export default function ProfileModal({ isOpen, onClose }) {
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
 
           <motion.div
+            ref={dialogRef}
             initial={{ scale: 0.9, opacity: 0, y: 20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.9, opacity: 0, y: 20 }}
@@ -107,6 +111,7 @@ export default function ProfileModal({ isOpen, onClose }) {
           >
             <button
               onClick={onClose}
+              aria-label="Close"
               className="absolute top-4 right-4 text-gray-500 hover:text-gray-300 transition-colors"
             >
               <X size={20} />

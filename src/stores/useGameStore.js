@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { judgePress, FEVER_TOLERANCE_CS } from '../game/judge';
 
+// A Fever run ends when this long passes without a hit.
+export const FEVER_INACTIVITY_MS = 5000;
+
 const useGameStore = create((set, get) => ({
   mode: 'classic', // 'classic' | 'weenie' | 'fever' | 'journey'
   score: 0,

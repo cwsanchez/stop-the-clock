@@ -34,7 +34,7 @@ Selected before the run starts. Determines how close to `:00` a hit must be.
 
 **Code ref:** `src/game/judge.js` → `JOURNEY_TOLERANCE_CS`, `DIFFICULTY_SCORE_MULTIPLIERS`
 
-The difficulty picker UI lives in the `DifficultySelect` component inside `JourneyMode.js`.
+The difficulty picker UI lives in `src/components/JourneyMode/DifficultySelect.js`.
 
 ---
 
@@ -48,7 +48,7 @@ The difficulty picker UI lives in the `DifficultySelect` component inside `Journ
 **Life is lost when:**
 
 1. **Hard miss** — player taps HIT but centiseconds are outside tolerance.
-2. **Inactivity** — 5 seconds pass without any hit.
+2. **Inactivity** — 5 seconds of game time pass without any hit (time paused doesn't count; switching tabs pauses the run).
 
 On life loss, the multiplier resets to 1×, `perfectStreak`, `consecutivePerfects`, and `hitsWithoutMiss` all reset to 0.
 
@@ -93,7 +93,7 @@ Then the tolerance is checked:
 | **Near hit** | `cs <= tolerance \|\| cs >= (100 - tolerance)` | `journeyPress(ms)` → hit — full points, no multiplier bump |
 | **Hard miss** | Otherwise | `journeyMiss()` — lose life or shield |
 
-**Code ref:** `src/components/JourneyMode/JourneyMode.js` → `handleHit()`
+**Code ref:** `src/components/JourneyMode/useJourneyGame.js` → `handleHit()`
 
 ---
 
@@ -138,7 +138,7 @@ Glowing orbs drift on the left or right edge of the screen. Tap one to attempt c
 | Expiry time | **6 seconds** after spawn |
 | Spawn position | Random side (`left` / `right`), random Y between 20–70% |
 
-**Code ref:** `src/components/JourneyMode/JourneyMode.js` → target spawn `useEffect`; `src/stores/useJourneyStore.js` → `spawnFloatingTarget()`
+**Code ref:** `src/components/JourneyMode/useJourneyGame.js` → target spawn `useEffect`; `src/stores/useJourneyStore.js` → `spawnFloatingTarget()`
 
 ### Collection
 
@@ -305,7 +305,7 @@ On submit, `bestStreak` is set to `bossesDefeated` (not the hit streak), so the 
 
 ## ⚙️ Game Loop Internals
 
-The Journey game loop runs as a **250 ms `setInterval`** inside `JourneyMode.js`:
+The Journey game loop runs as a **250 ms `setInterval`** in `useJourneyGame.js`. It does nothing while the game clock is stopped (paused):
 
 ```
 Every 250 ms:
@@ -330,7 +330,19 @@ Schedule next spawn in 8000 + random(4000) ms
     └── Schedule next spawn (recursive)
 ```
 
-**Code ref:** `src/components/JourneyMode/JourneyMode.js` → two `useEffect` hooks (game loop interval, target spawn timeout)
+**Code ref:** `src/components/JourneyMode/useJourneyGame.js` → two `useEffect` hooks (game loop interval, target spawn timeout)
+
+### Pause
+
+The run is **frozen** while the player has paused it (Pause button, **P**, or the tab was hidden) or the special-boss offer is open:
+
+- the game clock stops (`useTimerStore.pauseClock()`), so hits, inactivity and life loss stop with it, and presses are ignored;
+- `pausedAt` records when; on resume `settleWallClock()` moves every `Date.now()` timestamp (boss spawn, power-up end, special-boss end, orb spawn/expiry times, last special-boss time) forward by the time spent frozen, so they have exactly as long left as before;
+- the power-up spawn countdown is stopped and resumed with the time it had left.
+
+A hidden tab leaves the run paused until the player presses Resume or P. **End Run** pauses, asks for confirmation, then ends the run through the same path as losing the last life (`endJourney()`), so the end screen, local best and Submit treat it like any other finished run. Not frozen: the 2 s boss-defeat animation.
+
+**Code ref:** `src/components/JourneyMode/useJourneyPause.js`; `src/stores/useJourneyStore.js` → `holdWallClock()`, `settleWallClock()`, `releaseWallClock()`
 
 ---
 
@@ -416,17 +428,17 @@ Quick-reference for every constant you'd want to tweak:
 
 | What | File | Location | Default |
 |---|---|---|---|
-| Starting lives | `useJourneyStore.js` | `INITIAL_STATE.lives` | `5` |
+| Starting lives | `useJourneyStore.js` | `STARTING_LIVES` | `5` |
 | Default difficulty | `useJourneyStore.js` | `INITIAL_STATE.difficulty` | `'normal'` |
-| Easy tolerance | `JourneyMode.js` | `getTolerance()` case `'easy'` | `10` cs |
-| Normal tolerance | `JourneyMode.js` | `getTolerance()` default | `5` cs |
-| Insanity tolerance | `JourneyMode.js` | `getTolerance()` case `'insanity'` | `0` cs |
+| Easy tolerance | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS.easy` | `10` cs |
+| Normal tolerance | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS.normal` | `5` cs |
+| Insanity tolerance | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS.insanity` | `0` cs |
 | Multiplier step | `src/game/judge.js` | `MULTIPLIER_STEP` | `+0.5` |
 | Multiplier cap | `src/game/judge.js` | `MAX_MULTIPLIER` | `5` |
 | Multiplier decay time | `src/game/judge.js` | `DECAY_AFTER_MS` | `1500` ms |
-| Inactivity penalty time | `JourneyMode.js` | Game loop interval | `5000` ms |
-| Game loop tick rate | `JourneyMode.js` | `setInterval` | `250` ms |
-| Boss spawn interval | `useJourneyStore.js` | `startJourney()` / `defeatBoss()` | `15 000` ms |
+| Inactivity penalty time | `useJourneyStore.js` | `INACTIVITY_PENALTY_MS` | `5000` ms |
+| Game loop tick rate | `useJourneyGame.js` | `setInterval` | `250` ms |
+| Boss spawn delay | `useJourneyStore.js` | `BOSS_SPAWN_DELAY_MS` | `15 000` ms |
 | Boss difficulty ramp | `useJourneyStore.js` | `spawnBoss()` | `+1 every 90 s after 150 s` |
 | Sentinel base requirement | `useJourneyStore.js` | `MINI_BOSSES[0].baseRequirement` | `3` hits |
 | Bucky base requirement | `useJourneyStore.js` | `MINI_BOSSES[1].baseRequirement` | `4` orbs |
@@ -441,15 +453,17 @@ Quick-reference for every constant you'd want to tweak:
 | Objective: Hits | `useJourneyStore.js` | `OBJECTIVES[1].target` | `30` |
 | Objective: Bosses | `useJourneyStore.js` | `OBJECTIVES[2].target` | `4` |
 | Max objective bonus | `useJourneyStore.js` | `endJourney()` | `150` pts |
-| Target spawn interval | `JourneyMode.js` | Target spawn `useEffect` | `8 000 – 12 000` ms |
+| Target spawn interval | `useJourneyGame.js` | Target spawn `useEffect` | `8 000 – 12 000` ms |
 | Max floating targets | `useJourneyStore.js` | `spawnFloatingTarget()` | `2` |
 | Target expiry | `useJourneyStore.js` | `spawnFloatingTarget()` | `6000` ms |
-| Target collect tolerance | `useJourneyStore.js` | `collectTarget()` | `cs <= 10 \|\| cs >= 90` |
+| Target collect tolerance | `useJourneyStore.js` | `POWERUP_COLLECT_TOLERANCE_CS` | `10` cs (`cs <= 10 \|\| cs >= 90`) |
 | 2× Points duration | `useJourneyStore.js` | `POWERUPS[0].duration` | `10 000` ms |
 | Shield duration | `useJourneyStore.js` | `POWERUPS[1].duration` | `15 000` ms |
-| Efficiency floor | `useJourneyStore.js` | `endJourney()` | `0.01` |
+| Special boss ×3 / duration | `useJourneyStore.js` | `SPECIAL_BOSS_POINT_FACTOR` / `SPECIAL_BOSS_DURATION_MS` | `3` / `60 000` ms |
+| Lich King streak | `useJourneyStore.js` | `LICH_KING_STREAK` | `10` hits |
+| Efficiency floor | `src/game/judge.js` | `journeyFinalScore()` | `0.01` |
 | Boss bonus | `useJourneyStore.js` | `defeatBoss()` | `+50` per boss (counted once) |
 
 ---
 
-*Last updated for the any-hit chain + orb-click boss revision on the `cursor/journey-mode-boss-mechanics-6855` branch.*
+*The in-game rules panel (`JourneyRulesPanel.js`) reads these constants directly, and `src/components/RulesPanel/rulesPanels.test.js` checks that it does.*

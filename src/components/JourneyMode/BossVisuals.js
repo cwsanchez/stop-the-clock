@@ -1,0 +1,277 @@
+import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { fireConfetti as confetti } from '../../utils/motion';
+import { SPECIAL_BOSS_POINT_FACTOR } from '../../stores/useJourneyStore';
+
+// Mini-boss and special-boss visuals: the boss card, its orbs, the special
+// bosses' screen effects and the ×3 banner.
+
+export function fireBossDefeatConfetti(color) {
+  const colors = [color, '#fbbf24', '#ffffff', color, '#a855f7'];
+  confetti({ particleCount: 200, spread: 120, origin: { y: 0.45 }, colors });
+  setTimeout(() => {
+    confetti({ particleCount: 100, spread: 160, origin: { y: 0.3 }, colors });
+  }, 200);
+  setTimeout(() => {
+    confetti({ particleCount: 60, spread: 90, origin: { y: 0.6 }, colors: ['#fbbf24', '#ffffff'] });
+  }, 400);
+}
+
+/* ─── Boss Orb (for orbCollect bosses) ─── */
+export function BossOrb({ orb, bossColor, lifespan, onClick }) {
+  const elapsed = Date.now() - orb.spawnTime;
+  const fadeStart = lifespan * 0.6;
+  const startOpacity = elapsed > fadeStart ? Math.max(1 - (elapsed - fadeStart) / (lifespan - fadeStart), 0.2) : 1;
+
+  return (
+    <motion.button
+      initial={{ opacity: 0, scale: 0 }}
+      animate={{ opacity: startOpacity, scale: 1 }}
+      exit={{ opacity: 0, scale: 0 }}
+      transition={{ duration: 0.25 }}
+      onClick={() => onClick(orb.id)}
+      className="absolute z-30 cursor-pointer"
+      style={{
+        left: `${orb.x}%`,
+        top: `${orb.y}%`,
+        transform: 'translate(-50%, -50%)',
+      }}
+    >
+      <div
+        className="w-11 h-11 rounded-full flex items-center justify-center border-2 hover:scale-125 transition-transform"
+        style={{
+          background: `radial-gradient(circle, ${bossColor}50, ${bossColor}15)`,
+          borderColor: `${bossColor}90`,
+          boxShadow: `0 0 18px ${bossColor}60, 0 0 36px ${bossColor}30`,
+          animation: 'journey-target-glow 1.5s ease-in-out infinite',
+        }}
+      >
+        <div
+          className="w-4 h-4 rounded-full"
+          style={{ background: bossColor, boxShadow: `0 0 10px ${bossColor}` }}
+        />
+      </div>
+    </motion.button>
+  );
+}
+
+/* ─── Boss Encounter ─── */
+export function BossEncounter({ boss, progress, defeated }) {
+  if (!boss) return null;
+  const pct = Math.min(progress / boss.requirement, 1);
+
+  return (
+    <motion.div
+      key={boss.id + '-' + boss.requirement}
+      initial={{ opacity: 0, scale: 0.8 }}
+      animate={
+        defeated
+          ? { opacity: 0, scale: 0, rotate: 720, y: -200 }
+          : { opacity: 1, scale: 1, y: 0 }
+      }
+      transition={defeated ? { duration: 1.2, ease: 'easeIn' } : { duration: 0.4 }}
+      className="absolute top-[15%] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center"
+    >
+      <div
+        className="relative"
+        style={{ animation: 'journey-boss-float 3s ease-in-out infinite' }}
+      >
+        <div
+          className="w-20 h-20 rounded-2xl flex items-center justify-center border-2"
+          style={{
+            background: boss.bgColor,
+            borderColor: boss.borderColor,
+            boxShadow: `0 0 30px ${boss.borderColor}, 0 0 60px ${boss.bgColor}`,
+          }}
+        >
+          <span className="text-4xl">{boss.emoji}</span>
+        </div>
+      </div>
+
+      <span className="text-xs font-display uppercase tracking-wider mt-2" style={{ color: boss.color }}>
+        {boss.name}
+      </span>
+
+      {!defeated && (
+        <>
+          <span className="text-[10px] font-mono text-gray-400 mt-1">{boss.objectiveDesc}</span>
+          <div className="w-32 h-1.5 rounded-full mt-1.5 bg-gray-800 overflow-hidden">
+            <div
+              className="h-full rounded-full transition-all duration-300"
+              style={{ background: boss.color, width: `${pct * 100}%` }}
+            />
+          </div>
+          <span className="text-[9px] font-mono text-gray-500 mt-0.5">
+            {Math.min(Math.floor(progress), boss.requirement)}/{boss.requirement}
+          </span>
+        </>
+      )}
+    </motion.div>
+  );
+}
+
+/* ─── Special Boss Visual Effects ─── */
+export function SpecialBossEffects({ boss }) {
+  if (!boss) return null;
+
+  if (boss.effect === 'psychedelic') {
+    return (
+      <div className="absolute inset-0 z-[5] pointer-events-none overflow-hidden rounded-3xl">
+        <div
+          className="absolute inset-0"
+          style={{
+            background: 'linear-gradient(45deg, rgba(232,121,249,0.15), rgba(168,85,247,0.12), rgba(56,189,248,0.15), rgba(232,121,249,0.15))',
+            backgroundSize: '400% 400%',
+            animation: 'journey-psychedelic 3s ease-in-out infinite',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background: 'radial-gradient(ellipse at 30% 50%, rgba(232,121,249,0.18), transparent 60%)',
+            animation: 'journey-pulse 2s ease-in-out infinite',
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (boss.effect === 'distortion') {
+    return (
+      <div className="absolute inset-0 z-[5] pointer-events-none overflow-hidden rounded-3xl">
+        <div
+          className="absolute inset-0"
+          style={{
+            background: 'linear-gradient(180deg, rgba(110,231,183,0.12) 0%, rgba(0,0,0,0) 40%, rgba(110,231,183,0.10) 100%)',
+            animation: 'journey-distortion 2s steps(4) infinite',
+          }}
+        />
+        <div
+          className="absolute inset-0 opacity-[0.08]"
+          style={{
+            backgroundImage: 'repeating-linear-gradient(0deg, #6ee7b7 0px, transparent 1px, transparent 3px)',
+            backgroundSize: '100% 3px',
+            animation: 'journey-scanlines 0.1s linear infinite',
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (boss.effect === 'reaperOrbs') {
+    return (
+      <div className="absolute inset-0 z-[5] pointer-events-none overflow-hidden rounded-3xl">
+        <div
+          className="absolute inset-0"
+          style={{
+            background: 'radial-gradient(ellipse at center, rgba(248,113,113,0.12) 0%, transparent 70%)',
+            animation: 'journey-pulse 1.8s ease-in-out infinite',
+          }}
+        />
+        {[0, 1, 2].map(i => (
+          <div
+            key={i}
+            className="absolute text-3xl opacity-30"
+            style={{
+              left: `${20 + i * 30}%`,
+              top: `${30 + (i % 2) * 20}%`,
+              animation: `journey-target-float ${2.5 + i * 0.5}s ease-in-out infinite`,
+              animationDelay: `${i * 0.8}s`,
+            }}
+          >
+            ☠️
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return null;
+}
+
+/* ─── Special Boss x3 Multiplier Banner ─── */
+export function SpecialMultiplierBanner({ boss, endMs, frozen = false }) {
+  const [remaining, setRemaining] = useState(0);
+
+  // Frozen (paused): hold the last value; endMs moves on when play resumes.
+  useEffect(() => {
+    if (!endMs || frozen) return;
+    const tick = () => setRemaining(Math.max(0, endMs - Date.now()));
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [endMs, frozen]);
+
+  if (!boss || remaining <= 0) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -20 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -20 }}
+      className="absolute top-2 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full border"
+      style={{
+        background: `${boss.color}15`,
+        borderColor: `${boss.color}40`,
+        boxShadow: `0 0 20px ${boss.color}25`,
+      }}
+    >
+      <span
+        className="text-xs font-display uppercase tracking-[0.2em]"
+        style={{ color: boss.color, textShadow: `0 0 10px ${boss.color}` }}
+      >
+        ×{SPECIAL_BOSS_POINT_FACTOR} MULTIPLIER ACTIVE
+      </span>
+      <span className="text-[10px] font-mono text-gray-400 ml-2">
+        {Math.ceil(remaining / 1000)}s
+      </span>
+    </motion.div>
+  );
+}
+
+/* ─── Phantom Lord .50 Target Banner ─── */
+export function PhantomTargetBanner() {
+  return (
+    <div
+      className="absolute top-12 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full border"
+      style={{
+        background: 'rgba(232,121,249,0.15)',
+        borderColor: 'rgba(232,121,249,0.4)',
+        animation: 'journey-pulse 0.6s ease-in-out infinite',
+      }}
+    >
+      <span className="text-xs font-display uppercase tracking-[0.2em] text-fuchsia-300">
+        ⚠️ TARGET: .50 ⚠️
+      </span>
+    </div>
+  );
+}
+
+/* ─── Reaper Orb (Soul Reaper special boss) ─── */
+export function ReaperOrb({ orb: o, onClick: handleClickReaperOrb }) {
+  return (
+    <motion.button
+      initial={{ opacity: 0, scale: 0 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0 }}
+      transition={{ duration: 0.25 }}
+      onClick={() => handleClickReaperOrb(o.id)}
+      className="reaper-orb absolute z-30 cursor-pointer"
+      style={{
+        left: `${o.x}%`,
+        top: `${o.y}%`,
+      }}
+    >
+      <div
+        className="w-12 h-12 rounded-full flex items-center justify-center border-2 hover:scale-125 transition-transform"
+        style={{
+          background: 'radial-gradient(circle, rgba(248,113,113,0.5), rgba(248,113,113,0.15))',
+          borderColor: 'rgba(248,113,113,0.9)',
+          boxShadow: '0 0 18px rgba(248,113,113,0.6), 0 0 36px rgba(248,113,113,0.3)',
+        }}
+      >
+        <span className="text-xl">☠️</span>
+      </div>
+    </motion.button>
+  );
+}

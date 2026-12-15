@@ -1,6 +1,7 @@
 import React from 'react';
 import { Flame, Baby } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
+import { STOP_TOLERANCE_CS, csToSeconds } from '../../utils/formatTime';
 
 const THEMES = {
   classic: {
@@ -37,7 +38,7 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
       </RuleRow>
       {isWeenie ? (
         <RuleRow icon="🧽" iconClass="text-amber-400">
-          Weenie Hut Jr is forgiving: anything within <strong className="text-amber-300">±0.05s</strong> of :00 (:95 to :05) is a hit
+          Weenie Hut Jr is forgiving: anything within <strong className="text-amber-300">±{csToSeconds(STOP_TOLERANCE_CS.weenie)}s</strong> of :00 (:{100 - STOP_TOLERANCE_CS.weenie} to :{String(STOP_TOLERANCE_CS.weenie).padStart(2, '0')}) is a hit
         </RuleRow>
       ) : (
         <RuleRow icon="🎯" iconClass="text-neon-green">

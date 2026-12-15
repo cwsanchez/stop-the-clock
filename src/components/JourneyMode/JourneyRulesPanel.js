@@ -1,6 +1,14 @@
 import React from 'react';
 import { Swords } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
+import {
+  OBJECTIVES, POWERUPS, MINI_BOSSES,
+  STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, POWERUP_COLLECT_TOLERANCE_CS,
+} from '../../stores/useJourneyStore';
+import {
+  JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS,
+} from '../../game/judge';
+import { csToSeconds } from '../../utils/formatTime';
 
 const THEME = {
   button: 'bg-purple-950/40 border-purple-500/30 text-purple-400/60 hover:text-purple-400 hover:bg-purple-950/70',
@@ -10,32 +18,56 @@ const THEME = {
   close: 'text-purple-400/50 hover:text-purple-400',
 };
 
+const secs = (ms) => ms / 1000;
+
+function toleranceText(cs) {
+  return cs === 0 ? 'exact only' : `±${csToSeconds(cs)}s`;
+}
+
+const DIFFICULTIES = [
+  { key: 'easy', label: 'Easy', className: 'text-green-300' },
+  { key: 'normal', label: 'Normal', className: 'text-purple-300' },
+  { key: 'insanity', label: 'Insanity', className: 'text-red-300' },
+];
+
+// Every number here comes from the constants the game itself uses.
 export default function JourneyRulesPanel() {
+  const objectives = OBJECTIVES.map((o) => `${o.target} ${o.label.toLowerCase()}`).join(', ');
+  const powerUps = POWERUPS.map((p) => `${p.name} ${secs(p.duration)}s`).join(', ');
+
   return (
     <RulesPanel mode="journey" title="How Journey Mode Works" icon={Swords} theme={THEME} widthClass="w-80">
       <RuleRow icon="❤️" iconClass="text-red-400">
-        Start with <strong className="text-red-300">5 lives</strong> — hard miss or 5s inactivity costs 1 life
+        Start with <strong className="text-red-300">{STARTING_LIVES} lives</strong> — hard miss or {secs(INACTIVITY_PENALTY_MS)}s without a hit costs 1 life
       </RuleRow>
       <RuleRow icon="⚔️" iconClass="text-purple-400">
         Timer <strong className="text-purple-300">never stops</strong> — keep hitting at :00 nonstop
       </RuleRow>
       <RuleRow icon="⚡" iconClass="text-yellow-400">
-        Perfect hit: <strong className="text-yellow-300">+1 × multiplier</strong> + bumps multiplier (max 5×)
+        Each hit: <strong className="text-yellow-300">+1 × multiplier</strong>. A perfect :00 adds +{MULTIPLIER_STEP}× (max {MAX_MULTIPLIER}×); {secs(DECAY_AFTER_MS)}s+ between hits resets it to 1×
       </RuleRow>
       <RuleRow icon="🌿" iconClass="text-green-400">
-        <strong className="text-green-300">Easy</strong> ±0.1s · <strong className="text-purple-300">Normal</strong> ±0.05s · <strong className="text-red-300">Insanity</strong> exact only
+        {DIFFICULTIES.map((d, i) => (
+          <React.Fragment key={d.key}>
+            {i > 0 && ' · '}
+            <strong className={d.className}>{d.label}</strong> {toleranceText(JOURNEY_TOLERANCE_CS[d.key])} (×{DIFFICULTY_SCORE_MULTIPLIERS[d.key]} score)
+          </React.Fragment>
+        ))}
       </RuleRow>
       <RuleRow icon="🔮" iconClass="text-blue-400">
-        <strong className="text-blue-300">Floating orbs</strong> appear on sides — tap for power-ups (2×, shield)
+        <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap within ±{csToSeconds(POWERUP_COLLECT_TOLERANCE_CS)}s of :00 for a power-up ({powerUps})
       </RuleRow>
       <RuleRow icon="👁️" iconClass="text-amber-400">
-        <strong className="text-amber-300">Mini-bosses</strong> spawn every 15s — 4 types, difficulty ramps over time
+        <strong className="text-amber-300">Mini-bosses</strong> appear {secs(BOSS_SPAWN_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types, difficulty ramps over time
       </RuleRow>
       <RuleRow icon="🎯" iconClass="text-purple-300">
-        <strong className="text-purple-300">Objectives</strong>: collect 10 power-ups, land 15 hits, defeat 4 bosses
+        <strong className="text-purple-300">Objectives</strong>: {objectives}
+      </RuleRow>
+      <RuleRow icon="⏸" iconClass="text-gray-500">
+        <strong className="text-gray-300">P</strong> or Pause freezes the run; switching tabs pauses it too. End Run finishes with your score so far
       </RuleRow>
       <RuleRow icon="🏆" iconClass="text-neon-green" footer footerClass="border-purple-500/10">
-        Final score = (raw pts + boss bonus + objective bonus) × efficiency
+        Final score = (raw pts + boss bonus + objective bonus) × efficiency × difficulty
       </RuleRow>
     </RulesPanel>
   );

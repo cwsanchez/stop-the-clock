@@ -1,0 +1,80 @@
+import { render, screen } from '@testing-library/react';
+import JourneyRulesPanel from '../JourneyMode/JourneyRulesPanel';
+import FeverRulesPanel from '../FeverRulesPanel/FeverRulesPanel';
+import ClassicRulesPanel from '../ClassicRulesPanel/ClassicRulesPanel';
+import {
+  OBJECTIVES, POWERUPS, MINI_BOSSES,
+  STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, POWERUP_COLLECT_TOLERANCE_CS,
+} from '../../stores/useJourneyStore';
+import { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
+import {
+  JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, FEVER_TOLERANCE_CS,
+  MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS,
+} from '../../game/judge';
+import { STOP_TOLERANCE_CS } from '../../utils/formatTime';
+
+// Each panel opens by itself on a first visit, so a clear localStorage
+// shows its rules straight away.
+beforeEach(() => localStorage.clear());
+
+function panelText(name) {
+  return screen.getByRole('dialog', { name }).textContent.replace(/\s+/g, ' ');
+}
+
+const s = (ms) => `${ms / 1000}s`;
+const tol = (cs) => `±${cs / 100}s`;
+
+test('the Journey rules show the numbers the game uses', () => {
+  render(<JourneyRulesPanel />);
+  const text = panelText('How Journey Mode Works');
+
+  expect(text).toContain(`${STARTING_LIVES} lives`);
+  expect(text).toContain(`${s(INACTIVITY_PENALTY_MS)} without a hit`);
+  expect(text).toContain(`+${MULTIPLIER_STEP}× (max ${MAX_MULTIPLIER}×)`);
+  expect(text).toContain(`${s(DECAY_AFTER_MS)}+ between hits`);
+
+  expect(text).toContain(`Easy ${tol(JOURNEY_TOLERANCE_CS.easy)} (×${DIFFICULTY_SCORE_MULTIPLIERS.easy} score)`);
+  expect(text).toContain(`Normal ${tol(JOURNEY_TOLERANCE_CS.normal)} (×${DIFFICULTY_SCORE_MULTIPLIERS.normal} score)`);
+  expect(JOURNEY_TOLERANCE_CS.insanity).toBe(0);
+  expect(text).toContain(`Insanity exact only (×${DIFFICULTY_SCORE_MULTIPLIERS.insanity} score)`);
+
+  expect(text).toContain(`within ${tol(POWERUP_COLLECT_TOLERANCE_CS)} of :00`);
+  POWERUPS.forEach((p) => expect(text).toContain(`${p.name} ${s(p.duration)}`));
+
+  expect(text).toContain(`appear ${s(BOSS_SPAWN_DELAY_MS)} into the run`);
+  expect(text).toContain(`${MINI_BOSSES.length} types`);
+
+  OBJECTIVES.forEach((o) => expect(text).toContain(`${o.target} ${o.label.toLowerCase()}`));
+  expect(text).toContain('× difficulty');
+});
+
+test('the Journey objectives are the real targets (20 / 30 / 4), not the old 10 / 15', () => {
+  render(<JourneyRulesPanel />);
+  const text = panelText('How Journey Mode Works');
+  expect(text).toContain('20 power-ups, 30 hits, 4 bosses');
+  expect(text).not.toMatch(/10 power-ups|15 hits/);
+});
+
+test('the Fever rules show the numbers the game uses', () => {
+  render(<FeverRulesPanel />);
+  const text = panelText('How Fever Mode Works');
+  expect(text).toContain(`by ${MULTIPLIER_STEP}× (max ${MAX_MULTIPLIER}×)`);
+  expect(text).toContain(`Near hit (${tol(FEVER_TOLERANCE_CS)})`);
+  expect(text).toContain(`Hard miss (>${tol(FEVER_TOLERANCE_CS)})`);
+  expect(text).toContain(`(${s(DECAY_AFTER_MS)}+ between hits)`);
+  expect(text).toContain(`${s(FEVER_INACTIVITY_MS)} without a hit`);
+});
+
+test('the Weenie Hut Jr rules show its real hit window', () => {
+  render(<ClassicRulesPanel mode="weenie" />);
+  const text = panelText('How Weenie Hut Jr Works');
+  const cs = STOP_TOLERANCE_CS.weenie;
+  expect(text).toContain(`within ${tol(cs)} of :00`);
+  expect(text).toContain(`(:${100 - cs} to :${String(cs).padStart(2, '0')})`);
+});
+
+test('the Classic rules say only an exact :00 hits', () => {
+  render(<ClassicRulesPanel mode="classic" />);
+  expect(STOP_TOLERANCE_CS.classic).toBe(0);
+  expect(panelText('How Classic Works')).toContain('Only an exact :00 is a hit');
+});
