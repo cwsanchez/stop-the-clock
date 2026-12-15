@@ -55,6 +55,9 @@ export default function SpecialBossOfferModal({ offer, onAccept, onDecline }) {
           <Zap size={12} className="text-yellow-400" />
           <span className="text-xs font-mono text-yellow-400">×{SPECIAL_BOSS_POINT_FACTOR} MULTIPLIER FOR {SPECIAL_BOSS_DURATION_MS / 1000}s</span>
         </div>
+        <p data-testid="special-boss-risk" className="text-xs font-mono text-red-300 text-center leading-relaxed">
+          Not beaten in {SPECIAL_BOSS_DURATION_MS / 1000}s? It escapes and costs 1 life (a Shield blocks it). Declining is free.
+        </p>
         <div className="flex gap-3 mt-3 w-full">
           <motion.button
             whileHover={{ scale: 1.05 }}

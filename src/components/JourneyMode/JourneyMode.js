@@ -104,7 +104,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       {/* Boss: its own row above the clock, so it never covers the digits */}
       {journeyActive && (
         <BossSlot>
-          {currentBoss ? (
+          {currentBoss && (
             <BossEncounter
               boss={currentBoss}
               progress={bossProgress}
@@ -112,9 +112,10 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
               deadline={bossDeadline}
               frozen={frozen}
             />
-          ) : (
-            <BossEscapedBanner boss={escapedBoss} />
           )}
+          {/* A special boss can escape while a mini-boss is up: then the
+              banner sits over the top of the card for a moment. */}
+          <BossEscapedBanner boss={escapedBoss} overlay={Boolean(currentBoss)} />
         </BossSlot>
       )}
 

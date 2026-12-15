@@ -1,5 +1,5 @@
 import useJourneyStore, {
-  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, BOSS_DEFEAT_POINTS, POWERUP_SPAWN_MIN_MS, POWERUP_SPAWN_JITTER_MS, getObjectiveBonus, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs, isEffectOn, POWERUP_SLOTS,
+  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, BOSS_DEFEAT_POINTS, POWERUP_SPAWN_MIN_MS, POWERUP_SPAWN_JITTER_MS, getObjectiveBonus, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs, isEffectOn, POWERUP_SLOTS, SPECIAL_BOSS_DURATION_MS,
 } from './useJourneyStore';
 import useGameStore from './useGameStore';
 import { TEMPO_TOLERANCE_CS, getMaxTempoLevel } from '../game/judge';
@@ -429,6 +429,48 @@ describe('special bosses', () => {
     wallNow += 41_000;
     const later = store().journeyPress(12000);
     expect(later.points).toBe(later.oldMultiplier);
+  });
+
+  describe('accepting has a price: an unbeaten special boss escapes', () => {
+    const types = (r) => r.events.map((e) => e.type);
+
+    test('when its time runs out it costs a life, with the escape event', () => {
+      accept('hits');
+      hitEverySecond(1, 3);
+      wallNow += SPECIAL_BOSS_DURATION_MS;
+      const r = store().tick(3500);
+      expect(types(r)).toEqual(['bossEscaped', 'lifeLost']);
+      expect(r.events[0].boss).toMatchObject({ id: 'lichKing' });
+      expect(store().lives).toBe(4);
+      expect(store().currentSpecialBoss).toBeNull();
+      expect(types(store().tick(3750))).toEqual([]); // once only
+    });
+
+    test('a shield blocks it', () => {
+      accept('hits');
+      hitEverySecond(1, 3);
+      shieldUp(SPECIAL_BOSS_DURATION_MS + 5000);
+      wallNow += SPECIAL_BOSS_DURATION_MS;
+      expect(types(store().tick(3500))).toEqual(['bossEscaped', 'shieldBroken']);
+      expect(store().lives).toBe(5);
+    });
+
+    test('on the last life it ends the run', () => {
+      accept('hits');
+      hitEverySecond(1, 3);
+      useJourneyStore.setState({ lives: 1 });
+      wallNow += SPECIAL_BOSS_DURATION_MS;
+      expect(store().tick(3500).ended).toBe(true);
+    });
+
+    test('a win costs nothing, even when its ×3 runs out later', () => {
+      accept('hits');
+      hitEverySecond(1, LICH_KING_STREAK);
+      expect(store().currentSpecialBoss).toBeNull();
+      wallNow += SPECIAL_BOSS_DURATION_MS;
+      expect(types(store().tick(LICH_KING_STREAK * 1000 + 500))).toEqual([]);
+      expect(store().lives).toBe(5);
+    });
   });
 
   test('winning early never scores less than missing on purpose', () => {

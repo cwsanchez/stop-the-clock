@@ -354,3 +354,24 @@ describe('hit feedback (juice)', () => {
     expect(clockFx().style.animation).toBe('');
   });
 });
+
+test('the offer states the risk, and an unbeaten special boss escapes with a banner, a thud and a life', () => {
+  const { SPECIAL_BOSSES } = require('../../stores/useJourneyStore');
+  beginJourney();
+  advanceClockTo(1000);
+  fireEvent.click(hitButton());
+  act(() => useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.hits, objectiveId: 'hits' } }));
+  advance(10);
+  expect(screen.getByTestId('special-boss-risk')).toHaveTextContent(/costs 1 life/i);
+  fireEvent.click(screen.getByRole('button', { name: /accept/i }));
+  setBoss(boss('sentinel'), 50); // a mini-boss card is up when it escapes
+  act(() => useJourneyStore.setState({ specialBossMultiplierEndMs: Date.now() + 300 }));
+  advanceClockTo(2000);
+  fireEvent.click(hitButton());
+  advance(300);
+  expect(journey().lives).toBe(4);
+  expect(screen.getByText(/lich king escaped/i)).toBeInTheDocument();
+  expect(screen.getByTestId('boss-card')).toBeInTheDocument();
+  expect(mockSounds.playBossEscape).toHaveBeenCalledTimes(1);
+  expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
+});

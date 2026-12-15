@@ -637,7 +637,8 @@ const useJourneyStore = create((set, get) => ({
   // is running). `elapsedMs` is the game clock; boss, orb and power-up timers
   // use Date.now(). Returns what the player should see or hear:
   //   events  a list of { type } in order: 'lifeLost', 'shieldBroken',
-  //           'bossEscaped' (with `boss`; a lifeLost/shieldBroken follows)
+  //           'bossEscaped' (with `boss`, a mini-boss or an unbeaten special
+  //           boss whose time ran out; a lifeLost/shieldBroken follows)
   //   ended   true if the last life went: the caller ends the run
   tick: (elapsedMs) => {
     const events = [];
@@ -714,6 +715,10 @@ const useJourneyStore = create((set, get) => ({
 
     s = get();
     if (s.currentSpecialBoss && now >= s.specialBossMultiplierEndMs) {
+      // Time's up and it was not beaten: it escapes and takes a life (or
+      // the shield), like a mini-boss. Accepting has a price; declining
+      // is free.
+      events.push({ type: 'bossEscaped', boss: s.currentSpecialBoss });
       set({
         currentSpecialBoss: null,
         specialBossMultiplierEndMs: 0,
@@ -723,6 +728,7 @@ const useJourneyStore = create((set, get) => ({
         specialBossProgress: 0,
         reaperOrbs: [],
       });
+      if (lostLife(get().journeyMiss())) return { events, ended: true };
     } else if (!s.currentSpecialBoss && s.specialBonusBoss && now >= s.specialBossMultiplierEndMs) {
       // The ×3 from a special boss beaten early has now run out.
       set({ specialBonusBoss: null, specialBossMultiplierEndMs: 0 });
