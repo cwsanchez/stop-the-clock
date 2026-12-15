@@ -1,5 +1,5 @@
 import useJourneyStore, {
-  MINI_BOSSES, SPECIAL_BOSSES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs,
+  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs,
 } from './useJourneyStore';
 import useGameStore from './useGameStore';
 import { TEMPO_TOLERANCE_CS } from '../game/judge';
@@ -95,8 +95,8 @@ describe('mini-boss defeat', () => {
     store().endJourney(3000);
     const { efficiency } = store();
     expect(efficiency).toBe(1);
-    // Objective bonus: hits 3/30, bosses 1/4, power-ups 0/20.
-    const objectiveBonus = ((3 / 30) + (1 / 4)) / 3 * 150;
+    // Objective bonus: hits 3/60, bosses 1/4, power-ups 0/6.
+    const objectiveBonus = ((3 / 60) + (1 / 4)) / 3 * 150;
     expect(store().finalScore).toBeCloseTo((54.5 + objectiveBonus) * 1.5, 2);
   });
 
@@ -239,6 +239,49 @@ describe('boss time limits', () => {
     wallNow += 30000;
     store().releaseWallClock();
     expect(store().bossDeadline - wallNow).toBe(left);
+  });
+});
+
+describe('power-ups are collected by that second\'s hit', () => {
+  const shieldOrb = (id) => ({
+    id, powerUp: POWERUPS.find((p) => p.id === 'shield'), side: 'left', y: 30,
+    spawnTime: wallNow, expiresAt: wallNow + 6000,
+  });
+
+  test('a tap on :00 collects the orb and is the hit for that second', () => {
+    useJourneyStore.setState({ floatingTargets: [shieldOrb(1)] });
+    const r = store().journeyPress(1000, { type: 'powerUp', id: 1 });
+    expect(r).toMatchObject({ outcome: 'hit', took: true, powerUp: { id: 'shield' } });
+    expect(store().totalHits).toBe(1);
+    expect(store().powerUpsCollected).toBe(1);
+    expect(store().shieldActive).toBe(true);
+    expect(store().floatingTargets).toHaveLength(0);
+  });
+
+  test('a tap off :00 is a miss and leaves the orb', () => {
+    useJourneyStore.setState({ floatingTargets: [shieldOrb(1)] });
+    const r = store().journeyPress(1400, { type: 'powerUp', id: 1 });
+    expect(r).toMatchObject({ outcome: 'miss', took: false, powerUp: null });
+    expect(store().lives).toBe(4);
+    expect(store().floatingTargets).toHaveLength(1);
+  });
+
+  test('HIT then the orb in the same window: one hit, orb collected', () => {
+    useJourneyStore.setState({ floatingTargets: [shieldOrb(1)] });
+    store().journeyPress(2000);
+    expect(store().journeyPress(2040, { type: 'powerUp', id: 1 }).took).toBe(true);
+    expect(store().totalHits).toBe(1);
+    expect(store().powerUpsCollected).toBe(1);
+  });
+
+  test('collecting the target number of power-ups unlocks Phantom Lord', () => {
+    const target = OBJECTIVES.find((o) => o.id === 'powerUps').target;
+    for (let i = 1; i <= target; i++) {
+      useJourneyStore.setState({ floatingTargets: [shieldOrb(i)] });
+      store().journeyPress(i * 1000, { type: 'powerUp', id: i });
+    }
+    expect(store().completedObjectives.powerUps).toBe(true);
+    expect(store().pendingSpecialBosses).toContain('powerUps');
   });
 });
 

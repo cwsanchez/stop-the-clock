@@ -8,7 +8,6 @@ import {
 export const STARTING_LIVES = 5;
 export const INACTIVITY_PENALTY_MS = 5000; // no hit for this long costs a life
 export const BOSS_SPAWN_DELAY_MS = 15000; // after the run starts / a boss falls
-export const POWERUP_COLLECT_TOLERANCE_CS = 10; // power-up orb click window around :00
 export const SPECIAL_BOSS_POINT_FACTOR = 3;
 export const SPECIAL_BOSS_DURATION_MS = 60000;
 export const LICH_KING_STREAK = 10; // hits in a row that beat the Lich King
@@ -42,9 +41,11 @@ const MINI_BOSSES = [
   },
 ];
 
+// Each objective unlocks a special boss. Hits is a minute of steady play,
+// not a tutorial; Power-ups is a handful of orbs, not five perfect minutes.
 const OBJECTIVES = [
-  { id: 'powerUps', label: 'Power-ups', target: 20, emoji: '🔮', color: '#a855f7' },
-  { id: 'hits', label: 'Hits', target: 30, emoji: '🎯', color: '#3b82f6' },
+  { id: 'powerUps', label: 'Power-ups', target: 6, emoji: '🔮', color: '#a855f7' },
+  { id: 'hits', label: 'Hits', target: 60, emoji: '🎯', color: '#3b82f6' },
   { id: 'bosses', label: 'Bosses', target: 4, emoji: '⚔️', color: '#f59e0b' },
 ];
 
@@ -155,9 +156,9 @@ const useJourneyStore = create((set, get) => ({
   }),
 
   // Judges a press at game-clock time `pressMs` and applies it. Every press
-  // goes through here: the HIT button, and clicks on boss orbs, which are
-  // HIT presses aimed at something. `aim` is null for HIT, or
-  // { type: 'bossOrb', id }.
+  // goes through here: the HIT button, and clicks on boss orbs and power-up
+  // orbs, which are HIT presses aimed at something. `aim` is null for HIT,
+  // { type: 'bossOrb', id } or { type: 'powerUp', id }.
   //
   // An aimed press is judged like HIT and, if it lands in the window, also
   // takes the orb. If this second's window was already a hit, an aimed press
@@ -168,8 +169,8 @@ const useJourneyStore = create((set, get) => ({
   //   'miss'     also { shielded, livesRemaining } from journeyMiss()
   //   'hit'      a hit
   // and, for every outcome, { bossDefeated, specialBossDefeated } (the boss
-  // objects, or null), decided synchronously on this press, and `took`
-  // (true when the aimed orb was taken).
+  // objects, or null), decided synchronously on this press, `took` (true
+  // when the aimed orb was taken) and `powerUp` (the power-up it granted).
   journeyPress: (pressMs, aim = null) => {
     const state = get();
     const now = Date.now();
@@ -178,7 +179,7 @@ const useJourneyStore = create((set, get) => ({
     const phantomActive = state.currentSpecialBoss?.id === 'phantomLord' && state.forceHalfSecond;
     const toleranceCs = getJourneyTolerance(state.difficulty, state.tempoLevel);
     const targetCs = phantomActive ? 50 : 0;
-    const none = { bossDefeated: null, specialBossDefeated: null, took: false };
+    const none = { bossDefeated: null, specialBossDefeated: null, took: false, powerUp: null };
 
     const result = judgePress({
       pressMs,
@@ -220,10 +221,9 @@ const useJourneyStore = create((set, get) => ({
     });
 
     let bossDefeated = state.currentBoss ? get().checkBossProgress() : null;
-    let took = false;
+    let aimed = { took: false, powerUp: null };
     if (aim) {
-      const aimed = get().takeAim(aim);
-      took = aimed.took;
+      aimed = get().takeAim(aim);
       bossDefeated = bossDefeated || aimed.bossDefeated;
     }
 
@@ -239,22 +239,37 @@ const useJourneyStore = create((set, get) => ({
 
     get().checkObjectiveCompletion('hits');
 
-    return { ...result, bossDefeated, specialBossDefeated, took };
+    return { ...result, bossDefeated, specialBossDefeated, took: aimed.took, powerUp: aimed.powerUp };
   },
 
-  // Applies an aimed press that was judged inside the window.
+  // Applies an aimed press that was judged inside the window. Returns
+  // { took, bossDefeated, powerUp }.
   takeAim: (aim) => {
+    const missed = { took: false, bossDefeated: null, powerUp: null };
     if (aim.type === 'bossOrb') {
       const { bossOrbs, bossProgress, currentBoss, bossDefeatedAnimation } = get();
-      if (!bossOrbs.some((o) => o.id === aim.id) || !currentBoss || bossDefeatedAnimation) {
-        return { took: false, bossDefeated: null };
-      }
+      if (!bossOrbs.some((o) => o.id === aim.id) || !currentBoss || bossDefeatedAnimation) return missed;
       const newProgress = bossProgress + 1;
       set({ bossOrbs: bossOrbs.filter((o) => o.id !== aim.id), bossProgress: newProgress });
       const bossDefeated = newProgress >= currentBoss.requirement ? get().defeatBoss() : null;
-      return { took: true, bossDefeated };
+      return { ...missed, took: true, bossDefeated };
     }
-    return { took: false, bossDefeated: null };
+    if (aim.type === 'powerUp') {
+      const { floatingTargets, powerUpsCollected, bossPowerUpsCollected } = get();
+      const target = floatingTargets.find((t) => t.id === aim.id);
+      if (!target) return missed;
+      set({
+        floatingTargets: floatingTargets.filter((t) => t.id !== aim.id),
+        activePowerUp: target.powerUp.id,
+        powerUpEndMs: Date.now() + target.powerUp.duration,
+        shieldActive: target.powerUp.id === 'shield',
+        powerUpsCollected: powerUpsCollected + 1,
+        bossPowerUpsCollected: bossPowerUpsCollected + 1,
+      });
+      get().checkObjectiveCompletion('powerUps');
+      return { ...missed, took: true, powerUp: target.powerUp };
+    }
+    return missed;
   },
 
   journeyMiss: () => {
@@ -400,36 +415,6 @@ const useJourneyStore = create((set, get) => ({
       ],
       targetIdCounter: targetIdCounter + 1,
     });
-  },
-
-  collectTarget: (targetId, elapsedMs) => {
-    const { floatingTargets, powerUpsCollected, bossPowerUpsCollected } = get();
-    const target = floatingTargets.find(t => t.id === targetId);
-    if (!target) return null;
-
-    const cs = Math.floor(elapsedMs / 10) % 100;
-    const success = cs <= POWERUP_COLLECT_TOLERANCE_CS || cs >= 100 - POWERUP_COLLECT_TOLERANCE_CS;
-
-    if (success) {
-      const newBossPowerUps = bossPowerUpsCollected + 1;
-      const newTotalPowerUps = powerUpsCollected + 1;
-
-      set({
-        floatingTargets: floatingTargets.filter(t => t.id !== targetId),
-        activePowerUp: target.powerUp.id,
-        powerUpEndMs: Date.now() + target.powerUp.duration,
-        shieldActive: target.powerUp.id === 'shield',
-        powerUpsCollected: newTotalPowerUps,
-        bossPowerUpsCollected: newBossPowerUps,
-      });
-
-      get().checkObjectiveCompletion('powerUps');
-
-      return target.powerUp;
-    }
-
-    set({ floatingTargets: floatingTargets.filter(t => t.id !== targetId) });
-    return null;
   },
 
   removeExpiredTargets: () => {

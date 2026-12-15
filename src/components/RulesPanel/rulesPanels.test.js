@@ -4,12 +4,12 @@ import FeverRulesPanel from '../FeverRulesPanel/FeverRulesPanel';
 import ClassicRulesPanel from '../ClassicRulesPanel/ClassicRulesPanel';
 import {
   OBJECTIVES, POWERUPS, MINI_BOSSES,
-  STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, POWERUP_COLLECT_TOLERANCE_CS,
+  STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
 } from '../../stores/useJourneyStore';
 import { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
 import {
   JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, FEVER_TOLERANCE_CS,
-  MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS,
+  MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS, TEMPO_TOLERANCE_CS,
 } from '../../game/judge';
 import { STOP_TOLERANCE_CS } from '../../utils/formatTime';
 
@@ -38,7 +38,10 @@ test('the Journey rules show the numbers the game uses', () => {
   expect(JOURNEY_TOLERANCE_CS.insanity).toBe(0);
   expect(text).toContain(`Insanity exact only (×${DIFFICULTY_SCORE_MULTIPLIERS.insanity} score)`);
 
-  expect(text).toContain(`within ${tol(POWERUP_COLLECT_TOLERANCE_CS)} of :00`);
+  expect(text).toContain('tap one on :00 for a power-up');
+  expect(text).toContain("also the second's hit");
+  expect(text).toContain(`its work + ${s(BOSS_TIME_SLACK_MS)}) or it escapes`);
+  expect(text).toContain(`Normal ${TEMPO_TOLERANCE_CS.normal.map(tol).join(' → ')}`);
   POWERUPS.forEach((p) => expect(text).toContain(`${p.name} ${s(p.duration)}`));
 
   expect(text).toContain(`appear ${s(BOSS_SPAWN_DELAY_MS)} into the run`);
@@ -48,11 +51,11 @@ test('the Journey rules show the numbers the game uses', () => {
   expect(text).toContain('× difficulty');
 });
 
-test('the Journey objectives are the real targets (20 / 30 / 4), not the old 10 / 15', () => {
+test('the Journey objectives are the rebalanced targets (6 / 60 / 4)', () => {
   render(<JourneyRulesPanel />);
   const text = panelText('How Journey Mode Works');
-  expect(text).toContain('20 power-ups, 30 hits, 4 bosses');
-  expect(text).not.toMatch(/10 power-ups|15 hits/);
+  expect(text).toContain('6 power-ups, 60 hits, 4 bosses');
+  expect(text).not.toMatch(/20 power-ups|30 hits/);
 });
 
 test('the Fever rules show the numbers the game uses', () => {

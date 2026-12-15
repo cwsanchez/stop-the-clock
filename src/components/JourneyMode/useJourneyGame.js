@@ -15,7 +15,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const {
     journeyActive, journeyEnded,
     startJourney, journeyPress, endJourney,
-    spawnFloatingTarget, collectTarget,
+    spawnFloatingTarget,
     clickReaperOrb,
     resetJourney,
   } = useJourneyStore();
@@ -205,14 +205,12 @@ export default function useJourneyGame({ resetTimerLoop }) {
     press();
   }, [journeyActive, press]);
 
+  // A power-up orb is collected by a press on :00, which is also that
+  // second's hit.
   const handleCollectTarget = useCallback((targetId) => {
-    if (isJourneyFrozen()) return;
-    const currentMs = getElapsedNow();
-    const result = collectTarget(targetId, currentMs);
-    if (result) {
-      playPowerUp();
-    }
-  }, [collectTarget, playPowerUp]);
+    const result = press({ type: 'powerUp', id: targetId });
+    if (result?.powerUp) playPowerUp();
+  }, [press, playPowerUp]);
 
   const handleClickBossOrb = useCallback((orbId) => {
     press({ type: 'bossOrb', id: orbId });
