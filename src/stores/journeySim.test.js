@@ -161,3 +161,22 @@ test('Easy runs end too, a little later than Normal', () => {
 test('report: Insanity', () => {
   report('insanity', simulateMany('insanity'));
 });
+
+// An elite player (SD 5 ms) never missed once the 5a tempo table capped on
+// Normal. The post-cap ramp (POST_CAP_STEP_CS down to MIN_TOLERANCE_CS)
+// must end their runs too: the median within about ten minutes, and no
+// run reaches the 30-minute cap.
+const ELITE_SIGMA_MS = 5;
+
+test('an elite player\'s Normal run ends too, within about 10 minutes', () => {
+  const r = simulateMany('normal', ELITE_SIGMA_MS);
+  report('normal, elite SD 5 ms', r);
+  expect(r.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
+  expect(r.medianSeconds).toBeLessThanOrEqual(660);
+});
+
+test('an elite player\'s Easy run ends too', () => {
+  const r = simulateMany('easy', ELITE_SIGMA_MS);
+  report('easy, elite SD 5 ms', r);
+  expect(r.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
+});

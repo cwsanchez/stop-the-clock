@@ -16,6 +16,8 @@ import {
   getPressOffsetMs,
   getHitTier,
   HIT_TIERS,
+  POST_CAP_STEP_CS,
+  MIN_TOLERANCE_CS,
   HIT_TIER_GREAT_FRACTION,
 } from './judge';
 
@@ -216,12 +218,12 @@ describe('tempo escalation', () => {
     }
   });
 
-  test('the window never widens as the tempo rises, and holds at the last level', () => {
+  test('the window never widens as the tempo rises, and holds at the floor', () => {
     for (const d of ['easy', 'normal', 'insanity']) {
-      const row = TEMPO_TOLERANCE_CS[d];
-      for (let i = 1; i < row.length; i++) expect(row[i]).toBeLessThanOrEqual(row[i - 1]);
       const max = getMaxTempoLevel(d);
-      expect(getJourneyTolerance(d, max + 5)).toBe(row[max]);
+      for (let i = 1; i <= max; i++) expect(getJourneyTolerance(d, i)).toBeLessThan(getJourneyTolerance(d, i - 1));
+      expect(getJourneyTolerance(d, max)).toBe(MIN_TOLERANCE_CS[d]);
+      expect(getJourneyTolerance(d, max + 5)).toBe(MIN_TOLERANCE_CS[d]);
     }
     expect(getJourneyTolerance('normal', -1)).toBe(JOURNEY_TOLERANCE_CS.normal);
   });
@@ -231,6 +233,15 @@ describe('tempo escalation', () => {
       const row = TEMPO_TOLERANCE_CS[d];
       for (let i = 1; i < row.length; i++) expect(row[i]).toBeLessThan(row[i - 1]);
     }
+    expect(getMaxTempoLevel('insanity')).toBe(0);
+  });
+
+  test('past the table the window narrows by POST_CAP_STEP_CS per boss, down to the floor', () => {
+    const row = TEMPO_TOLERANCE_CS.normal;
+    const last = row.length - 1;
+    expect(getJourneyTolerance('normal', last + 1)).toBeCloseTo(row[last] - POST_CAP_STEP_CS, 10);
+    expect(getJourneyTolerance('normal', last + 2)).toBeCloseTo(row[last] - 2 * POST_CAP_STEP_CS, 10);
+    expect(MIN_TOLERANCE_CS.insanity).toBe(0);
     expect(getMaxTempoLevel('insanity')).toBe(0);
   });
 

@@ -9,7 +9,7 @@ import {
 import { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
 import {
   JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, FEVER_TOLERANCE_CS,
-  MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS, TEMPO_TOLERANCE_CS,
+  MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS, getJourneyTolerance, getMaxTempoLevel,
 } from '../../game/judge';
 import { STOP_TOLERANCE_CS } from '../../utils/formatTime';
 
@@ -41,8 +41,8 @@ test('the Journey rules show the numbers the game uses', () => {
   expect(text).toContain('tap one on :00 for a power-up');
   expect(text).toContain("also the second's hit");
   expect(text).toContain(`its work + ${s(BOSS_TIME_SLACK_MS)}) or it escapes`);
-  const range = (row) => `${tol(row[0])} → ${tol(row[row.length - 1])}`;
-  expect(text).toContain(`Easy ${range(TEMPO_TOLERANCE_CS.easy)}, Normal ${range(TEMPO_TOLERANCE_CS.normal)}`);
+  const range = (d) => `${tol(getJourneyTolerance(d, 0))} → ${tol(getJourneyTolerance(d, getMaxTempoLevel(d)))}`;
+  expect(text).toContain(`Easy ${range('easy')}, Normal ${range('normal')}`);
   POWERUPS.forEach((p) => expect(text).toContain(`${p.name} ${s(p.duration)}`));
 
   expect(text).toContain(`appear ${s(BOSS_SPAWN_DELAY_MS)} into the run`);

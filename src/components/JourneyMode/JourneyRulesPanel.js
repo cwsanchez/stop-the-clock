@@ -7,7 +7,7 @@ import {
 } from '../../stores/useJourneyStore';
 import {
   JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS,
-  TEMPO_TOLERANCE_CS,
+  getJourneyTolerance, getMaxTempoLevel,
 } from '../../game/judge';
 import { csToSeconds } from '../../utils/formatTime';
 
@@ -25,11 +25,10 @@ function toleranceText(cs) {
   return cs === 0 ? 'exact only' : `±${csToSeconds(cs)}s`;
 }
 
-// "Normal ±0.05s → ±0.02s": the window at tempo 0 and at the top level.
+// "Normal ±0.05s → ±0.005s": the window at tempo 0 and at the top level.
 function tempoRange(key) {
-  const row = TEMPO_TOLERANCE_CS[key];
   const label = key[0].toUpperCase() + key.slice(1);
-  return `${label} ${toleranceText(row[0])} → ${toleranceText(row[row.length - 1])}`;
+  return `${label} ${toleranceText(getJourneyTolerance(key, 0))} → ${toleranceText(getJourneyTolerance(key, getMaxTempoLevel(key)))}`;
 }
 
 const DIFFICULTIES = [

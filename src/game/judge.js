@@ -21,7 +21,9 @@ export const FEVER_TOLERANCE_CS = 5;
 
 // Journey tempo: every normal boss defeat raises the tempo level by one, and
 // each level narrows the hit window. Row = difficulty, column = tempo level
-// (0 at the start of a run); past the last column the window stays put.
+// (0 at the start of a run). Past the last column the window keeps
+// narrowing by POST_CAP_STEP_CS per boss down to MIN_TOLERANCE_CS, so even a
+// near-perfect player's run ends.
 // Values are centiseconds and may be fractional (classifyPress works in
 // ms): Normal loses 0.2 cs (2 ms a side) per boss, Easy 0.5 cs, so every
 // defeat is a real step. Insanity is already exact-only: nothing to narrow.
@@ -31,6 +33,10 @@ export const TEMPO_TOLERANCE_CS = {
   normal: [5, 4.8, 4.6, 4.4, 4.2, 4, 3.8, 3.6, 3.4, 3.2, 3, 2.8, 2.6, 2.4, 2.2, 2],
   insanity: [0],
 };
+
+// After the table: this much narrower per boss, never below the floor.
+export const POST_CAP_STEP_CS = 0.2;
+export const MIN_TOLERANCE_CS = { easy: 0.5, normal: 0.5, insanity: 0 };
 
 // The level-0 window of each difficulty.
 export const JOURNEY_TOLERANCE_CS = {
@@ -47,19 +53,30 @@ export function getDifficultyScoreMultiplier(difficulty) {
 }
 
 function tempoRow(difficulty) {
-  return TEMPO_TOLERANCE_CS[difficulty] ?? TEMPO_TOLERANCE_CS.normal;
+  return TEMPO_TOLERANCE_CS[difficulty] ? difficulty : 'normal';
 }
 
-// The highest tempo level that still changes anything for this difficulty.
+// Rounded to 0.01 cs so repeated steps carry no float noise.
+const roundCs = (cs) => Math.round(cs * 100) / 100;
+
+// The highest tempo level that still changes anything for this difficulty:
+// the table's last column plus the post-cap steps down to the floor.
 export function getMaxTempoLevel(difficulty) {
-  return tempoRow(difficulty).length - 1;
+  const key = tempoRow(difficulty);
+  const row = TEMPO_TOLERANCE_CS[key];
+  const last = row[row.length - 1];
+  const steps = Math.ceil(roundCs((last - Math.min(MIN_TOLERANCE_CS[key], last)) / POST_CAP_STEP_CS));
+  return row.length - 1 + steps;
 }
 
 // Hit window half-width (cs) at a tempo level. Level 0 is the start of a run.
 export function getJourneyTolerance(difficulty, tempoLevel = 0) {
-  const row = tempoRow(difficulty);
-  const level = Math.min(Math.max(tempoLevel, 0), row.length - 1);
-  return row[level];
+  const key = tempoRow(difficulty);
+  const row = TEMPO_TOLERANCE_CS[key];
+  const level = Math.min(Math.max(tempoLevel, 0), getMaxTempoLevel(key));
+  if (level < row.length) return row[level];
+  const floor = Math.min(MIN_TOLERANCE_CS[key], row[row.length - 1]);
+  return Math.max(roundCs(row[row.length - 1] - (level - row.length + 1) * POST_CAP_STEP_CS), floor);
 }
 
 // Which target window a press belongs to. A window is centred on the target

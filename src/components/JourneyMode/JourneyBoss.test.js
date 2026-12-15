@@ -156,14 +156,16 @@ test('a boss that runs out of time escapes with a flash and a sound', () => {
 });
 
 test('the HUD shows the tempo level and window from the constants', () => {
-  const { TEMPO_TOLERANCE_CS } = require('../../game/judge');
+  const { TEMPO_TOLERANCE_CS, getMaxTempoLevel } = require('../../game/judge');
   const row = TEMPO_TOLERANCE_CS.normal;
-  const max = row.length - 1;
+  const max = getMaxTempoLevel('normal');
   beginJourney();
   expect(screen.getByTestId('journey-tempo').textContent).toBe(`Tempo 0/${max}·±0.05s`);
   expect(row[3]).toBe(4.4);
   act(() => useJourneyStore.setState({ tempoLevel: 3 }));
   expect(screen.getByTestId('journey-tempo').textContent).toBe(`Tempo 3/${max}·±0.044s`);
+  act(() => useJourneyStore.setState({ tempoLevel: max }));
+  expect(screen.getByTestId('journey-tempo').textContent).toBe(`Tempo ${max}/${max}·±0.005s`);
 });
 
 // Starts the Soul Reaper right after a hit at 1.00, with `orbs` reaper orbs

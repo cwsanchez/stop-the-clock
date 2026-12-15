@@ -2,7 +2,7 @@ import useJourneyStore, {
   MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, BOSS_DEFEAT_POINTS, POWERUP_SPAWN_MIN_MS, POWERUP_SPAWN_JITTER_MS, getObjectiveBonus, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs, isEffectOn, POWERUP_SLOTS,
 } from './useJourneyStore';
 import useGameStore from './useGameStore';
-import { TEMPO_TOLERANCE_CS } from '../game/judge';
+import { TEMPO_TOLERANCE_CS, getMaxTempoLevel } from '../game/judge';
 
 // Wall-clock time used by power-ups, bosses and special bosses.
 let wallNow;
@@ -382,13 +382,14 @@ describe('power-up inventory', () => {
 });
 
 describe('tempo escalation', () => {
-  test('each boss defeat raises the tempo one level, up to the table\'s end', () => {
+  test('each boss defeat raises the tempo one level, up to the post-cap floor', () => {
     expect(store().tempoLevel).toBe(0);
     giveChainBoss(1);
     store().journeyPress(1000);
     expect(store().tempoLevel).toBe(1);
 
-    const max = TEMPO_TOLERANCE_CS.normal.length - 1;
+    const max = getMaxTempoLevel('normal');
+    expect(max).toBeGreaterThan(TEMPO_TOLERANCE_CS.normal.length - 1);
     useJourneyStore.setState({ tempoLevel: max, bossDefeatedAnimation: false });
     giveChainBoss(1);
     store().journeyPress(2000);
