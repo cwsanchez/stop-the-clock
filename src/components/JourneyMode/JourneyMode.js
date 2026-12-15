@@ -11,7 +11,7 @@ import useJourneyGame from './useJourneyGame';
 import { PauseControls, PauseDialog, EndRunConfirm } from './PauseOverlay';
 import {
   JourneyBackground, LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
-  JourneyStats, ShieldFlash, LifeLostFlash,
+  JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD,
 } from './JourneyHud';
 import { PowerUpIndicator, FloatingTarget } from './PowerUps';
 import {
@@ -33,7 +33,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     powerUpsCollected,
     bossOrbs,
     specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs, specialBonusBoss,
-    forceHalfSecond, reaperOrbs,
+    forceHalfSecond, reaperOrbs, difficulty, tempoLevel,
   } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
   const {
@@ -92,6 +92,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         </div>
         <div className="flex flex-col items-end gap-2">
           <MultiplierHUD multiplier={currentMultiplier} />
+          <TempoHUD difficulty={difficulty} level={tempoLevel} />
           {activePowerUp && (
             <PowerUpIndicator powerUpId={activePowerUp} endMs={powerUpEndMs} frozen={frozen} />
           )}

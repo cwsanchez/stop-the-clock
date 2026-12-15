@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import { judgePress, getJourneyTolerance, journeyFinalScore, shouldDecay } from '../game/judge';
+import {
+  judgePress, getJourneyTolerance, getMaxTempoLevel, journeyFinalScore, shouldDecay,
+} from '../game/judge';
 
 // Journey tuning. The rules panel and in-game text read these, so the
 // numbers players see are the numbers the game uses.
@@ -88,6 +90,7 @@ const INITIAL_STATE = {
   currentBoss: null,
   bossProgress: 0,
   bossesDefeated: 0,
+  tempoLevel: 0, // +1 per normal boss defeated (see TEMPO_TOLERANCE_CS)
   bossSpawnTime: 0,
   bossDefeatedAnimation: false,
   consecutivePerfects: 0,
@@ -159,7 +162,7 @@ const useJourneyStore = create((set, get) => ({
       lastWindowId: state.lastJudgedWindow,
       multiplier: state.currentMultiplier,
       perfectStreak: state.perfectStreak,
-      toleranceCs: getJourneyTolerance(state.difficulty),
+      toleranceCs: getJourneyTolerance(state.difficulty, state.tempoLevel),
       targetCs: phantomActive ? 50 : 0,
       pointFactor: (doubleActive ? 2 : 1) * (specialActive ? SPECIAL_BOSS_POINT_FACTOR : 1),
     });
@@ -297,16 +300,20 @@ const useJourneyStore = create((set, get) => ({
     return null;
   },
 
-  // Defeats the current boss once: +50 points, +1 multiplier. Hits during
-  // the 2 s defeat animation can't defeat it again. Returns the boss, or
-  // null if there was nothing to defeat.
+  // Defeats the current boss once: +50 points, +1 multiplier, and the tempo
+  // rises one level (the hit window narrows). Hits during the 2 s defeat
+  // animation can't defeat it again. Returns the boss, or null if there was
+  // nothing to defeat.
   defeatBoss: () => {
-    const { currentBoss, bossesDefeated, currentMultiplier, journeyScore, bossDefeatedAnimation } = get();
+    const {
+      currentBoss, bossesDefeated, currentMultiplier, journeyScore, bossDefeatedAnimation, tempoLevel, difficulty,
+    } = get();
     if (!currentBoss || bossDefeatedAnimation) return null;
 
     const bonusMultiplier = Math.min(currentMultiplier + 1, 5);
 
     set({
+      tempoLevel: Math.min(tempoLevel + 1, getMaxTempoLevel(difficulty)),
       bossDefeatedAnimation: true,
       currentMultiplier: bonusMultiplier,
       journeyScore: journeyScore + 50,

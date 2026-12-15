@@ -1,5 +1,6 @@
 import useJourneyStore, { MINI_BOSSES, SPECIAL_BOSSES } from './useJourneyStore';
 import useGameStore from './useGameStore';
+import { TEMPO_TOLERANCE_CS } from '../game/judge';
 
 // Wall-clock time used by power-ups, bosses and special bosses.
 let wallNow;
@@ -124,6 +125,28 @@ describe('mini-boss defeat', () => {
     });
     expect(store().clickBossOrb(7)).toMatchObject({ id: 'bucky' });
     expect(store().bossesDefeated).toBe(1);
+  });
+});
+
+describe('tempo escalation', () => {
+  test('each boss defeat raises the tempo one level, up to the table\'s end', () => {
+    expect(store().tempoLevel).toBe(0);
+    giveChainBoss(1);
+    store().journeyPress(1000);
+    expect(store().tempoLevel).toBe(1);
+
+    const max = TEMPO_TOLERANCE_CS.normal.length - 1;
+    useJourneyStore.setState({ tempoLevel: max, bossDefeatedAnimation: false });
+    giveChainBoss(1);
+    store().journeyPress(2000);
+    expect(store().tempoLevel).toBe(max);
+  });
+
+  test('a higher tempo judges with the narrower window', () => {
+    expect(store().journeyPress(1040).outcome).toBe('hit'); // .04 is inside ±5
+    useJourneyStore.setState({ tempoLevel: 3 }); // ±3 on Normal
+    expect(store().journeyPress(2040).outcome).toBe('miss');
+    expect(store().journeyPress(3030).outcome).toBe('hit');
   });
 });
 
