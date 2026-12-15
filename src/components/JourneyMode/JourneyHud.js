@@ -1,0 +1,235 @@
+import React from 'react';
+import { motion } from 'framer-motion';
+import { Heart, Zap } from 'lucide-react';
+import useTimerStore from '../../stores/useTimerStore';
+import { OBJECTIVES } from '../../stores/useJourneyStore';
+import { formatTime } from '../../utils/formatTime';
+
+// Journey's heads-up display: background, lives, multiplier, clock,
+// objective bars, bottom stats and the hit/shield flashes.
+
+/* ─── Parallax Background ─── */
+export function JourneyBackground({ multiplier, active }) {
+  const intensity = active ? Math.min((multiplier - 1) / 4, 1) : 0;
+
+  return (
+    <div className="absolute inset-0 overflow-hidden pointer-events-none">
+      <div
+        className="absolute w-[600px] h-[600px] rounded-full blur-3xl"
+        style={{
+          top: '10%', left: '-10%',
+          background: `radial-gradient(circle, rgba(168,85,247,${0.03 + intensity * 0.08}) 0%, transparent 70%)`,
+          animation: 'journey-drift-1 20s ease-in-out infinite',
+        }}
+      />
+      <div
+        className="absolute w-[500px] h-[500px] rounded-full blur-3xl"
+        style={{
+          bottom: '5%', right: '-5%',
+          background: `radial-gradient(circle, rgba(139,92,246,${0.03 + intensity * 0.06}) 0%, transparent 70%)`,
+          animation: 'journey-drift-2 18s ease-in-out infinite',
+        }}
+      />
+      {active && intensity > 0 && (
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse at center, rgba(168,85,247,${0.02 + intensity * 0.06}) 0%, rgba(124,58,237,${0.01 + intensity * 0.03}) 40%, transparent 70%)`,
+            animation: 'journey-pulse 1.5s ease-in-out infinite',
+          }}
+        />
+      )}
+      {active && multiplier >= 3 && (
+        <div
+          className="absolute inset-0"
+          style={{
+            background: `radial-gradient(ellipse at center, rgba(139,92,246,${0.04 + intensity * 0.06}) 0%, transparent 60%)`,
+            animation: 'journey-pulse 0.8s ease-in-out infinite',
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ─── Lives Display ─── */
+export function LivesDisplay({ lives, maxLives = 5 }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <Heart size={16} className="text-red-400" />
+      <div className="flex gap-1">
+        {Array.from({ length: maxLives }).map((_, i) => (
+          <div
+            key={i}
+            className={`w-3 h-3 rounded-full transition-all duration-300 ${
+              i < lives ? 'bg-red-400 shadow-[0_0_6px_rgba(248,113,113,0.6)]' : 'bg-gray-700 opacity-20'
+            }`}
+          />
+        ))}
+      </div>
+      <span className="text-xs font-mono text-gray-400 ml-1">{lives}</span>
+    </div>
+  );
+}
+
+/* ─── Multiplier Display ─── */
+export function MultiplierHUD({ multiplier }) {
+  const color = multiplier >= 5 ? '#c084fc' : multiplier >= 4 ? '#a855f7' : multiplier >= 3 ? '#8b5cf6' : multiplier >= 2 ? '#7c3aed' : '#9ca3af';
+  const intensity = Math.min((multiplier - 1) / 4, 1);
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <Zap size={14} style={{ color }} />
+      <span
+        className="text-lg font-display tabular-nums transition-all duration-200"
+        style={{
+          color,
+          textShadow: `0 0 ${10 + intensity * 15}px ${color}`,
+        }}
+      >
+        {multiplier.toFixed(1)}×
+      </span>
+    </div>
+  );
+}
+
+/* ─── Objective Progress Bars ─── */
+export function ObjectiveProgress({ powerUpsCollected, totalHits, bossesDefeated }) {
+  const values = [powerUpsCollected, totalHits, bossesDefeated];
+
+  return (
+    <div className="flex items-stretch gap-3 w-full max-w-md">
+      {OBJECTIVES.map((obj, i) => {
+        const current = Math.min(values[i], obj.target);
+        const pct = current / obj.target;
+        const complete = current >= obj.target;
+
+        return (
+          <div key={obj.id} className="flex flex-col items-center flex-1 min-w-0">
+            <div className="flex items-center gap-1 mb-1">
+              <span className="text-xs">{obj.emoji}</span>
+              <span
+                className="text-[9px] font-mono uppercase tracking-wider truncate"
+                style={{ color: complete ? '#4ade80' : '#9ca3af' }}
+              >
+                {obj.label}
+              </span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-gray-800 overflow-hidden">
+              <motion.div
+                className="h-full rounded-full"
+                initial={false}
+                animate={{ width: `${pct * 100}%` }}
+                transition={{ duration: 0.3 }}
+                style={{
+                  background: complete ? '#4ade80' : obj.color,
+                  boxShadow: complete ? '0 0 8px rgba(74,222,128,0.5)' : 'none',
+                }}
+              />
+            </div>
+            <span
+              className="text-[9px] font-mono mt-0.5 tabular-nums"
+              style={{ color: complete ? '#4ade80' : '#6b7280' }}
+            >
+              {current}/{obj.target}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ─── Journey Timer ─── */
+export function JourneyTimer({ multiplier, active }) {
+  const elapsedMs = useTimerStore(state => state.elapsedMs);
+  const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
+  const intensity = Math.min((multiplier - 1) / 4, 1);
+  const color = multiplier >= 4
+    ? '#c084fc' : multiplier >= 3
+      ? '#a855f7' : multiplier >= 2
+        ? '#8b5cf6' : '#c4b5fd';
+
+  return (
+    <div className="select-none">
+      <div
+        className="flex items-baseline justify-center font-display tracking-tight transition-all duration-300"
+        style={{
+          fontSize: active && multiplier >= 3 ? 'clamp(4rem, 12vw, 10rem)' : 'clamp(3.5rem, 10vw, 8rem)',
+          color,
+          textShadow: `0 0 ${15 + intensity * 25}px ${color}`,
+        }}
+      >
+        <span className="tabular-nums">{minutes}</span>
+        <span className="mx-1 opacity-40">:</span>
+        <span className="tabular-nums">{seconds}</span>
+        <span className="mx-1 opacity-40">:</span>
+        <span className="tabular-nums">{centiseconds}</span>
+      </div>
+      {active && (
+        <div
+          className="mx-auto h-1 rounded-full mt-2"
+          style={{
+            width: `${Math.min(multiplier / 5 * 100, 100)}%`,
+            maxWidth: '200px',
+            background: `linear-gradient(90deg, #7c3aed, ${color})`,
+            boxShadow: multiplier >= 3 ? `0 0 10px ${color}` : 'none',
+            opacity: 0.75,
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ─── Flash Overlays ─── */
+export function ShieldFlash({ show }) {
+  if (!show) return null;
+  return (
+    <div
+      data-testid="shield-flash"
+      className="absolute inset-0 z-40 pointer-events-none bg-blue-500/20 rounded-3xl"
+      style={{ animation: 'journey-flash 0.5s ease-out forwards' }}
+    />
+  );
+}
+
+export function LifeLostFlash({ show }) {
+  if (!show) return null;
+  return (
+    <div
+      data-testid="life-lost-flash"
+      className="absolute inset-0 z-40 pointer-events-none bg-red-500/20 rounded-3xl"
+      style={{ animation: 'journey-flash 0.4s ease-out forwards' }}
+    />
+  );
+}
+
+/* ─── Bottom Stats ─── */
+export function JourneyStats({ journeyScore, totalHits, bossesDefeated, personalBest }) {
+  return (
+    <div className="relative z-10 flex items-center justify-center gap-6 mt-6">
+      <div className="flex flex-col items-center">
+        <span className="text-[10px] font-mono text-gray-500 uppercase tracking-wider">Score</span>
+        <span className="text-lg font-display tabular-nums text-purple-300">
+          {journeyScore.toFixed(1)}
+        </span>
+      </div>
+      <div className="h-8 w-px bg-gray-700/50" />
+      <div className="flex flex-col items-center">
+        <span className="text-[10px] font-mono text-gray-500 uppercase tracking-wider">Hits</span>
+        <span className="text-lg font-display tabular-nums text-purple-300">{totalHits}</span>
+      </div>
+      <div className="h-8 w-px bg-gray-700/50" />
+      <div className="flex flex-col items-center">
+        <span className="text-[10px] font-mono text-gray-500 uppercase tracking-wider">Bosses</span>
+        <span className="text-lg font-display tabular-nums text-purple-300">{bossesDefeated}</span>
+      </div>
+      <div className="h-8 w-px bg-gray-700/50" />
+      <div className="flex flex-col items-center">
+        <span className="text-[10px] font-mono text-gray-500 uppercase tracking-wider">Best</span>
+        <span className="text-lg font-display tabular-nums text-purple-300">{personalBest}</span>
+      </div>
+    </div>
+  );
+}
