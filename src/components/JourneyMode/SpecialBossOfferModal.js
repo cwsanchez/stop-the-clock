@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Zap } from 'lucide-react';
+import { SPECIAL_BOSS_POINT_FACTOR, SPECIAL_BOSS_DURATION_MS } from '../../stores/useJourneyStore';
 
 /* ─── Special Boss Offer Modal ─── */
 export default function SpecialBossOfferModal({ offer, onAccept, onDecline }) {
@@ -43,7 +44,7 @@ export default function SpecialBossOfferModal({ offer, onAccept, onDecline }) {
           style={{ background: '#fbbf2415', borderColor: '#fbbf2440' }}
         >
           <Zap size={12} className="text-yellow-400" />
-          <span className="text-xs font-mono text-yellow-400">×3 MULTIPLIER FOR 60s</span>
+          <span className="text-xs font-mono text-yellow-400">×{SPECIAL_BOSS_POINT_FACTOR} MULTIPLIER FOR {SPECIAL_BOSS_DURATION_MS / 1000}s</span>
         </div>
         <div className="flex gap-3 mt-3 w-full">
           <motion.button

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { fireConfetti as confetti } from '../../utils/motion';
+import { SPECIAL_BOSS_POINT_FACTOR } from '../../stores/useJourneyStore';
 
 // Mini-boss and special-boss visuals: the boss card, its orbs, the special
 // bosses' screen effects and the ×3 banner.
@@ -218,7 +219,7 @@ export function SpecialMultiplierBanner({ boss, endMs }) {
         className="text-xs font-display uppercase tracking-[0.2em]"
         style={{ color: boss.color, textShadow: `0 0 10px ${boss.color}` }}
       >
-        ×3 MULTIPLIER ACTIVE
+        ×{SPECIAL_BOSS_POINT_FACTOR} MULTIPLIER ACTIVE
       </span>
       <span className="text-[10px] font-mono text-gray-400 ml-2">
         {Math.ceil(remaining / 1000)}s

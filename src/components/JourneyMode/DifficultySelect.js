@@ -1,9 +1,15 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Swords, Play, Star } from 'lucide-react';
-import useJourneyStore from '../../stores/useJourneyStore';
+import useJourneyStore, { STARTING_LIVES } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
-import { getDifficultyScoreMultiplier } from '../../game/judge';
+import { getDifficultyScoreMultiplier, getJourneyTolerance } from '../../game/judge';
+import { csToSeconds } from '../../utils/formatTime';
+
+function toleranceDesc(difficulty) {
+  const cs = getJourneyTolerance(difficulty);
+  return cs === 0 ? 'Exact :00 only' : `±${csToSeconds(cs)}s tolerance`;
+}
 
 /* ─── Difficulty Select ─── */
 export default function DifficultySelect({ onSelect, onStart }) {
@@ -11,9 +17,9 @@ export default function DifficultySelect({ onSelect, onStart }) {
   const personalBest = useGameStore((s) => s.personalBest);
 
   const difficulties = [
-    { key: 'easy', label: 'Easy', desc: '±0.1s tolerance', color: '#4ade80', icon: '🌿' },
-    { key: 'normal', label: 'Normal', desc: '±0.05s tolerance', color: '#a855f7', icon: '⚔️' },
-    { key: 'insanity', label: 'Insanity', desc: 'Exact :00 only', color: '#ef4444', icon: '💀' },
+    { key: 'easy', label: 'Easy', desc: toleranceDesc('easy'), color: '#4ade80', icon: '🌿' },
+    { key: 'normal', label: 'Normal', desc: toleranceDesc('normal'), color: '#a855f7', icon: '⚔️' },
+    { key: 'insanity', label: 'Insanity', desc: toleranceDesc('insanity'), color: '#ef4444', icon: '💀' },
   ];
 
   return (
@@ -34,7 +40,7 @@ export default function DifficultySelect({ onSelect, onStart }) {
       </motion.div>
 
       <p className="text-sm font-mono text-gray-400 text-center max-w-md">
-        Survive with 5 lives. Hit the timer, defeat mini-bosses, complete objectives.
+        Survive with {STARTING_LIVES} lives. Hit the timer, defeat mini-bosses, complete objectives.
         How far can you go?
       </p>
 

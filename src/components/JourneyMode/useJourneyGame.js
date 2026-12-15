@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
-import useJourneyStore from '../../stores/useJourneyStore';
+import useJourneyStore, { INACTIVITY_PENALTY_MS } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useSound from '../../hooks/useSound';
@@ -79,7 +79,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
       const msSinceLastHit = tState.elapsedMs - jState.lastHitElapsedMs;
       const msSinceLastPenalty = tState.elapsedMs - jState.lastInactivityPenaltyMs;
 
-      if (msSinceLastHit >= 5000 && msSinceLastPenalty >= 5000) {
+      if (msSinceLastHit >= INACTIVITY_PENALTY_MS && msSinceLastPenalty >= INACTIVITY_PENALTY_MS) {
         const result = jState.journeyMiss();
         // lastHitElapsedMs is left alone: it is the real last hit, which the
         // judge uses for multiplier decay.

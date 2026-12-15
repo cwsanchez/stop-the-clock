@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Heart, Zap } from 'lucide-react';
 import useTimerStore from '../../stores/useTimerStore';
-import { OBJECTIVES } from '../../stores/useJourneyStore';
+import { OBJECTIVES, STARTING_LIVES } from '../../stores/useJourneyStore';
 import { formatTime } from '../../utils/formatTime';
 
 // Journey's heads-up display: background, lives, multiplier, clock,
@@ -53,7 +53,7 @@ export function JourneyBackground({ multiplier, active }) {
 }
 
 /* ─── Lives Display ─── */
-export function LivesDisplay({ lives, maxLives = 5 }) {
+export function LivesDisplay({ lives, maxLives = STARTING_LIVES }) {
   return (
     <div className="flex items-center gap-1.5">
       <Heart size={16} className="text-red-400" />
