@@ -159,9 +159,10 @@ test('the HUD shows the tempo level and window from the constants', () => {
   const row = TEMPO_TOLERANCE_CS.normal;
   const max = row.length - 1;
   beginJourney();
-  expect(screen.getByTestId('journey-tempo').textContent).toBe(`Tempo 0/${max}·±${row[0] / 100}s`);
+  expect(screen.getByTestId('journey-tempo').textContent).toBe(`Tempo 0/${max}·±0.05s`);
+  expect(row[3]).toBe(4.4);
   act(() => useJourneyStore.setState({ tempoLevel: 3 }));
-  expect(screen.getByTestId('journey-tempo').textContent).toBe(`Tempo 3/${max}·±${row[3] / 100}s`);
+  expect(screen.getByTestId('journey-tempo').textContent).toBe(`Tempo 3/${max}·±0.044s`);
 });
 
 // Starts the Soul Reaper right after a hit at 1.00, with `orbs` reaper orbs

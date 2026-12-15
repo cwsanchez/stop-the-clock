@@ -1,4 +1,5 @@
-import { formatTime, isStopSuccess, isCentisecondsZero } from './formatTime';
+import { formatTime, isStopSuccess, isCentisecondsZero, csToSeconds } from './formatTime';
+import { TEMPO_TOLERANCE_CS } from '../game/judge';
 
 // ms value whose centiseconds digit is `cs` (inside a later second, so
 // we're not just testing 0).
@@ -78,5 +79,24 @@ describe('isCentisecondsZero', () => {
     [2_999.9, false],
   ])('%p ms → %s', (ms, expected) => {
     expect(isCentisecondsZero(ms)).toBe(expected);
+  });
+});
+
+describe('csToSeconds', () => {
+  test('whole centiseconds', () => {
+    expect(csToSeconds(10)).toBe('0.1');
+    expect(csToSeconds(5)).toBe('0.05');
+    expect(csToSeconds(0)).toBe('0');
+  });
+
+  test('every tempo level renders with at most 3 decimals and the right value', () => {
+    for (const [difficulty, row] of Object.entries(TEMPO_TOLERANCE_CS)) {
+      row.forEach((cs, level) => {
+        const text = csToSeconds(cs);
+        expect([difficulty, level, text]).toEqual([difficulty, level, expect.stringMatching(/^\d+(\.\d{1,3})?$/)]);
+        expect(Number(text)).toBeCloseTo(cs / 100, 10);
+      });
+    }
+    expect(csToSeconds(4.4)).toBe('0.044');
   });
 });
