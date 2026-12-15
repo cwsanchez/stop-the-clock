@@ -29,7 +29,7 @@ A precision-timing game where milliseconds decide everything. Built with **React
 | **Classic** | 🔥 | Exact `:00` only | Stop → Chain → Build streak | Streak count |
 | **Weenie Hut Jr** | 👶 | ±0.05 s | Same as Classic, with forgiveness | Streak count |
 | **Fever** | ⚡ | ±0.05 s (near) / exact (perfect) | Nonstop timer, multiplier ramp | `rawPoints × efficiency` |
-| **Journey** | ⚔️ | Varies by difficulty | 5 lives, mini-bosses, objectives, power-ups | `(raw + bonuses) × efficiency` |
+| **Journey** | ⚔️ | Varies by difficulty, narrows with every boss | 5 lives, timed mini-bosses, rising tempo, objectives, power-ups | `(raw + bonuses) × efficiency × difficulty` |
 
 Each mode has its **own global leaderboard** and **per-user high score tracking**.
 
@@ -57,7 +57,7 @@ The timer **never stops**. Keep hitting at `:00` to rack up points.
 
 ### Journey ⚔️
 
-An endurance gauntlet with lives, difficulty tiers, progressive mini-bosses, run objectives, floating power-up orbs, and an efficiency-weighted final score.
+A gauntlet with lives, difficulty tiers, timed mini-bosses, run objectives, floating power-up orbs, and an efficiency-weighted final score. Every boss you beat raises the **tempo**: the hit window narrows a little, so each run escalates and ends, and skill decides how long it lasts (a steady player's Normal run lasts about 3–6 minutes). Bosses that run out of time escape and cost a life. The end screen breaks the final score down step by step.
 
 👉 **[Full Journey Mode deep-dive →](src/docs/JourneyMode.md)**
 
@@ -77,7 +77,7 @@ An endurance gauntlet with lives, difficulty tiers, progressive mini-bosses, run
 | Any stopped state | **Submit** | Push score to leaderboard |
 | Any stopped state | **Reset** | Clear score and restart |
 
-Journey Mode also has **floating orbs** on the left/right edges — tap them when centiseconds are near `:00` (±0.1 s) to collect power-ups.
+Journey Mode also has **floating orbs** on the left/right edges. Tap one on `:00` to collect its power-up: that tap is also the second's hit. Orb bosses' orbs work the same way. A tap off `:00` is a miss.
 
 ---
 
@@ -101,14 +101,15 @@ finalScore  = rawPoints × efficiency
 ### Journey
 
 ```
-rawScore       = Σ (1 × multiplierAtHit × pointMultiplier) + bossesDefeated × 50
+rawScore       = Σ (1 × multiplierAtHit × pointMultiplier)
+bossBonus      = bossesDefeated × 50
 objectiveBonus = (powerUpPct + hitsPct + bossesPct) / 3 × 150
 efficiency     = totalHits / totalSeconds
 
-finalScore     = (rawScore + objectiveBonus) × max(efficiency, 0.01) × difficultyMultiplier
+finalScore     = (rawScore + bossBonus + objectiveBonus) × max(efficiency, 0.01) × difficultyMultiplier
 ```
 
-*`pointMultiplier` is 2 when the ⚡ 2× Points power-up is active (×3 more during a special boss's bonus), otherwise 1. `difficultyMultiplier` is 1 / 1.5 / 2 for Easy / Normal / Insanity (`DIFFICULTY_SCORE_MULTIPLIERS` in `src/game/judge.js`).*
+*`pointMultiplier` is 2 when the ⚡ 2× Points power-up is active (×3 more during a special boss's bonus), otherwise 1. `difficultyMultiplier` is 1 / 1.5 / 2 for Easy / Normal / Insanity (`DIFFICULTY_SCORE_MULTIPLIERS` in `src/game/judge.js`). `journeyScoreBreakdown()` computes every step; the end screen shows those same numbers and the final score is its `final`.*
 
 In Fever and Journey only the first press in each `:00` window is judged; extra presses in the same window are ignored. The multiplier resets on a hit that comes 1.5 s or more after the previous hit (i.e. you skipped a second). Both rules live in `judgePress()` in `src/game/judge.js`.
 
@@ -316,7 +317,7 @@ src/
 │   ├── FeverParticles/FeverParticles.js
 │   └── JourneyMode/
 │       ├── JourneyMode.js          # Journey layout (composes the pieces below)
-│       ├── useJourneyGame.js       # Game loop, power-up spawning, HIT / orb / End Run handlers
+│       ├── useJourneyGame.js       # Runs the store's tick() every 250 ms; HIT / orb / End Run handlers
 │       ├── useJourneyPause.js      # Pause / resume (button, P key, hidden tab, offer modal)
 │       ├── JourneyHud.js           # Lives, multiplier, clock, objectives, stats, flashes
 │       ├── BossVisuals.js          # Mini-boss card + orbs, special-boss effects + banners
@@ -341,8 +342,9 @@ All gameplay constants live in a handful of files — no hunting required.
 | What | File | Detail |
 |---|---|---|
 | Hit tolerance (Classic/Weenie) | `src/utils/formatTime.js` | `isStopSuccess()` — Weenie tolerance = 5 cs, Classic = 0 |
-| Journey tolerance | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` — Easy 10, Normal 5, Insanity 0 |
-| Floating target collect window | `src/stores/useJourneyStore.js` | `POWERUP_COLLECT_TOLERANCE_CS` — 10 (`cs <= 10 \|\| cs >= 90`) |
+| Journey tolerance (start of run) | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` — Easy 10, Normal 5, Insanity 0 (column 0 of the tempo table) |
+| Journey tempo table | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` — window per tempo level: Easy 10 → 2 cs in 0.5 steps, Normal 5 → 2 cs in 0.2 steps, Insanity 0 |
+| Power-up / boss orb window | — | The current Journey hit window: an orb tap is a HIT press |
 
 ### Multipliers & Scoring
 
@@ -350,7 +352,7 @@ All gameplay constants live in a handful of files — no hunting required.
 |---|---|---|
 | Multiplier step / cap | `MULTIPLIER_STEP` / `MAX_MULTIPLIER` in `src/game/judge.js` (both modes) | `+0.5` per perfect, max `5` |
 | Fever final score | `useGameStore.js` → `endFeverRun()` | `feverTotal × efficiency` |
-| Journey final score | `journeyFinalScore()` in `src/game/judge.js` | `(score + objBonus) × max(eff, 0.01) × difficulty` (score already includes +50 per boss) |
+| Journey final score | `journeyScoreBreakdown()` / `journeyFinalScore()` in `src/game/judge.js` | `(raw + bossBonus + objBonus) × max(eff, 0.01) × difficulty` |
 
 ### Journey Mode Tuning
 
@@ -359,13 +361,17 @@ All gameplay constants live in a handful of files — no hunting required.
 | Starting lives | `STARTING_LIVES` in `useJourneyStore.js` | `5` |
 | Boss spawn delay | `BOSS_SPAWN_DELAY_MS` in `useJourneyStore.js` | `15 000 ms` |
 | Boss difficulty ramp | `spawnBoss()` in `useJourneyStore.js` | `+1` every 90 s after 150 s: `survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0` |
-| Floating target spawn interval | `JourneyMode/useJourneyGame.js` → target spawn `useEffect` | `8 000 – 12 000 ms` |
+| Boss time limit | `getBossTimeLimitMs()` / `BOSS_TIME_SLACK_MS` in `useJourneyStore.js` | requirement × (1 s per chain hit, or the orb spawn interval) + `10 000 ms` |
+| Tempo escalation | `TEMPO_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated |
+| Floating target spawn interval | `POWERUP_SPAWN_MIN_MS` / `POWERUP_SPAWN_JITTER_MS` in `useJourneyStore.js` (spawned by `tick()`) | `8 000 – 12 000 ms` |
 | Max simultaneous targets | `spawnFloatingTarget()` in `useJourneyStore.js` | `2` |
 | Target expiry | `spawnFloatingTarget()` in `useJourneyStore.js` | `6 000 ms` |
 | Inactivity penalty threshold | `INACTIVITY_PENALTY_MS` in `useJourneyStore.js` | `5 000 ms` |
 | Multiplier decay threshold | `DECAY_AFTER_MS` in `src/game/judge.js` (decided at hit time) | `1 500 ms` |
-| Boss defeat rewards | `defeatBoss()` in `useJourneyStore.js` | `+50 pts, multiplier +1` |
-| Objective targets | `OBJECTIVES` in `useJourneyStore.js` | 20 / 30 / 4 |
+| Boss defeat rewards | `BOSS_DEFEAT_POINTS`, `defeatBoss()` in `useJourneyStore.js` | `+50 pts, multiplier +1, tempo +1` |
+| Objective targets | `OBJECTIVES` in `useJourneyStore.js` | Power-ups 6 / Hits 60 / Bosses 4 |
+| Objective bonus | `getObjectiveBonus()` / `OBJECTIVE_BONUS_MAX` in `useJourneyStore.js` | up to `150` |
+| Special-boss goals | `PHANTOM_LORD_HITS` / `LICH_KING_STREAK` / `SOUL_REAPER_ORBS` in `useJourneyStore.js` | 8 hits on .50 / 10 in a row / 6 orbs |
 | Power-up durations | `POWERUPS` array in `useJourneyStore.js` | 10 s / 15 s |
 
 ### Mini-Bosses
