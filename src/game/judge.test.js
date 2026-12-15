@@ -6,7 +6,11 @@ import {
   journeyFinalScore,
   getDifficultyScoreMultiplier,
   getJourneyTolerance,
+  getMaxTempoLevel,
+  journeyScoreBreakdown,
   DECAY_AFTER_MS,
+  TEMPO_TOLERANCE_CS,
+  JOURNEY_TOLERANCE_CS,
   DIFFICULTY_SCORE_MULTIPLIERS,
   FEVER_TOLERANCE_CS,
 } from './judge';
@@ -197,5 +201,89 @@ describe('difficulty score multiplier', () => {
 
   test('efficiency has a floor of 0.01', () => {
     expect(journeyFinalScore({ rawScore: 100, objectiveBonus: 0, efficiency: 0, difficulty: 'easy' })).toBe(1);
+  });
+});
+
+describe('tempo escalation', () => {
+  test('level 0 is each difficulty\'s base window', () => {
+    for (const d of ['easy', 'normal', 'insanity']) {
+      expect(getJourneyTolerance(d, 0)).toBe(JOURNEY_TOLERANCE_CS[d]);
+      expect(TEMPO_TOLERANCE_CS[d][0]).toBe(JOURNEY_TOLERANCE_CS[d]);
+    }
+  });
+
+  test('the window never widens as the tempo rises, and holds at the last level', () => {
+    for (const d of ['easy', 'normal', 'insanity']) {
+      const row = TEMPO_TOLERANCE_CS[d];
+      for (let i = 1; i < row.length; i++) expect(row[i]).toBeLessThanOrEqual(row[i - 1]);
+      const max = getMaxTempoLevel(d);
+      expect(getJourneyTolerance(d, max + 5)).toBe(row[max]);
+    }
+    expect(getJourneyTolerance('normal', -1)).toBe(JOURNEY_TOLERANCE_CS.normal);
+  });
+
+  test('every level up the table is strictly narrower (except Insanity, which has one level)', () => {
+    for (const d of ['easy', 'normal']) {
+      const row = TEMPO_TOLERANCE_CS[d];
+      for (let i = 1; i < row.length; i++) expect(row[i]).toBeLessThan(row[i - 1]);
+    }
+    expect(getMaxTempoLevel('insanity')).toBe(0);
+  });
+
+  test('a press that hits at level 0 can miss at a higher level', () => {
+    const press = { ...fresh, pressMs: 5052 }; // 52 ms late: in ±5 cs, out of ±4
+    expect(judgePress({ ...press, toleranceCs: getJourneyTolerance('normal', 0) }).outcome).toBe('hit');
+    expect(getJourneyTolerance('normal', 5)).toBe(4);
+    expect(judgePress({ ...press, toleranceCs: getJourneyTolerance('normal', 5) }).outcome).toBe('miss');
+  });
+});
+
+describe('Journey score breakdown', () => {
+  const runs = [
+    { rawScore: 123.5, bossBonus: 150, objectiveBonus: 87.5, efficiency: 0.913, difficulty: 'normal' },
+    { rawScore: 7, bossBonus: 0, objectiveBonus: 3.3333, efficiency: 0, difficulty: 'easy' },
+    { rawScore: 999.25, bossBonus: 400, objectiveBonus: 150, efficiency: 1, difficulty: 'insanity' },
+  ];
+
+  test.each(runs)('its steps add up to the final score (%o)', (run) => {
+    const b = journeyScoreBreakdown(run);
+    expect(b.subtotal).toBeCloseTo(b.rawScore + b.bossBonus + b.objectiveBonus, 10);
+    expect(b.afterEfficiency).toBeCloseTo(b.subtotal * b.efficiency, 10);
+    expect(b.final).toBeCloseTo(b.afterEfficiency * b.difficultyMultiplier, 2);
+    expect(b.final).toBe(journeyFinalScore(run));
+  });
+
+  test('shows the efficiency floor it actually used', () => {
+    expect(journeyScoreBreakdown(runs[1]).efficiency).toBe(0.01);
+  });
+});
+
+describe('classifyPress in milliseconds', () => {
+  // The centisecond rule it replaced.
+  function byCentisecond(pressMs, toleranceCs, targetCs) {
+    const cs = Math.floor(pressMs / 10) % 100;
+    const raw = Math.abs(cs - targetCs);
+    const distance = Math.min(raw, 100 - raw);
+    if (distance === 0) return 'perfect';
+    if (distance <= toleranceCs) return 'near';
+    return 'miss';
+  }
+
+  test('whole-centisecond tolerances judge exactly as the centisecond rule', () => {
+    for (const targetCs of [0, 50]) {
+      for (const tol of [0, 1, 2, 3, 5, 10]) {
+        for (let ms = 3000; ms < 5000; ms += 0.5) {
+          expect([ms, tol, targetCs, classifyPress(ms, tol, targetCs)])
+            .toEqual([ms, tol, targetCs, byCentisecond(ms, tol, targetCs)]);
+        }
+      }
+    }
+  });
+
+  test('a half-step tolerance narrows the window by 5 ms a side', () => {
+    expect(classifyPress(5044.9, 4.5)).toBe('near');
+    expect(classifyPress(5055, 4.5)).toBe('miss');
+    expect(classifyPress(4955, 4.5)).toBe('near');
+    expect(classifyPress(4954.9, 4.5)).toBe('miss');
   });
 });

@@ -21,9 +21,11 @@ export function isStopSuccess(ms, mode) {
   return cs <= tolerance || cs >= (100 - tolerance);
 }
 
-// A centisecond tolerance as seconds for rules text: 10 -> "0.1", 5 -> "0.05".
+// A centisecond tolerance as seconds for rules text: 10 -> "0.1",
+// 5 -> "0.05", 4.4 -> "0.044". Rounded to whole milliseconds so fractional
+// tempo windows don't show float noise (4.4 / 100 is 0.044000000000000004).
 export function csToSeconds(cs) {
-  return String(cs / 100);
+  return String(Math.round(cs * 10) / 1000);
 }
 
 export function isCentisecondsZero(ms) {

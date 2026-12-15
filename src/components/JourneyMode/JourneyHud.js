@@ -3,7 +3,8 @@ import { motion } from 'framer-motion';
 import { Heart, Zap } from 'lucide-react';
 import useTimerStore from '../../stores/useTimerStore';
 import { OBJECTIVES, STARTING_LIVES } from '../../stores/useJourneyStore';
-import { formatTime } from '../../utils/formatTime';
+import { formatTime, csToSeconds } from '../../utils/formatTime';
+import { getJourneyTolerance, getMaxTempoLevel } from '../../game/judge';
 
 // Journey's heads-up display: background, lives, multiplier, clock,
 // objective bars, bottom stats and the hit/shield flashes.
@@ -93,6 +94,26 @@ export function MultiplierHUD({ multiplier }) {
   );
 }
 
+/* ─── Tempo ─── */
+// The current tempo level and the hit window it gives, both read from
+// TEMPO_TOLERANCE_CS through the judge.
+export function TempoHUD({ difficulty, level }) {
+  const max = getMaxTempoLevel(difficulty);
+  const cs = getJourneyTolerance(difficulty, level);
+  const windowText = cs === 0 ? 'exact' : `±${csToSeconds(cs)}s`;
+  return (
+    <div
+      data-testid="journey-tempo"
+      className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-gray-400"
+      title="Each boss you defeat raises the tempo: the hit window gets narrower"
+    >
+      <span className="text-amber-300">{max === 0 ? 'Tempo fixed' : `Tempo ${level}/${max}`}</span>
+      <span className="opacity-50">·</span>
+      <span className="text-purple-300">{windowText}</span>
+    </div>
+  );
+}
+
 /* ─── Objective Progress Bars ─── */
 export function ObjectiveProgress({ powerUpsCollected, totalHits, bossesDefeated }) {
   const values = [powerUpsCollected, totalHits, bossesDefeated];
@@ -153,6 +174,7 @@ export function JourneyTimer({ multiplier, active }) {
   return (
     <div className="select-none">
       <div
+        data-testid="journey-clock"
         className="flex items-baseline justify-center font-display tracking-tight transition-all duration-300"
         style={{
           fontSize: active && multiplier >= 3 ? 'clamp(4rem, 12vw, 10rem)' : 'clamp(3.5rem, 10vw, 8rem)',

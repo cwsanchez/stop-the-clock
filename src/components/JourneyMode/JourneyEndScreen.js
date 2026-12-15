@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Swords, Target, Clock, TrendingUp, Trophy, RotateCcw, Shield, Zap } from 'lucide-react';
-import useJourneyStore, { OBJECTIVES } from '../../stores/useJourneyStore';
+import useJourneyStore, { OBJECTIVES, BOSS_DEFEAT_POINTS } from '../../stores/useJourneyStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useGameStore from '../../stores/useGameStore';
 import { supabaseConfigured } from '../../lib/supabaseClient';
@@ -67,10 +67,52 @@ function ObjectiveSummary({ powerUpsCollected, totalHits, bossesDefeated, delay 
   );
 }
 
+// How the final score was reached, one step per row. Every number is a
+// field of the scoreBreakdown that endJourney() stored, which is the same
+// object the final score was taken from.
+function ScoreBreakdown({ breakdown, bossesDefeated, diffLabel, delay }) {
+  if (!breakdown) return null;
+  const fmt = (n) => n.toFixed(2);
+  const rows = [
+    { label: 'Raw points', op: '', value: breakdown.rawScore },
+    { label: `Boss bonus (${bossesDefeated} × ${BOSS_DEFEAT_POINTS})`, op: '+', value: breakdown.bossBonus },
+    { label: 'Objective bonus', op: '+', value: breakdown.objectiveBonus },
+    { label: 'Subtotal', op: '=', value: breakdown.subtotal, rule: true },
+    { label: `Efficiency ${(breakdown.efficiency * 100).toFixed(1)}%`, op: '×', value: breakdown.afterEfficiency },
+    { label: `${diffLabel} ×${breakdown.difficultyMultiplier}`, op: '×', value: breakdown.final, strong: true },
+  ];
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay }}
+      data-testid="journey-score-breakdown"
+      className="w-full rounded-xl bg-dark-800/50 border border-gray-800/50 p-3"
+    >
+      <span className="text-[10px] text-gray-500 uppercase tracking-wider font-mono block text-center mb-2">
+        Score breakdown
+      </span>
+      <table className="w-full text-xs font-mono">
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label} className={r.rule ? 'border-t border-gray-700/60' : ''}>
+              <td className="w-4 text-gray-500">{r.op}</td>
+              <td className="text-gray-400 py-0.5">{r.label}</td>
+              <td className={`text-right tabular-nums ${r.strong ? 'text-purple-300' : 'text-gray-200'}`}>
+                {fmt(r.value)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </motion.div>
+  );
+}
+
 export default function JourneyEndScreen({ onSubmit, onReset }) {
   const {
     finalScore, journeyScore, totalHits, totalSeconds,
-    efficiency, bossesDefeated, powerUpsCollected, difficulty,
+    efficiency, bossesDefeated, powerUpsCollected, difficulty, scoreBreakdown,
   } = useJourneyStore();
   const { user } = useAuthStore();
   const { score } = useGameStore();
@@ -130,6 +172,15 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
           value={`${efficiencyPct}%`}
           color={isHighEff ? 'text-neon-green' : 'text-gray-300'}
           delay={0.5}
+        />
+      </div>
+
+      <div className="mt-3">
+        <ScoreBreakdown
+          breakdown={scoreBreakdown}
+          bossesDefeated={bossesDefeated}
+          diffLabel={diffLabel}
+          delay={0.52}
         />
       </div>
 

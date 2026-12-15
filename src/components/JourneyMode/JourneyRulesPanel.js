@@ -3,10 +3,11 @@ import { Swords } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import {
   OBJECTIVES, POWERUPS, MINI_BOSSES,
-  STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, POWERUP_COLLECT_TOLERANCE_CS,
+  STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
 } from '../../stores/useJourneyStore';
 import {
   JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS,
+  TEMPO_TOLERANCE_CS,
 } from '../../game/judge';
 import { csToSeconds } from '../../utils/formatTime';
 
@@ -22,6 +23,13 @@ const secs = (ms) => ms / 1000;
 
 function toleranceText(cs) {
   return cs === 0 ? 'exact only' : `±${csToSeconds(cs)}s`;
+}
+
+// "Normal ±0.05s → ±0.02s": the window at tempo 0 and at the top level.
+function tempoRange(key) {
+  const row = TEMPO_TOLERANCE_CS[key];
+  const label = key[0].toUpperCase() + key.slice(1);
+  return `${label} ${toleranceText(row[0])} → ${toleranceText(row[row.length - 1])}`;
 }
 
 const DIFFICULTIES = [
@@ -55,10 +63,13 @@ export default function JourneyRulesPanel() {
         ))}
       </RuleRow>
       <RuleRow icon="🔮" iconClass="text-blue-400">
-        <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap within ±{csToSeconds(POWERUP_COLLECT_TOLERANCE_CS)}s of :00 for a power-up ({powerUps})
+        <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one on :00 for a power-up ({powerUps}). That tap is also the second's hit
       </RuleRow>
       <RuleRow icon="👁️" iconClass="text-amber-400">
-        <strong className="text-amber-300">Mini-bosses</strong> appear {secs(BOSS_SPAWN_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types, difficulty ramps over time
+        <strong className="text-amber-300">Mini-bosses</strong> appear {secs(BOSS_SPAWN_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses count only orbs tapped on :00. Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life
+      </RuleRow>
+      <RuleRow icon="🥁" iconClass="text-amber-400">
+        <strong className="text-amber-300">Tempo</strong> rises with every boss you defeat: the hit window narrows a little each time ({tempoRange('easy')}, {tempoRange('normal')})
       </RuleRow>
       <RuleRow icon="🎯" iconClass="text-purple-300">
         <strong className="text-purple-300">Objectives</strong>: {objectives}

@@ -18,7 +18,26 @@ export const DECAY_AFTER_MS = 1500;
 
 // How far from the target centisecond still counts as a hit.
 export const FEVER_TOLERANCE_CS = 5;
-export const JOURNEY_TOLERANCE_CS = { easy: 10, normal: 5, insanity: 0 };
+
+// Journey tempo: every normal boss defeat raises the tempo level by one, and
+// each level narrows the hit window. Row = difficulty, column = tempo level
+// (0 at the start of a run); past the last column the window stays put.
+// Values are centiseconds and may be fractional (classifyPress works in
+// ms): Normal loses 0.2 cs (2 ms a side) per boss, Easy 0.5 cs, so every
+// defeat is a real step. Insanity is already exact-only: nothing to narrow.
+// Tuned with the seeded steady-player sim in src/stores/journeySim.test.js.
+export const TEMPO_TOLERANCE_CS = {
+  easy: [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.5, 2],
+  normal: [5, 4.8, 4.6, 4.4, 4.2, 4, 3.8, 3.6, 3.4, 3.2, 3, 2.8, 2.6, 2.4, 2.2, 2],
+  insanity: [0],
+};
+
+// The level-0 window of each difficulty.
+export const JOURNEY_TOLERANCE_CS = {
+  easy: TEMPO_TOLERANCE_CS.easy[0],
+  normal: TEMPO_TOLERANCE_CS.normal[0],
+  insanity: TEMPO_TOLERANCE_CS.insanity[0],
+};
 
 // Journey final-score multiplier per difficulty (easiest → hardest).
 export const DIFFICULTY_SCORE_MULTIPLIERS = { easy: 1, normal: 1.5, insanity: 2 };
@@ -27,8 +46,20 @@ export function getDifficultyScoreMultiplier(difficulty) {
   return DIFFICULTY_SCORE_MULTIPLIERS[difficulty] ?? 1;
 }
 
-export function getJourneyTolerance(difficulty) {
-  return JOURNEY_TOLERANCE_CS[difficulty] ?? JOURNEY_TOLERANCE_CS.normal;
+function tempoRow(difficulty) {
+  return TEMPO_TOLERANCE_CS[difficulty] ?? TEMPO_TOLERANCE_CS.normal;
+}
+
+// The highest tempo level that still changes anything for this difficulty.
+export function getMaxTempoLevel(difficulty) {
+  return tempoRow(difficulty).length - 1;
+}
+
+// Hit window half-width (cs) at a tempo level. Level 0 is the start of a run.
+export function getJourneyTolerance(difficulty, tempoLevel = 0) {
+  const row = tempoRow(difficulty);
+  const level = Math.min(Math.max(tempoLevel, 0), row.length - 1);
+  return row[level];
 }
 
 // Which target window a press belongs to. A window is centred on the target
@@ -41,12 +72,17 @@ export function getWindowId(pressMs, targetCs = 0) {
 }
 
 // 'perfect' (exactly on target), 'near' (within tolerance) or 'miss'.
+//
+// Worked in milliseconds from the target: the target centisecond is
+// [0, 10) ms, and a tolerance of N cs reaches N centiseconds either side,
+// i.e. [-10N, 10N + 10) ms. For whole N that is exactly "the displayed
+// centisecond is within N of the target". A fractional N (Journey's tempo
+// table uses half steps) narrows the window by 5 ms a side per half step.
 export function classifyPress(pressMs, toleranceCs, targetCs = 0) {
-  const cs = Math.floor(pressMs / 10) % 100;
-  const raw = Math.abs(cs - targetCs);
-  const distance = Math.min(raw, 100 - raw);
-  if (distance === 0) return 'perfect';
-  if (distance <= toleranceCs) return 'near';
+  const fromTarget = (((pressMs - targetCs * 10) % 1000) + 1000) % 1000; // [0, 1000)
+  const offset = fromTarget >= 500 ? fromTarget - 1000 : fromTarget; // [-500, 500)
+  if (offset >= 0 && offset < 10) return 'perfect';
+  if (offset >= -toleranceCs * 10 && offset < toleranceCs * 10 + 10) return 'near';
   return 'miss';
 }
 
@@ -131,8 +167,36 @@ export function judgePress({
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
-// Journey's end-of-run score. `rawScore` already includes each boss's +50.
-export function journeyFinalScore({ rawScore, objectiveBonus, efficiency, difficulty }) {
-  const base = (rawScore + objectiveBonus) * Math.max(efficiency, 0.01);
-  return round2(base * getDifficultyScoreMultiplier(difficulty));
+// Efficiency never counts for less than this, so a run always scores > 0.
+export const MIN_EFFICIENCY = 0.01;
+
+// Journey's end-of-run score, step by step. The end screen shows these
+// numbers and journeyFinalScore() returns `final`, so the breakdown the
+// player sees is the calculation itself:
+//
+//   rawScore + bossBonus + objectiveBonus = subtotal
+//   subtotal × efficiency                  = afterEfficiency
+//   afterEfficiency × difficultyMultiplier = final (rounded to 0.01)
+//
+// rawScore    points from hits (multiplier × power-ups × special ×3)
+// bossBonus   the flat points for each mini-boss defeated
+export function journeyScoreBreakdown({ rawScore, bossBonus = 0, objectiveBonus, efficiency, difficulty }) {
+  const subtotal = rawScore + bossBonus + objectiveBonus;
+  const usedEfficiency = Math.max(efficiency, MIN_EFFICIENCY);
+  const afterEfficiency = subtotal * usedEfficiency;
+  const difficultyMultiplier = getDifficultyScoreMultiplier(difficulty);
+  return {
+    rawScore,
+    bossBonus,
+    objectiveBonus,
+    subtotal,
+    efficiency: usedEfficiency,
+    afterEfficiency,
+    difficultyMultiplier,
+    final: round2(afterEfficiency * difficultyMultiplier),
+  };
+}
+
+export function journeyFinalScore(args) {
+  return journeyScoreBreakdown(args).final;
 }

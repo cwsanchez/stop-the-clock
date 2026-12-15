@@ -11,12 +11,12 @@ import useJourneyGame from './useJourneyGame';
 import { PauseControls, PauseDialog, EndRunConfirm } from './PauseOverlay';
 import {
   JourneyBackground, LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
-  JourneyStats, ShieldFlash, LifeLostFlash,
+  JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD,
 } from './JourneyHud';
 import { PowerUpIndicator, FloatingTarget } from './PowerUps';
 import {
   BossOrb, BossEncounter, SpecialBossEffects, SpecialMultiplierBanner,
-  PhantomTargetBanner, ReaperOrb,
+  PhantomTargetBanner, ReaperOrb, BossEscapedBanner, SpecialBossGoal, BossSlot,
 } from './BossVisuals';
 
 /* ═══════════════════════════════════════════
@@ -33,11 +33,11 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     powerUpsCollected,
     bossOrbs,
     specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs, specialBonusBoss,
-    forceHalfSecond, reaperOrbs,
+    forceHalfSecond, reaperOrbs, difficulty, tempoLevel, bossDeadline, specialBossProgress,
   } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
   const {
-    shieldFlash, lifeLostFlash,
+    shieldFlash, lifeLostFlash, escapedBoss,
     handleStart, handleHit, handleCollectTarget, handleClickBossOrb, handleClickReaperOrb, handleReset,
     frozen, paused, confirmingEnd, pause, resume, requestEndRun, cancelEndRun, confirmEndRun,
     acceptOffer, declineOffer,
@@ -81,6 +81,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       <SpecialMultiplierBanner boss={currentSpecialBoss || specialBonusBoss} endMs={specialBossMultiplierEndMs} frozen={frozen} />
 
       {currentSpecialBoss?.id === 'phantomLord' && forceHalfSecond && <PhantomTargetBanner />}
+      <SpecialBossGoal boss={currentSpecialBoss} progress={specialBossProgress} />
 
       <JourneyRulesPanel />
 
@@ -92,6 +93,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         </div>
         <div className="flex flex-col items-end gap-2">
           <MultiplierHUD multiplier={currentMultiplier} />
+          <TempoHUD difficulty={difficulty} level={tempoLevel} />
           {activePowerUp && (
             <PowerUpIndicator powerUpId={activePowerUp} endMs={powerUpEndMs} frozen={frozen} />
           )}
@@ -103,8 +105,22 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         </div>
       </div>
 
-      {/* Boss */}
-      <BossEncounter boss={currentBoss} progress={bossProgress} defeated={bossDefeatedAnimation} />
+      {/* Boss: its own row above the clock, so it never covers the digits */}
+      {journeyActive && (
+        <BossSlot>
+          {currentBoss ? (
+            <BossEncounter
+              boss={currentBoss}
+              progress={bossProgress}
+              defeated={bossDefeatedAnimation}
+              deadline={bossDeadline}
+              frozen={frozen}
+            />
+          ) : (
+            <BossEscapedBanner boss={escapedBoss} />
+          )}
+        </BossSlot>
+      )}
 
       {/* Floating Targets */}
       {floatingTargets.map(t => (
@@ -128,7 +144,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       ))}
 
       {/* Center: Timer + Message + Controls */}
-      <div className="relative z-10 flex flex-col items-center justify-center mt-8">
+      <div className="relative z-10 flex flex-col items-center justify-center mt-2">
         <JourneyTimer
           multiplier={currentMultiplier}
           active={journeyActive}

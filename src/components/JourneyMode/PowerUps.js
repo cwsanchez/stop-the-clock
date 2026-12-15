@@ -40,19 +40,13 @@ export function PowerUpIndicator({ powerUpId, endMs, frozen = false }) {
 }
 
 /* ─── Floating Target ─── */
+// Collected only by a press on :00 (the store removes it then); a press off
+// :00 is a miss and leaves it where it is.
 export function FloatingTarget({ target, onCollect }) {
-  const [gone, setGone] = useState(false);
-
-  const handleClick = () => {
-    setGone(true);
-    onCollect(target.id);
-  };
-
-  if (gone) return null;
-
   return (
     <button
-      {...pressHandlers(handleClick)}
+      {...pressHandlers(() => onCollect(target.id))}
+      aria-label={`${target.powerUp.name} orb`}
       className="absolute z-30 flex flex-col items-center cursor-pointer group"
       style={{
         [target.side]: '4%',
