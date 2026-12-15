@@ -5,17 +5,18 @@ import { pressHandlers } from '../../utils/pressHandlers';
 // Power-up UI: the active power-up pill and the floating orbs that grant one.
 
 /* ─── Power-up Indicator ─── */
-export function PowerUpIndicator({ powerUpId, endMs }) {
+export function PowerUpIndicator({ powerUpId, endMs, frozen = false }) {
   const [remaining, setRemaining] = useState(0);
   const powerUp = POWERUPS.find(p => p.id === powerUpId);
 
+  // Frozen (paused): hold the last value; endMs moves on when play resumes.
   useEffect(() => {
-    if (!endMs) return;
+    if (!endMs || frozen) return;
     const tick = () => setRemaining(Math.max(0, endMs - Date.now()));
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [endMs]);
+  }, [endMs, frozen]);
 
   if (!powerUp || remaining <= 0) return null;
 

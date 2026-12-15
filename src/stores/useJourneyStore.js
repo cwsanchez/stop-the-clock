@@ -120,6 +120,8 @@ const INITIAL_STATE = {
   specialBossStreak: 0,
   reaperOrbs: [],
   reaperOrbIdCounter: 0,
+  paused: false, // the player paused (button, P key, or the tab was hidden)
+  pausedAt: null, // Date.now() when the run froze, while it is frozen
 };
 
 const useJourneyStore = create((set, get) => ({
@@ -554,6 +556,40 @@ const useJourneyStore = create((set, get) => ({
       livesLost: lives - livesLeft,
       livesRemaining: livesLeft,
     };
+  },
+
+  // While the run is frozen (paused, or the special-boss offer is open),
+  // `pausedAt` holds when that began. Boss spawns, orbs, power-ups and
+  // special bosses are timed with Date.now(), so settling moves each of
+  // those timestamps forward by the time spent frozen: nothing runs down
+  // during a pause. Settle before setting new timestamps mid-pause.
+  holdWallClock: () => {
+    if (get().pausedAt === null) set({ pausedAt: Date.now() });
+  },
+
+  settleWallClock: () => {
+    const state = get();
+    if (state.pausedAt === null) return;
+    const now = Date.now();
+    const d = now - state.pausedAt;
+    const later = (t) => (t > 0 ? t + d : t);
+    const shiftOrbs = (list) => list.map((o) => ({ ...o, spawnTime: o.spawnTime + d, expiresAt: o.expiresAt + d }));
+    set({
+      pausedAt: now,
+      bossSpawnTime: later(state.bossSpawnTime),
+      lastBossOrbSpawnTime: later(state.lastBossOrbSpawnTime),
+      powerUpEndMs: later(state.powerUpEndMs),
+      specialBossMultiplierEndMs: later(state.specialBossMultiplierEndMs),
+      lastSpecialBossDefeatedTime: later(state.lastSpecialBossDefeatedTime),
+      floatingTargets: shiftOrbs(state.floatingTargets),
+      bossOrbs: shiftOrbs(state.bossOrbs),
+      reaperOrbs: shiftOrbs(state.reaperOrbs),
+    });
+  },
+
+  releaseWallClock: () => {
+    get().settleWallClock();
+    set({ pausedAt: null });
   },
 
   resetJourney: () => set({ ...INITIAL_STATE }),

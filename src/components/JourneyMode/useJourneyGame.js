@@ -6,9 +6,11 @@ import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useSound from '../../hooks/useSound';
 import { shouldDecay } from '../../game/judge';
 import { fireBossDefeatConfetti } from './BossVisuals';
+import useJourneyPause, { freezeJourney, isJourneyFrozen } from './useJourneyPause';
 
 // Journey's timers and input wiring: the 250 ms game loop, the power-up
-// spawn loop, and the handlers for HIT, orbs, start and reset.
+// spawn loop, the handlers for HIT, orbs, start, reset and End Run, and
+// (via useJourneyPause) pausing. While the run is frozen, presses do nothing.
 export default function useJourneyGame({ resetTimerLoop }) {
   const { startTimer, stopTimer, resetTimer } = useTimerStore();
   const {
@@ -23,8 +25,11 @@ export default function useJourneyGame({ resetTimerLoop }) {
     playLifeLost, playBossDefeat, playPowerUp, playShieldBreak,
   } = useSound();
 
+  const frozen = useJourneyStore((s) => s.pausedAt !== null);
   const journeyIntervalRef = useRef(null);
   const targetSpawnRef = useRef(null);
+  const targetDueRef = useRef(null); // Date.now() the next power-up orb spawns
+  const targetLeftRef = useRef(null); // ms left on that countdown when frozen
   const [shieldFlash, setShieldFlash] = useState(false);
   const [lifeLostFlash, setLifeLostFlash] = useState(false);
 
@@ -153,6 +158,8 @@ export default function useJourneyGame({ resetTimerLoop }) {
 
       const totalPlaytime = (tState.elapsedMs - jState.journeyStartMs) / 1000;
       jState.tryOfferSpecialBoss(totalPlaytime);
+      // The offer is a decision, not a test: freeze the run while it's open.
+      if (useJourneyStore.getState().specialBossOffer) freezeJourney();
     }, 250);
 
     return () => {
@@ -163,18 +170,21 @@ export default function useJourneyGame({ resetTimerLoop }) {
     };
   }, [journeyActive, handleJourneyEnd, flashShieldBreak, flashLifeLost]);
 
-  // Target spawning loop
+  // Target spawning loop. Freezing stops the countdown to the next orb and
+  // thawing picks it up with the time that was left.
   useEffect(() => {
     if (!journeyActive) {
       if (targetSpawnRef.current) {
         clearTimeout(targetSpawnRef.current);
         targetSpawnRef.current = null;
       }
+      targetLeftRef.current = null;
       return;
     }
+    if (frozen) return;
 
-    const scheduleNext = () => {
-      const delay = 8000 + Math.random() * 4000;
+    const scheduleNext = (delay = 8000 + Math.random() * 4000) => {
+      targetDueRef.current = Date.now() + delay;
       targetSpawnRef.current = setTimeout(() => {
         if (useJourneyStore.getState().journeyActive) {
           spawnFloatingTarget();
@@ -182,15 +192,17 @@ export default function useJourneyGame({ resetTimerLoop }) {
         }
       }, delay);
     };
-    scheduleNext();
+    scheduleNext(targetLeftRef.current ?? undefined);
+    targetLeftRef.current = null;
 
     return () => {
       if (targetSpawnRef.current) {
         clearTimeout(targetSpawnRef.current);
         targetSpawnRef.current = null;
+        targetLeftRef.current = Math.max(0, targetDueRef.current - Date.now());
       }
     };
-  }, [journeyActive, spawnFloatingTarget]);
+  }, [journeyActive, frozen, spawnFloatingTarget]);
 
   const handleStart = useCallback(() => {
     // The rules panel is modal: nothing starts until it's closed.
@@ -205,7 +217,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   }, [resetTimerLoop, resetTimer, startTimer, startJourney]);
 
   const handleHit = useCallback(() => {
-    if (!journeyActive) return;
+    if (!journeyActive || isJourneyFrozen()) return;
 
     // Judge the exact moment of input, not the last painted frame.
     const currentMs = getElapsedNow();
@@ -249,6 +261,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   }, [journeyActive, journeyPress, handleJourneyEnd, flashShieldBreak, flashLifeLost, playFeverHit, playFeverPerfect, playMultiplierChime, playBossDefeat]);
 
   const handleCollectTarget = useCallback((targetId) => {
+    if (isJourneyFrozen()) return;
     const currentMs = getElapsedNow();
     const result = collectTarget(targetId, currentMs);
     if (result) {
@@ -257,6 +270,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   }, [collectTarget, playPowerUp]);
 
   const handleClickBossOrb = useCallback((orbId) => {
+    if (isJourneyFrozen()) return;
     const defeated = clickBossOrb(orbId);
     if (defeated) {
       fireBossDefeatConfetti(defeated.color || '#a855f7');
@@ -265,8 +279,21 @@ export default function useJourneyGame({ resetTimerLoop }) {
   }, [clickBossOrb, playBossDefeat]);
 
   const handleClickReaperOrb = useCallback((orbId) => {
+    if (isJourneyFrozen()) return;
     clickReaperOrb(orbId);
   }, [clickReaperOrb]);
+
+  // End Run: finish now, through the same path as losing the last life, so
+  // the end screen, local best and Submit treat it like any finished run.
+  // The clock is frozen at the moment the run was paused.
+  const handleEndRun = useCallback(() => {
+    if (!useJourneyStore.getState().journeyActive) return;
+    const ms = getElapsedNow();
+    useJourneyStore.setState({ paused: false, pausedAt: null });
+    handleJourneyEnd(ms);
+  }, [handleJourneyEnd]);
+
+  const pauseControls = useJourneyPause({ onEndRun: handleEndRun });
 
   const handleReset = useCallback(() => {
     resetJourney();
@@ -283,5 +310,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
     handleClickBossOrb,
     handleClickReaperOrb,
     handleReset,
+    frozen,
+    ...pauseControls,
   };
 }

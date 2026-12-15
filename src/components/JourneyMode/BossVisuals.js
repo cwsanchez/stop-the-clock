@@ -190,16 +190,17 @@ export function SpecialBossEffects({ boss }) {
 }
 
 /* ─── Special Boss x3 Multiplier Banner ─── */
-export function SpecialMultiplierBanner({ boss, endMs }) {
+export function SpecialMultiplierBanner({ boss, endMs, frozen = false }) {
   const [remaining, setRemaining] = useState(0);
 
+  // Frozen (paused): hold the last value; endMs moves on when play resumes.
   useEffect(() => {
-    if (!endMs) return;
+    if (!endMs || frozen) return;
     const tick = () => setRemaining(Math.max(0, endMs - Date.now()));
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [endMs]);
+  }, [endMs, frozen]);
 
   if (!boss || remaining <= 0) return null;
 

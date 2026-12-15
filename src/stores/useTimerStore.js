@@ -39,6 +39,19 @@ const useTimerStore = create((set) => ({
     });
   },
 
+  // Freezes the clock without ending the run (Journey's pause): the time
+  // shown and getElapsedNow() hold still until resumeClock(). `phase` is
+  // left alone. useTimer restarts the segment when `running` turns back on,
+  // so the clock continues from exactly where it stopped.
+  pauseClock: () => {
+    const frozenMs = getElapsedNow();
+    timerClock.baseElapsed = frozenMs;
+    timerClock.startTime = null;
+    set({ elapsedMs: frozenMs, running: false });
+  },
+
+  resumeClock: () => set({ running: true }),
+
   resetTimer: () =>
     set({ elapsedMs: 0, running: false, phase: 'idle' }),
 }));

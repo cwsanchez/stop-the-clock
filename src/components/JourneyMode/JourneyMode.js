@@ -8,6 +8,7 @@ import JourneyRulesPanel from './JourneyRulesPanel';
 import DifficultySelect from './DifficultySelect';
 import SpecialBossOfferModal from './SpecialBossOfferModal';
 import useJourneyGame from './useJourneyGame';
+import { PauseControls, PauseDialog, EndRunConfirm } from './PauseOverlay';
 import {
   JourneyBackground, LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
   JourneyStats, ShieldFlash, LifeLostFlash,
@@ -33,12 +34,13 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     bossOrbs,
     specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs, specialBonusBoss,
     forceHalfSecond, reaperOrbs,
-    acceptSpecialBoss, declineSpecialBoss,
   } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
   const {
     shieldFlash, lifeLostFlash,
     handleStart, handleHit, handleCollectTarget, handleClickBossOrb, handleClickReaperOrb, handleReset,
+    frozen, paused, confirmingEnd, pause, resume, requestEndRun, cancelEndRun, confirmEndRun,
+    acceptOffer, declineOffer,
   } = useJourneyGame({ resetTimerLoop });
 
   if (!difficultySelected) {
@@ -76,7 +78,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       <LifeLostFlash show={lifeLostFlash} />
 
       <SpecialBossEffects boss={currentSpecialBoss} />
-      <SpecialMultiplierBanner boss={currentSpecialBoss || specialBonusBoss} endMs={specialBossMultiplierEndMs} />
+      <SpecialMultiplierBanner boss={currentSpecialBoss || specialBonusBoss} endMs={specialBossMultiplierEndMs} frozen={frozen} />
 
       {currentSpecialBoss?.id === 'phantomLord' && forceHalfSecond && <PhantomTargetBanner />}
 
@@ -86,11 +88,12 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       <div className="relative z-10 flex items-start justify-between mb-4">
         <div className="flex flex-col gap-2">
           <LivesDisplay lives={lives} />
+          {journeyActive && <PauseControls onPause={pause} onEndRun={requestEndRun} />}
         </div>
         <div className="flex flex-col items-end gap-2">
           <MultiplierHUD multiplier={currentMultiplier} />
           {activePowerUp && (
-            <PowerUpIndicator powerUpId={activePowerUp} endMs={powerUpEndMs} />
+            <PowerUpIndicator powerUpId={activePowerUp} endMs={powerUpEndMs} frozen={frozen} />
           )}
           {shieldActive && (
             <div className="flex items-center gap-1 text-xs font-mono text-blue-400">
@@ -178,9 +181,16 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
 
       <SpecialBossOfferModal
         offer={specialBossOffer}
-        onAccept={acceptSpecialBoss}
-        onDecline={declineSpecialBoss}
+        onAccept={acceptOffer}
+        onDecline={declineOffer}
       />
+
+      {/* Paused (the offer, while open, takes precedence) */}
+      {journeyActive && paused && !specialBossOffer && (
+        confirmingEnd
+          ? <EndRunConfirm onConfirm={confirmEndRun} onCancel={cancelEndRun} />
+          : <PauseDialog onResume={resume} onEndRun={requestEndRun} />
+      )}
     </div>
   );
 }
