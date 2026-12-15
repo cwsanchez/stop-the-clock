@@ -6,7 +6,11 @@ import {
   journeyFinalScore,
   getDifficultyScoreMultiplier,
   getJourneyTolerance,
+  getMaxTempoLevel,
+  journeyScoreBreakdown,
   DECAY_AFTER_MS,
+  TEMPO_TOLERANCE_CS,
+  JOURNEY_TOLERANCE_CS,
   DIFFICULTY_SCORE_MULTIPLIERS,
   FEVER_TOLERANCE_CS,
 } from './judge';
@@ -197,5 +201,50 @@ describe('difficulty score multiplier', () => {
 
   test('efficiency has a floor of 0.01', () => {
     expect(journeyFinalScore({ rawScore: 100, objectiveBonus: 0, efficiency: 0, difficulty: 'easy' })).toBe(1);
+  });
+});
+
+describe('tempo escalation', () => {
+  test('level 0 is each difficulty\'s base window', () => {
+    for (const d of ['easy', 'normal', 'insanity']) {
+      expect(getJourneyTolerance(d, 0)).toBe(JOURNEY_TOLERANCE_CS[d]);
+      expect(TEMPO_TOLERANCE_CS[d][0]).toBe(JOURNEY_TOLERANCE_CS[d]);
+    }
+  });
+
+  test('the window never widens as the tempo rises, and holds at the last level', () => {
+    for (const d of ['easy', 'normal', 'insanity']) {
+      const row = TEMPO_TOLERANCE_CS[d];
+      for (let i = 1; i < row.length; i++) expect(row[i]).toBeLessThanOrEqual(row[i - 1]);
+      const max = getMaxTempoLevel(d);
+      expect(getJourneyTolerance(d, max + 5)).toBe(row[max]);
+    }
+    expect(getJourneyTolerance('normal', -1)).toBe(JOURNEY_TOLERANCE_CS.normal);
+  });
+
+  test('a press that hits at level 0 can miss at a higher level', () => {
+    const press = { ...fresh, pressMs: 5040 }; // .04
+    expect(judgePress({ ...press, toleranceCs: getJourneyTolerance('normal', 0) }).outcome).toBe('hit');
+    expect(judgePress({ ...press, toleranceCs: getJourneyTolerance('normal', 3) }).outcome).toBe('miss');
+  });
+});
+
+describe('Journey score breakdown', () => {
+  const runs = [
+    { rawScore: 123.5, bossBonus: 150, objectiveBonus: 87.5, efficiency: 0.913, difficulty: 'normal' },
+    { rawScore: 7, bossBonus: 0, objectiveBonus: 3.3333, efficiency: 0, difficulty: 'easy' },
+    { rawScore: 999.25, bossBonus: 400, objectiveBonus: 150, efficiency: 1, difficulty: 'insanity' },
+  ];
+
+  test.each(runs)('its steps add up to the final score (%o)', (run) => {
+    const b = journeyScoreBreakdown(run);
+    expect(b.subtotal).toBeCloseTo(b.rawScore + b.bossBonus + b.objectiveBonus, 10);
+    expect(b.afterEfficiency).toBeCloseTo(b.subtotal * b.efficiency, 10);
+    expect(b.final).toBeCloseTo(b.afterEfficiency * b.difficultyMultiplier, 2);
+    expect(b.final).toBe(journeyFinalScore(run));
+  });
+
+  test('shows the efficiency floor it actually used', () => {
+    expect(journeyScoreBreakdown(runs[1]).efficiency).toBe(0.01);
   });
 });
