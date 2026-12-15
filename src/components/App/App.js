@@ -12,6 +12,7 @@ import AuthModal from '../AuthModal/AuthModal';
 import ChallengeModal from '../ChallengeModal/ChallengeModal';
 import FeverParticles from '../FeverParticles/FeverParticles';
 import FeverRulesPanel from '../FeverRulesPanel/FeverRulesPanel';
+import ClassicRulesPanel from '../ClassicRulesPanel/ClassicRulesPanel';
 import FeverEndScreen from '../FeverEndScreen/FeverEndScreen';
 import JourneyMode from '../JourneyMode/JourneyMode';
 import MuteToggle from '../MuteToggle/MuteToggle';
@@ -21,6 +22,7 @@ import useGameStore from '../../stores/useGameStore';
 import useLeaderboardStore from '../../stores/useLeaderboardStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useJourneyStore from '../../stores/useJourneyStore';
+import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
 import { isStopSuccess } from '../../utils/formatTime';
@@ -209,8 +211,10 @@ export default function App() {
   }, [feverEnded]);
   useEffect(() => {
     if (!journeyEnded || !usesLocalProgress()) return;
-    recordScore('journey', Math.round(useJourneyStore.getState().finalScore));
-  }, [journeyEnded]);
+    const saved = recordScore('journey', Math.round(useJourneyStore.getState().finalScore));
+    // Journey has no App-level Reset, so show the new Best right away.
+    if (useGameStore.getState().mode === 'journey') setPersonalBest(saved.best);
+  }, [journeyEnded, setPersonalBest]);
 
   // Recover from tab-idle / suspension induced Supabase client freezes.
   //
@@ -371,6 +375,8 @@ export default function App() {
   }, [isWeenie, isFever]);
 
   const handleStart = useCallback(() => {
+    // The rules panel is modal: nothing starts until it's closed.
+    if (isRulesPanelOpen()) return;
     if (isFever) {
       resetFever();
       resetTimerLoop();
@@ -400,8 +406,11 @@ export default function App() {
         recordStreak(mode, useGameStore.getState().score);
       }
       playSuccess();
-      const currentScore = useGameStore.getState().score;
-      if (currentScore > useGameStore.getState().personalBest) {
+      // incrementScore() has already raised personalBest to this score, so
+      // ask the store whether this hit set a new best. Each hit that beats
+      // the previous best celebrates once. fireConfetti skips the confetti
+      // when the OS asks for reduced motion; the sound still plays.
+      if (useGameStore.getState().isNewBest) {
         setTimeout(() => {
           fireConfetti();
           playNewBest();
@@ -639,6 +648,7 @@ export default function App() {
                 transition={{ duration: 0.5 }}
               >
                 {isFever && <FeverRulesPanel />}
+                {STREAK_MODES.includes(mode) && <ClassicRulesPanel key={mode} mode={mode} />}
 
                 <FeverParticles
                   multiplier={currentMultiplier}
