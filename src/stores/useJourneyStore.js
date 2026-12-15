@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { judgePress, getJourneyTolerance, journeyFinalScore } from '../game/judge';
 
 const MINI_BOSSES = [
   {
@@ -69,6 +70,7 @@ const INITIAL_STATE = {
   journeyEnded: false,
   journeyStartMs: 0,
   lastHitElapsedMs: 0,
+  lastJudgedWindow: null, // window id of the last judged HIT press
   currentMultiplier: 1,
   perfectStreak: 0,
   totalHits: 0,
@@ -102,6 +104,7 @@ const INITIAL_STATE = {
   currentSpecialBoss: null,
   lastSpecialBossDefeatedTime: 0,
   specialBossMultiplierEndMs: 0,
+  specialBonusBoss: null, // the special boss whose ×3 is running (outlives an early win)
   specialBossesAccepted: 0,
   forceHalfSecond: false,
   specialBossStreak: 0,
@@ -125,46 +128,66 @@ const useJourneyStore = create((set, get) => ({
     bossSpawnTime: Date.now() + 15000,
   }),
 
-  journeyHit: (elapsedMs, isPerfect, isNearHit) => {
+  // Judges a HIT press at game-clock time `pressMs` and applies it.
+  // Returns the judgement plus what happened:
+  //   'ignored'  same window as the last judged press; nothing changed
+  //   'miss'     also { shielded, livesRemaining } from journeyMiss()
+  //   'hit'      also { bossDefeated, specialBossDefeated } (the boss
+  //              objects, or null), decided synchronously on this hit
+  journeyPress: (pressMs) => {
     const state = get();
     const now = Date.now();
     const doubleActive = state.activePowerUp === 'doublePoints' && now < state.powerUpEndMs;
-    const pointMult = doubleActive ? 2 : 1;
-    const specialMult = (state.currentSpecialBoss && now < state.specialBossMultiplierEndMs) ? 3 : 1;
+    const specialActive = now < state.specialBossMultiplierEndMs;
+    const phantomActive = state.currentSpecialBoss?.id === 'phantomLord' && state.forceHalfSecond;
 
-    const points = 1 * state.currentMultiplier * pointMult * specialMult;
-    let newMultiplier = state.currentMultiplier;
-    if (isPerfect) {
-      newMultiplier = Math.min(state.currentMultiplier + 0.5, 5);
+    const result = judgePress({
+      pressMs,
+      lastHitMs: state.lastHitElapsedMs,
+      lastWindowId: state.lastJudgedWindow,
+      multiplier: state.currentMultiplier,
+      perfectStreak: state.perfectStreak,
+      toleranceCs: getJourneyTolerance(state.difficulty),
+      targetCs: phantomActive ? 50 : 0,
+      pointFactor: (doubleActive ? 2 : 1) * (specialActive ? 3 : 1),
+    });
+
+    if (result.outcome === 'ignored') return result;
+
+    if (result.outcome === 'miss') {
+      set({ lastJudgedWindow: result.windowId });
+      return { ...result, ...get().journeyMiss() };
     }
 
+    const { isPerfect } = result;
     set({
-      journeyScore: state.journeyScore + points,
+      journeyScore: state.journeyScore + result.points,
       totalHits: state.totalHits + 1,
-      currentMultiplier: newMultiplier,
-      perfectStreak: isPerfect ? state.perfectStreak + 1 : 0,
-      lastHitElapsedMs: elapsedMs,
-      lastInactivityPenaltyMs: elapsedMs,
+      currentMultiplier: result.multiplier,
+      perfectStreak: result.perfectStreak,
+      lastHitElapsedMs: pressMs,
+      lastJudgedWindow: result.windowId,
+      lastInactivityPenaltyMs: pressMs,
       consecutivePerfects: isPerfect ? state.consecutivePerfects + 1 : 0,
       hitsWithoutMiss: state.hitsWithoutMiss + 1,
       bossHits: state.bossHits + 1,
     });
 
-    if (state.currentBoss) {
-      setTimeout(() => get().checkBossProgress(isPerfect, newMultiplier), 0);
-    }
+    const bossDefeated = state.currentBoss ? get().checkBossProgress() : null;
 
+    let specialBossDefeated = null;
     if (state.currentSpecialBoss?.id === 'lichKing') {
       const newStreak = (state.specialBossStreak || 0) + 1;
       set({ specialBossStreak: newStreak });
       if (newStreak >= 10) {
-        setTimeout(() => get().defeatSpecialBoss(), 0);
+        specialBossDefeated = state.currentSpecialBoss;
+        get().defeatSpecialBoss();
       }
     }
 
-    setTimeout(() => get().checkObjectiveCompletion('hits'), 0);
+    get().checkObjectiveCompletion('hits');
 
-    return { points, newMultiplier, oldMultiplier: state.currentMultiplier };
+    return { ...result, bossDefeated, specialBossDefeated };
   },
 
   journeyMiss: () => {
@@ -190,7 +213,7 @@ const useJourneyStore = create((set, get) => ({
   },
 
   endJourney: (elapsedMs) => {
-    const { journeyScore, totalHits, journeyStartMs, bossesDefeated, powerUpsCollected } = get();
+    const { journeyScore, totalHits, journeyStartMs, bossesDefeated, powerUpsCollected, difficulty } = get();
     const totalMs = elapsedMs - journeyStartMs;
     const totalSecs = Math.max(totalMs / 1000, 0.1);
     const efficiency = totalHits / totalSecs;
@@ -200,9 +223,13 @@ const useJourneyStore = create((set, get) => ({
     const objBossesPct = Math.min(bossesDefeated / OBJECTIVES[2].target, 1);
     const objectiveBonus = (objPowerUpPct + objHitsPct + objBossesPct) / 3 * 150;
 
-    const finalScore = Math.round(
-      (journeyScore + bossesDefeated * 50 + objectiveBonus) * Math.max(efficiency, 0.01) * 100
-    ) / 100;
+    // journeyScore already holds each boss's +50 (added in defeatBoss).
+    const finalScore = journeyFinalScore({
+      rawScore: journeyScore,
+      objectiveBonus,
+      efficiency,
+      difficulty,
+    });
 
     set({
       journeyActive: false,
@@ -241,23 +268,29 @@ const useJourneyStore = create((set, get) => ({
     });
   },
 
-  checkBossProgress: (isPerfect, currentMult) => {
-    const { currentBoss, hitsWithoutMiss } = get();
-    if (!currentBoss) return;
+  // Updates a chain-hit boss's progress after a hit. Returns the defeated
+  // boss if this hit defeated it, otherwise null.
+  checkBossProgress: () => {
+    const { currentBoss, hitsWithoutMiss, bossDefeatedAnimation } = get();
+    if (!currentBoss || bossDefeatedAnimation) return null;
 
-    if (currentBoss.objective === 'orbCollect') return;
+    if (currentBoss.objective === 'orbCollect') return null;
 
     const progress = hitsWithoutMiss;
     set({ bossProgress: progress });
 
     if (progress >= currentBoss.requirement) {
-      setTimeout(() => get().defeatBoss(), 0);
+      return get().defeatBoss();
     }
+    return null;
   },
 
+  // Defeats the current boss once: +50 points, +1 multiplier. Hits during
+  // the 2 s defeat animation can't defeat it again. Returns the boss, or
+  // null if there was nothing to defeat.
   defeatBoss: () => {
-    const { currentBoss, bossesDefeated, currentMultiplier, journeyScore } = get();
-    if (!currentBoss) return;
+    const { currentBoss, bossesDefeated, currentMultiplier, journeyScore, bossDefeatedAnimation } = get();
+    if (!currentBoss || bossDefeatedAnimation) return null;
 
     const bonusMultiplier = Math.min(currentMultiplier + 1, 5);
 
@@ -273,7 +306,8 @@ const useJourneyStore = create((set, get) => ({
       set({ currentBoss: null, bossProgress: 0, bossDefeatedAnimation: false, bossOrbs: [] });
     }, 2000);
 
-    setTimeout(() => get().checkObjectiveCompletion('bosses'), 0);
+    get().checkObjectiveCompletion('bosses');
+    return currentBoss;
   },
 
   spawnFloatingTarget: () => {
@@ -314,7 +348,7 @@ const useJourneyStore = create((set, get) => ({
         bossPowerUpsCollected: newBossPowerUps,
       });
 
-      setTimeout(() => get().checkObjectiveCompletion('powerUps'), 0);
+      get().checkObjectiveCompletion('powerUps');
 
       return target.powerUp;
     }
@@ -350,9 +384,10 @@ const useJourneyStore = create((set, get) => ({
     });
   },
 
+  // Returns the defeated boss if this click defeated it, otherwise null.
   clickBossOrb: (orbId) => {
-    const { bossOrbs, bossProgress, currentBoss } = get();
-    if (!bossOrbs.find(o => o.id === orbId) || !currentBoss) return;
+    const { bossOrbs, bossProgress, currentBoss, bossDefeatedAnimation } = get();
+    if (!bossOrbs.find(o => o.id === orbId) || !currentBoss || bossDefeatedAnimation) return null;
 
     const newProgress = bossProgress + 1;
     set({
@@ -361,8 +396,9 @@ const useJourneyStore = create((set, get) => ({
     });
 
     if (newProgress >= currentBoss.requirement) {
-      setTimeout(() => get().defeatBoss(), 0);
+      return get().defeatBoss();
     }
+    return null;
   },
 
   removeExpiredBossOrbs: () => {
@@ -420,12 +456,13 @@ const useJourneyStore = create((set, get) => ({
       specialBossOffer: null,
       pendingSpecialBosses: state.pendingSpecialBosses.slice(1),
       specialBossMultiplierEndMs: Date.now() + 60000,
+      specialBonusBoss: state.specialBossOffer,
       specialBossesAccepted: state.specialBossesAccepted + 1,
       ...extra,
     });
 
     if (state.specialBossOffer.id === 'soulReaper') {
-      setTimeout(() => get().spawnReaperOrbs(), 0);
+      get().spawnReaperOrbs();
     }
   },
 
@@ -437,12 +474,13 @@ const useJourneyStore = create((set, get) => ({
     });
   },
 
+  // Ends the special boss's challenge early (a win). The ×3 it granted keeps
+  // running until its original end time, so winning never costs reward.
   defeatSpecialBoss: () => {
     const state = get();
     if (!state.currentSpecialBoss) return;
     set({
       currentSpecialBoss: null,
-      specialBossMultiplierEndMs: 0,
       lastSpecialBossDefeatedTime: Date.now(),
       forceHalfSecond: false,
       specialBossStreak: 0,
@@ -472,15 +510,40 @@ const useJourneyStore = create((set, get) => ({
     set({ reaperOrbs: reaperOrbs.filter(o => o.id !== orbId) });
   },
 
+  // Each expired reaper orb costs a life, unless a shield is up: the shield
+  // absorbs one orb (and is used up), like any other life loss.
+  // Returns { expired, shielded, livesLost, livesRemaining }.
   removeExpiredReaperOrbs: () => {
     const now = Date.now();
-    const { reaperOrbs, lives } = get();
+    const { reaperOrbs, lives, shieldActive, activePowerUp, powerUpEndMs } = get();
     const expired = reaperOrbs.filter(o => now >= o.expiresAt);
-    if (expired.length === 0) return 0;
-    const remaining = reaperOrbs.filter(o => now < o.expiresAt);
-    const newLives = Math.max(lives - expired.length, 0);
-    set({ reaperOrbs: remaining, lives: newLives });
-    return expired.length;
+    if (expired.length === 0) {
+      return { expired: 0, shielded: 0, livesLost: 0, livesRemaining: lives };
+    }
+
+    let shieldUp = shieldActive || (activePowerUp === 'shield' && now < powerUpEndMs);
+    let shielded = 0;
+    let livesLeft = lives;
+    expired.forEach(() => {
+      if (shieldUp) {
+        shieldUp = false;
+        shielded += 1;
+      } else if (livesLeft > 0) {
+        livesLeft -= 1;
+      }
+    });
+
+    set({
+      reaperOrbs: reaperOrbs.filter(o => now < o.expiresAt),
+      lives: livesLeft,
+      ...(shielded > 0 ? { shieldActive: false, activePowerUp: null, powerUpEndMs: 0 } : {}),
+    });
+    return {
+      expired: expired.length,
+      shielded,
+      livesLost: lives - livesLeft,
+      livesRemaining: livesLeft,
+    };
   },
 
   resetJourney: () => set({ ...INITIAL_STATE }),

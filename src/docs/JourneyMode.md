@@ -26,23 +26,13 @@ This document is the single source of truth for every Journey Mode constant, for
 
 Selected before the run starts. Determines how close to `:00` a hit must be.
 
-| Difficulty | Tolerance (centiseconds) | Human-readable | Check |
-|---|---|---|---|
-| 🌿 **Easy** | ±10 cs | ±0.1 s | `cs <= 10 \|\| cs >= 90` |
-| ⚔️ **Normal** (default) | ±5 cs | ±0.05 s | `cs <= 5 \|\| cs >= 95` |
-| 💀 **Insanity** | 0 cs | Exact `:00` only | `cs === 0` |
+| Difficulty | Tolerance (centiseconds) | Human-readable | Check | Score multiplier |
+|---|---|---|---|---|
+| 🌿 **Easy** | ±10 cs | ±0.1 s | `cs <= 10 \|\| cs >= 90` | ×1 |
+| ⚔️ **Normal** (default) | ±5 cs | ±0.05 s | `cs <= 5 \|\| cs >= 95` | ×1.5 |
+| 💀 **Insanity** | 0 cs | Exact `:00` only | `cs === 0` | ×2 |
 
-**Code ref:** `src/components/JourneyMode/JourneyMode.js` → `getTolerance()`
-
-```js
-const getTolerance = useCallback(() => {
-  switch (difficulty) {
-    case 'easy': return 10;
-    case 'insanity': return 0;
-    default: return 5;       // normal
-  }
-}, [difficulty]);
-```
+**Code ref:** `src/game/judge.js` → `JOURNEY_TOLERANCE_CS`, `DIFFICULTY_SCORE_MULTIPLIERS`
 
 The difficulty picker UI lives in the `DifficultySelect` component inside `JourneyMode.js`.
 
@@ -99,8 +89,8 @@ Then the tolerance is checked:
 
 | Outcome | Condition | Result |
 |---|---|---|
-| **Perfect** | `cs === 0` | `journeyHit(ms, true, true)` — full points + multiplier bump |
-| **Near hit** | `cs <= tolerance \|\| cs >= (100 - tolerance)` | `journeyHit(ms, false, true)` — full points, no multiplier bump |
+| **Perfect** | `cs === 0` | `journeyPress(ms)` → hit — full points + multiplier bump |
+| **Near hit** | `cs <= tolerance \|\| cs >= (100 - tolerance)` | `journeyPress(ms)` → hit — full points, no multiplier bump |
 | **Hard miss** | Otherwise | `journeyMiss()` — lose life or shield |
 
 **Code ref:** `src/components/JourneyMode/JourneyMode.js` → `handleHit()`
@@ -116,14 +106,14 @@ Then the tolerance is checked:
 | Near hit bump | **0** (no change) |
 | Maximum | **5×** |
 | Boss defeat bonus | **+1×** (capped at 5×) |
-| Decay | Resets to **1×** after **1 second** of inactivity |
+| Decay | Resets to **1×** on a hit that comes **1.5 s** or more after the previous hit (decided at hit time in `src/game/judge.js`) |
 | Miss reset | Resets to **1×** on any life loss |
 
 Points per hit: `1 × currentMultiplier × pointMultiplier`
 
 Where `pointMultiplier` is **2** when the ⚡ 2× Points power-up is active, otherwise **1**.
 
-**Code ref:** `src/stores/useJourneyStore.js` → `journeyHit()`
+**Code ref:** `src/game/judge.js` → `judgePress()`, applied by `journeyPress()` in `src/stores/useJourneyStore.js`
 
 ```js
 const points = 1 * state.currentMultiplier * pointMult;
@@ -291,7 +281,8 @@ When all lives are lost (or the journey ends), `endJourney(elapsedMs)` computes:
 totalSeconds    = max((elapsedMs - journeyStartMs) / 1000, 0.1)
 efficiency      = totalHits / totalSeconds
 objectiveBonus  = (powerUpProgress% + hitsProgress% + bossProgress%) / 3 × 150
-finalScore      = round((journeyScore + bossesDefeated × 50 + objectiveBonus) × max(efficiency, 0.01) × 100) / 100
+finalScore      = round((journeyScore + objectiveBonus) × max(efficiency, 0.01) × difficultyMultiplier × 100) / 100
+                  (journeyScore already includes +50 per defeated boss; difficultyMultiplier is 1 / 1.5 / 2)
 ```
 
 ### Breakdown
@@ -299,7 +290,7 @@ finalScore      = round((journeyScore + bossesDefeated × 50 + objectiveBonus) �
 | Term | Meaning |
 |---|---|
 | `journeyScore` | Sum of all hit points (including power-up multiplied hits) |
-| `bossesDefeated × 50` | Boss kill bonus |
+| `difficultyMultiplier` | 1 / 1.5 / 2 for Easy / Normal / Insanity (the boss +50 is already in `journeyScore`) |
 | `objectiveBonus` | Up to **150** bonus points for completing the 3 run objectives |
 | `efficiency` | Hits per second — rewards fast, consistent play |
 | `max(efficiency, 0.01)` | Floor to prevent zero-score edge case |
@@ -322,7 +313,7 @@ Every 250 ms:
 ├── Check inactivity (>= 5000 ms since last hit AND last penalty)
 │   ├── journeyMiss() → shield absorb or lose life
 │   └── If lives <= 0 → endJourney()
-├── Check multiplier decay (>= 1000 ms idle, multiplier > 1)
+├── Show multiplier decay on the HUD (>= 1500 ms since last hit; the judge decides it at hit time)
 │   └── Reset multiplier to 1×
 ├── Check boss spawn (Date.now() >= bossSpawnTime, no current boss)
 │   └── spawnBoss(elapsedMs) — picks boss by survived time, ramps requirement
@@ -399,11 +390,11 @@ Full initial state from `src/stores/useJourneyStore.js`:
 |---|---|
 | `setDifficulty(d)` | Set difficulty before starting |
 | `startJourney(ms)` | Reset state, mark active, set first boss spawn (15 s) |
-| `journeyHit(ms, isPerfect, isNear)` | Score a hit, update multiplier/streak, advance boss progress |
+| `journeyPress(ms)` | Judge a HIT press (one per window) and apply it: points, multiplier/streak, boss progress, lives on a miss |
 | `journeyMiss()` | Handle miss — shield check, life deduction |
 | `endJourney(ms)` | Compute final score with objective bonuses, mark ended |
 | `spawnBoss(elapsedMs)` | Pick mini-boss by survived time, apply difficulty ramp |
-| `checkBossProgress(isPerfect, mult)` | Evaluate boss objective progress for chainHit bosses |
+| `checkBossProgress()` | Evaluate boss objective progress for chainHit bosses; returns the boss if defeated |
 | `defeatBoss()` | Apply boss rewards, schedule next spawn (15 s) |
 | `spawnBossOrb()` | Add a clickable boss orb for orbCollect bosses |
 | `clickBossOrb(id)` | Handle boss orb click, increment progress |
@@ -430,9 +421,9 @@ Quick-reference for every constant you'd want to tweak:
 | Easy tolerance | `JourneyMode.js` | `getTolerance()` case `'easy'` | `10` cs |
 | Normal tolerance | `JourneyMode.js` | `getTolerance()` default | `5` cs |
 | Insanity tolerance | `JourneyMode.js` | `getTolerance()` case `'insanity'` | `0` cs |
-| Multiplier step | `useJourneyStore.js` | `journeyHit()` | `+0.5` |
-| Multiplier cap | `useJourneyStore.js` | `journeyHit()` | `5` |
-| Multiplier decay time | `JourneyMode.js` | Game loop interval | `1000` ms |
+| Multiplier step | `src/game/judge.js` | `MULTIPLIER_STEP` | `+0.5` |
+| Multiplier cap | `src/game/judge.js` | `MAX_MULTIPLIER` | `5` |
+| Multiplier decay time | `src/game/judge.js` | `DECAY_AFTER_MS` | `1500` ms |
 | Inactivity penalty time | `JourneyMode.js` | Game loop interval | `5000` ms |
 | Game loop tick rate | `JourneyMode.js` | `setInterval` | `250` ms |
 | Boss spawn interval | `useJourneyStore.js` | `startJourney()` / `defeatBoss()` | `15 000` ms |
@@ -457,7 +448,7 @@ Quick-reference for every constant you'd want to tweak:
 | 2× Points duration | `useJourneyStore.js` | `POWERUPS[0].duration` | `10 000` ms |
 | Shield duration | `useJourneyStore.js` | `POWERUPS[1].duration` | `15 000` ms |
 | Efficiency floor | `useJourneyStore.js` | `endJourney()` | `0.01` |
-| Boss bonus in final score | `useJourneyStore.js` | `endJourney()` | `× 50` per boss |
+| Boss bonus | `useJourneyStore.js` | `defeatBoss()` | `+50` per boss (counted once) |
 
 ---
 

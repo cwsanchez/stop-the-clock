@@ -5,6 +5,7 @@ import useJourneyStore, { OBJECTIVES } from '../../stores/useJourneyStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useGameStore from '../../stores/useGameStore';
 import { supabaseConfigured } from '../../lib/supabaseClient';
+import { getDifficultyScoreMultiplier } from '../../game/judge';
 
 function StatCard({ icon: Icon, label, value, color, delay }) {
   return (
@@ -77,6 +78,7 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
   const efficiencyPct = (efficiency * 100).toFixed(1);
   const isHighEff = efficiency >= 0.8;
   const diffLabel = difficulty === 'easy' ? 'Easy' : difficulty === 'insanity' ? 'Insanity' : 'Normal';
+  const diffMultiplier = getDifficultyScoreMultiplier(difficulty);
 
   return (
     <motion.div
@@ -107,6 +109,12 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
           </span>
           <span className="text-5xl sm:text-6xl font-display text-purple-400 tabular-nums drop-shadow-[0_0_20px_rgba(168,85,247,0.5)]">
             {finalScore.toFixed(1)}
+          </span>
+          <span
+            data-testid="journey-difficulty-multiplier"
+            className="block text-xs text-gray-500 font-mono mt-1"
+          >
+            Includes ×{diffMultiplier} {diffLabel} difficulty bonus
           </span>
         </motion.div>
       </div>

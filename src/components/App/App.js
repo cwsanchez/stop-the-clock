@@ -26,6 +26,7 @@ import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
 import { isStopSuccess } from '../../utils/formatTime';
+import { shouldDecay } from '../../game/judge';
 import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseClient';
 import { handlePrimaryActionKey, handlePrimaryActionKeyUp } from '../../utils/pressHandlers';
 import { fireConfetti as launchConfetti } from '../../utils/motion';
@@ -142,7 +143,7 @@ export default function App() {
     mode, score, incrementScore, failAttempt, resetGame, setPersonalBest, setBestStreak,
     isNewBest, clearResult,
     feverRunActive, feverEnded, currentMultiplier, lastHitElapsedMs,
-    startFeverRun, feverHit, feverResetMultiplier, endFeverRun, resetFever,
+    startFeverRun, feverPress, feverResetMultiplier, endFeverRun, resetFever,
   } = useGameStore();
   const {
     submitScore,
@@ -324,7 +325,9 @@ export default function App() {
         return;
       }
 
-      if (msSinceLastHit >= 1000 && state.currentMultiplier > 1) {
+      // Display only: the judge decides decay at the next hit; this just
+      // stops the HUD showing a multiplier that hit will not keep.
+      if (shouldDecay(msSinceLastHit) && state.currentMultiplier > 1) {
         feverResetMultiplier();
       }
     }, 250);
@@ -430,18 +433,19 @@ export default function App() {
     if (!feverRunActive) return;
 
     const currentMs = getElapsedNow();
-    const cs = Math.floor(currentMs / 10) % 100;
-    const isPerfect = cs === 0;
-    const isNearHit = cs <= 5 || cs >= 95;
+    const result = feverPress(currentMs);
 
-    if (!isPerfect && !isNearHit) {
+    // A second press in the same :00 window is ignored: no hit, no miss.
+    if (result.outcome === 'ignored') return;
+
+    if (result.outcome === 'miss') {
       endFeverRun(currentMs);
       stopTimer(false, currentMs);
       playFeverEnd();
       return;
     }
 
-    const { newMultiplier, oldMultiplier } = feverHit(currentMs, isPerfect);
+    const { isPerfect, multiplier: newMultiplier, oldMultiplier } = result;
 
     if (isPerfect) {
       playFeverPerfect();
@@ -463,7 +467,7 @@ export default function App() {
         fireConfetti();
       }
     }
-  }, [feverRunActive, feverHit, endFeverRun, stopTimer, playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd, fireConfetti]);
+  }, [feverRunActive, feverPress, endFeverRun, stopTimer, playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd, fireConfetti]);
 
   const handleChain = useCallback(() => {
     clearResult();

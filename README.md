@@ -99,15 +99,16 @@ finalScore  = rawPoints × efficiency
 ### Journey
 
 ```
-rawScore       = Σ (1 × multiplierAtHit × pointMultiplier)
-bossBonus      = bossesDefeated × 50
+rawScore       = Σ (1 × multiplierAtHit × pointMultiplier) + bossesDefeated × 50
 objectiveBonus = (powerUpPct + hitsPct + bossesPct) / 3 × 150
 efficiency     = totalHits / totalSeconds
 
-finalScore     = (rawScore + bossBonus + objectiveBonus) × max(efficiency, 0.01)
+finalScore     = (rawScore + objectiveBonus) × max(efficiency, 0.01) × difficultyMultiplier
 ```
 
-*`pointMultiplier` is 2 when the ⚡ 2× Points power-up is active, otherwise 1.*
+*`pointMultiplier` is 2 when the ⚡ 2× Points power-up is active (×3 more during a special boss's bonus), otherwise 1. `difficultyMultiplier` is 1 / 1.5 / 2 for Easy / Normal / Insanity (`DIFFICULTY_SCORE_MULTIPLIERS` in `src/game/judge.js`).*
+
+In Fever and Journey only the first press in each `:00` window is judged; extra presses in the same window are ignored. The multiplier resets on a hit that comes 1.5 s or more after the previous hit (i.e. you skipped a second). Both rules live in `judgePress()` in `src/game/judge.js`.
 
 ---
 
@@ -339,7 +340,7 @@ All gameplay constants live in a handful of files — no hunting required.
 |---|---|---|
 | Multiplier step / cap | `useGameStore.js` (Fever) / `useJourneyStore.js` (Journey) | `+0.5` per perfect, max `5` |
 | Fever final score | `useGameStore.js` → `endFeverRun()` | `feverTotal × efficiency` |
-| Journey final score | `useJourneyStore.js` → `endJourney()` | `(score + bosses×50 + objBonus) × max(eff, 0.01)` |
+| Journey final score | `journeyFinalScore()` in `src/game/judge.js` | `(score + objBonus) × max(eff, 0.01) × difficulty` (score already includes +50 per boss) |
 
 ### Journey Mode Tuning
 
@@ -352,7 +353,7 @@ All gameplay constants live in a handful of files — no hunting required.
 | Max simultaneous targets | `spawnFloatingTarget()` in `useJourneyStore.js` | `2` |
 | Target expiry | `spawnFloatingTarget()` in `useJourneyStore.js` | `6 000 ms` |
 | Inactivity penalty threshold | `JourneyMode.js` game loop | `5 000 ms` |
-| Multiplier decay threshold | `JourneyMode.js` game loop | `1 000 ms` |
+| Multiplier decay threshold | `DECAY_AFTER_MS` in `src/game/judge.js` (decided at hit time) | `1 500 ms` |
 | Boss defeat rewards | `defeatBoss()` in `useJourneyStore.js` | `+50 pts, multiplier +1` |
 | Objective targets | `OBJECTIVES` in `useJourneyStore.js` | 10 / 15 / 4 |
 | Power-up durations | `POWERUPS` array in `useJourneyStore.js` | 10 s / 15 s |

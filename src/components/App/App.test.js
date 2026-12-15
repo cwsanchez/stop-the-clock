@@ -346,3 +346,103 @@ test('Journey shows the personal best saved on this device', () => {
   fireEvent.click(modeTab('Journey'));
   expect(screen.getByTestId('journey-best')).toHaveTextContent('42');
 });
+
+describe('Journey scoring feedback', () => {
+  async function beginJourney(difficulty = 'normal') {
+    useGameStore.getState().setMode('journey');
+    useJourneyStore.getState().resetJourney();
+    useJourneyStore.getState().setDifficulty(difficulty);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /begin journey/i }));
+    await wait(80);
+    expect(useJourneyStore.getState().journeyActive).toBe(true);
+  }
+
+  // The game clock started at `now` when the journey began; press HIT
+  // exactly `ms` into the run.
+  function hitAt(ms, startedAt) {
+    now = startedAt + ms;
+    fireEvent.click(screen.getByRole('button', { name: /hit!/i }));
+  }
+
+  test('the difficulty picker shows each score multiplier', () => {
+    useGameStore.getState().setMode('journey');
+    useJourneyStore.getState().resetJourney();
+    render(<App />);
+    expect(screen.getByTestId('difficulty-multiplier-easy')).toHaveTextContent('×1 score');
+    expect(screen.getByTestId('difficulty-multiplier-normal')).toHaveTextContent('×1.5 score');
+    expect(screen.getByTestId('difficulty-multiplier-insanity')).toHaveTextContent('×2 score');
+  });
+
+  test('the boss-defeat celebration fires on the defeating hit', async () => {
+    await beginJourney();
+    const startedAt = now;
+    act(() => {
+      useJourneyStore.setState({
+        currentBoss: {
+          ...require('../../stores/useJourneyStore').MINI_BOSSES[0], requirement: 2, objectiveDesc: '',
+        },
+        bossProgress: 0,
+        hitsWithoutMiss: 0,
+      });
+    });
+
+    act(() => hitAt(1000, startedAt));
+    expect(sounds.playBossDefeat).not.toHaveBeenCalled();
+    expect(confetti).not.toHaveBeenCalled();
+
+    act(() => hitAt(2000, startedAt)); // the defeating hit
+    expect(sounds.playBossDefeat).toHaveBeenCalledTimes(1);
+    expect(confetti).toHaveBeenCalled();
+    expect(useJourneyStore.getState().bossesDefeated).toBe(1);
+
+    // A hit during the defeat animation does not celebrate (or defeat) again.
+    act(() => hitAt(3000, startedAt));
+    expect(sounds.playBossDefeat).toHaveBeenCalledTimes(1);
+    expect(useJourneyStore.getState().bossesDefeated).toBe(1);
+  });
+
+  test('an expired reaper orb flashes and plays the life-lost sound', async () => {
+    await beginJourney();
+    act(() => {
+      useJourneyStore.setState({
+        currentSpecialBoss: { id: 'soulReaper', name: 'Soul Reaper', color: '#f87171', effect: 'reaperOrbs' },
+        specialBossMultiplierEndMs: Date.now() + 60000,
+        reaperOrbs: [{ id: 1, x: 10, y: 10, spawnTime: Date.now() - 8000, expiresAt: Date.now() - 1 }],
+      });
+    });
+    await wait(300); // one game-loop tick
+    expect(useJourneyStore.getState().lives).toBe(4);
+    expect(sounds.playLifeLost).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('life-lost-flash')).toBeInTheDocument();
+  });
+
+  test('with a shield up, an expired reaper orb breaks the shield instead', async () => {
+    await beginJourney();
+    act(() => {
+      useJourneyStore.setState({
+        currentSpecialBoss: { id: 'soulReaper', name: 'Soul Reaper', color: '#f87171', effect: 'reaperOrbs' },
+        specialBossMultiplierEndMs: Date.now() + 60000,
+        activePowerUp: 'shield',
+        shieldActive: true,
+        powerUpEndMs: Date.now() + 15000,
+        reaperOrbs: [{ id: 1, x: 10, y: 10, spawnTime: Date.now() - 8000, expiresAt: Date.now() - 1 }],
+      });
+    });
+    await wait(300);
+    expect(useJourneyStore.getState().lives).toBe(5);
+    expect(useJourneyStore.getState().shieldActive).toBe(false);
+    expect(sounds.playShieldBreak).toHaveBeenCalledTimes(1);
+    expect(sounds.playLifeLost).not.toHaveBeenCalled();
+    expect(screen.getByTestId('shield-flash')).toBeInTheDocument();
+  });
+
+  test('the end screen shows the difficulty multiplier', async () => {
+    await beginJourney('insanity');
+    const startedAt = now;
+    act(() => useJourneyStore.setState({ lives: 1 }));
+    act(() => hitAt(1500, startedAt)); // a miss with one life left ends the run
+    expect(useJourneyStore.getState().journeyEnded).toBe(true);
+    expect(screen.getByTestId('journey-difficulty-multiplier')).toHaveTextContent('×2 Insanity');
+  });
+});
