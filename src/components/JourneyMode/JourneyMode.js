@@ -86,12 +86,13 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       <JourneyRulesPanel />
 
       {/* HUD Top Bar */}
-      <div className="relative z-10 flex items-start justify-between mb-4">
-        <div className="flex flex-col gap-2">
+      <div className="relative z-10 flex items-start justify-between gap-2 mb-4">
+        <div className="flex flex-col gap-2 min-w-0">
           <LivesDisplay lives={lives} />
           {journeyActive && <PauseControls onPause={pause} onEndRun={requestEndRun} />}
         </div>
-        <div className="flex flex-col items-end gap-2">
+        {/* pr-5 on phones keeps clear of the rules (i) button in the corner */}
+        <div className="flex flex-col items-end gap-2 min-w-0 pr-5 sm:pr-0">
           <MultiplierHUD multiplier={currentMultiplier} bumps={multiplierBumps} />
           <TempoHUD difficulty={difficulty} level={tempoLevel} />
           {journeyActive && <PowerUpSlots slots={powerUpSlots} onUse={handleUsePowerUp} />}

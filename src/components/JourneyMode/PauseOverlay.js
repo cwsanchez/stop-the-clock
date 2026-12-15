@@ -4,14 +4,14 @@ import useFocusTrap from '../../hooks/useFocusTrap';
 import { blurAfterPointerClick } from '../../utils/motion';
 
 const HUD_BUTTON =
-  'flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-mono uppercase tracking-wider transition-colors';
+  'flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full border text-[10px] font-mono uppercase tracking-wide sm:tracking-wider whitespace-nowrap transition-colors';
 const DIALOG_BUTTON =
   'flex-1 flex items-center justify-center gap-2 py-3 rounded-xl border font-mono uppercase tracking-wider text-sm transition-all';
 
 /* ─── Pause / End Run buttons in the HUD ─── */
 export function PauseControls({ onPause, onEndRun }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5 sm:gap-2">
       <button
         type="button"
         onClick={(e) => { blurAfterPointerClick(e); onPause(); }}

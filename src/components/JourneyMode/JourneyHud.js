@@ -109,11 +109,11 @@ export function TempoHUD({ difficulty, level }) {
   return (
     <div
       data-testid="journey-tempo"
-      className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-gray-400"
+      className="flex flex-col items-end sm:flex-row sm:items-center sm:gap-1.5 text-[10px] font-mono uppercase tracking-wide sm:tracking-wider text-gray-400 whitespace-nowrap"
       title="Each boss you defeat raises the tempo: the hit window gets narrower"
     >
       <span className="text-amber-300">{max === 0 ? 'Tempo fixed' : `Tempo ${level}/${max}`}</span>
-      <span className="opacity-50">·</span>
+      <span className="hidden sm:inline opacity-50">·</span>
       <span className="text-purple-300">{windowText}</span>
     </div>
   );
@@ -203,11 +203,19 @@ export function HitTierLabel({ feedback }) {
 }
 
 /* ─── Journey Timer ─── */
+// The clock grows at ×3, but never past a 360px phone's card: the size is
+// capped by the viewport width, a little more with a third minutes digit.
+export function journeyClockFontSize({ multiplier, active, minutesDigits = 2 }) {
+  const base = active && multiplier >= 3 ? 'clamp(4rem, 12vw, 10rem)' : 'clamp(3.5rem, 10vw, 8rem)';
+  return `min(${base}, ${minutesDigits > 2 ? 14 : 15}vw)`;
+}
+
 // `pulse` is the hit feedback (a pulse per hit unless motion is reduced);
 // `shake` is true while a life-lost flash shows (never with reduced motion).
 export function JourneyTimer({ multiplier, active, pulse = null, shake = false }) {
   const elapsedMs = useTimerStore(state => state.elapsedMs);
   const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
+  const fontSize = journeyClockFontSize({ multiplier, active, minutesDigits: minutes.length });
   const intensity = Math.min((multiplier - 1) / 4, 1);
   const color = multiplier >= 4
     ? '#c084fc' : multiplier >= 3
@@ -222,9 +230,9 @@ export function JourneyTimer({ multiplier, active, pulse = null, shake = false }
     <div className="select-none" data-testid="journey-clock-fx" style={{ animation }}>
       <div
         data-testid="journey-clock"
-        className="flex items-baseline justify-center font-display tracking-tight transition-all duration-300"
+        className="flex items-baseline justify-center min-w-0 whitespace-nowrap font-display tracking-tight transition-all duration-300"
         style={{
-          fontSize: active && multiplier >= 3 ? 'clamp(4rem, 12vw, 10rem)' : 'clamp(3.5rem, 10vw, 8rem)',
+          fontSize,
           color,
           textShadow: `0 0 ${15 + intensity * 25}px ${color}`,
         }}

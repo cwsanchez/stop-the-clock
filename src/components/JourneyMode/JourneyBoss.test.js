@@ -375,3 +375,21 @@ test('the offer states the risk, and an unbeaten special boss escapes with a ban
   expect(mockSounds.playBossEscape).toHaveBeenCalledTimes(1);
   expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
 });
+
+test('360px HUD: labels never wrap and the clock is capped by the viewport width', () => {
+  beginJourney();
+  const endRun = screen.getByRole('button', { name: /end run/i });
+  expect(endRun.className).toMatch(/whitespace-nowrap/);
+  expect(screen.getByRole('button', { name: /^pause$/i }).className).toMatch(/whitespace-nowrap/);
+  expect(screen.getByTestId('journey-tempo').className).toMatch(/whitespace-nowrap/);
+  const clock = screen.getByTestId('journey-clock');
+  expect(clock.className).toMatch(/whitespace-nowrap/);
+  expect(clock.className).toMatch(/min-w-0/);
+
+  // jsdom drops CSS min(), so check the size rule itself: 15vw (14vw with
+  // 3-digit minutes) is ~54px at 360px, which fits "00:00:00" in the card.
+  const { journeyClockFontSize } = require('./JourneyHud');
+  expect(journeyClockFontSize({ multiplier: 5, active: true })).toBe('min(clamp(4rem, 12vw, 10rem), 15vw)');
+  expect(journeyClockFontSize({ multiplier: 1, active: true })).toBe('min(clamp(3.5rem, 10vw, 8rem), 15vw)');
+  expect(journeyClockFontSize({ multiplier: 3, active: true, minutesDigits: 3 })).toMatch(/, 14vw\)$/);
+});
