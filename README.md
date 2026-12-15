@@ -119,8 +119,11 @@ finalScore     = (rawScore + bossBonus + objectiveBonus) × max(efficiency, 0.01
 - **Per-User Scores** — High score + best streak saved per mode in Supabase
 - **Precision Timer** — `requestAnimationFrame` display + inputs judged on exact `performance.now()` at the moment of input
 - **Offline Play** — no backend required; Supabase only adds accounts + leaderboards
+- **Local Progress** — offline / guest best score and current + best streak per mode saved on the device (`localStorage` key `stc:v1:progress`)
+- **Press Readout** — after a Classic / Weenie stop, shows how far off :00 you were ("Early by 0.03s", "Late by 0.02s", "Perfect")
 - **Dark Neon Theme** — Glowing timer, neon accents, parallax backgrounds
-- **Sound Effects** — Oscillator-based chimes for success, fail, new-best, multiplier bumps
+- **Sound Effects** — Oscillator-based chimes for success, fail, new-best, multiplier bumps; mute toggle in the header (remembered)
+- **Reduced Motion** — honours the OS "reduce motion" setting: no clock shake, confetti or large movement
 - **Confetti** — Canvas Confetti particle explosions on personal bests and boss defeats
 - **Responsive** — Fully playable on mobile and desktop
 - **Smooth Animations** — Framer Motion throughout
@@ -383,7 +386,7 @@ Edit the `POWERUPS` array in `src/stores/useJourneyStore.js`:
 | What | File | Default |
 |---|---|---|
 | Rate limit between submits | `useLeaderboardStore.js` | `5 000 ms` |
-| Fetch timeout | `useLeaderboardStore.js` | `5 000 ms` |
+| Fetch timeout | `useLeaderboardStore.js` | `8 000 ms` (`FETCH_TIMEOUT_MS`) |
 | Max retries | `useLeaderboardStore.js` | `2` |
 | Auto-refresh interval | `useLeaderboardStore.js` | `30 000 ms` |
 

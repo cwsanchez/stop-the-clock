@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import useSettingsStore from '../stores/useSettingsStore';
 
 let audioCtx = null;
 
@@ -13,6 +14,7 @@ export default function useSound() {
   const lastPlayedRef = useRef(0);
 
   const playTone = useCallback((frequency, duration, type = 'sine', volume = 0.15) => {
+    if (useSettingsStore.getState().muted) return;
     const now = Date.now();
     if (now - lastPlayedRef.current < 100) return;
     lastPlayedRef.current = now;
@@ -38,6 +40,7 @@ export default function useSound() {
   }, []);
 
   const playToneImmediate = useCallback((frequency, duration, type = 'sine', volume = 0.15) => {
+    if (useSettingsStore.getState().muted) return;
     try {
       const ctx = getAudioContext();
       const oscillator = ctx.createOscillator();

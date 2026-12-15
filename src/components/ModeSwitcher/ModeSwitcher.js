@@ -4,6 +4,7 @@ import { Flame, Baby, Zap, Swords } from 'lucide-react';
 import useGameStore from '../../stores/useGameStore';
 import useTimerStore from '../../stores/useTimerStore';
 import useJourneyStore from '../../stores/useJourneyStore';
+import { blurAfterPointerClick } from '../../utils/motion';
 
 const MODES = [
   { key: 'classic', label: 'Classic', icon: Flame, color: 'text-neon-cyan' },
@@ -69,7 +70,12 @@ export default function ModeSwitcher() {
         {MODES.map(({ key, label, icon: Icon, color }) => (
           <button
             key={key}
-            onClick={() => handleSwitch(key)}
+            onClick={(e) => {
+              // Don't let the clicked tab keep focus: the next Space / Enter
+              // should press Start, not re-activate this tab.
+              blurAfterPointerClick(e);
+              handleSwitch(key);
+            }}
             disabled={disabled}
             className={`relative z-10 flex flex-1 sm:min-w-[8rem] justify-center items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl font-mono text-sm uppercase tracking-wider transition-all duration-300 disabled:cursor-not-allowed ${
               mode === key ? color : 'text-gray-500 hover:text-gray-300'

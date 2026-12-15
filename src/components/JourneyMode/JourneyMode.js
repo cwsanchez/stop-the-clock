@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import confetti from 'canvas-confetti';
 import { Swords, Heart, Zap, Shield, Play } from 'lucide-react';
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
 import useJourneyStore, { POWERUPS, OBJECTIVES, SPECIAL_BOSSES } from '../../stores/useJourneyStore';
@@ -9,6 +8,7 @@ import useAuthStore from '../../stores/useAuthStore';
 import useSound from '../../hooks/useSound';
 import { formatTime } from '../../utils/formatTime';
 import { pressHandlers } from '../../utils/pressHandlers';
+import { fireConfetti as confetti } from '../../utils/motion';
 import JourneyEndScreen from './JourneyEndScreen';
 import JourneyRulesPanel from './JourneyRulesPanel';
 

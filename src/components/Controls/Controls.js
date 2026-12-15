@@ -5,6 +5,7 @@ import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
 import useAuthStore from '../../stores/useAuthStore';
 import { pressHandlers } from '../../utils/pressHandlers';
+import { supabaseConfigured } from '../../lib/supabaseClient';
 
 function ActionButton({ onClick, icon: Icon, label, variant = 'default', disabled = false, size = 'normal', onPress, primary = false }) {
   const variants = {
@@ -100,7 +101,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
           <ActionButton onClick={onSubmit} icon={Trophy} label="Submit Score" variant="submit" />
         )}
 
-        {!user && !feverRunActive && (
+        {supabaseConfigured && !user && !feverRunActive && (
           <p className="w-full text-center text-xs text-gray-600 font-mono mt-2">
             Sign in to save scores & compete on the leaderboard
           </p>
@@ -154,7 +155,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
         </>
       )}
 
-      {!user && phase !== 'running' && !feverRunActive && (
+      {supabaseConfigured && !user && phase !== 'running' && !feverRunActive && (
         <p className="w-full text-center text-xs text-gray-600 font-mono mt-2">
           Sign in to save scores & compete on the leaderboard
         </p>

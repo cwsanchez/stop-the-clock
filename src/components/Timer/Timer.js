@@ -210,20 +210,14 @@ export default function Timer() {
           }
           transition={{ duration: 0.3 }}
         >
-          <div className="relative overflow-hidden">
-            <AnimatePresence mode="popLayout">
-              <motion.span
-                key={centiseconds}
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                exit={{ y: -20, opacity: 0 }}
-                transition={{ duration: 0.1 }}
-                className="inline-block tabular-nums"
-              >
-                {centiseconds}
-              </motion.span>
-            </AnimatePresence>
-          </div>
+          {/*
+            Centiseconds change every 10ms, faster than any transition can
+            finish, so animating each value stacks half-faded copies and
+            blurs the digits. Render them as plain static text instead.
+          */}
+          <span className="inline-block tabular-nums" data-testid="timer-centiseconds">
+            {centiseconds}
+          </span>
           <span className="text-xs text-gray-500 uppercase tracking-widest mt-1 font-mono">
             cs
           </span>
