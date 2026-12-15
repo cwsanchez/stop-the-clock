@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import {
-  judgePress, classifyPress, getJourneyTolerance, getMaxTempoLevel, journeyFinalScore, shouldDecay,
+  judgePress, classifyPress, getJourneyTolerance, getMaxTempoLevel, journeyScoreBreakdown, shouldDecay,
 } from '../game/judge';
 
 // Journey tuning. The rules panel and in-game text read these, so the
@@ -9,6 +9,8 @@ export const STARTING_LIVES = 5;
 export const INACTIVITY_PENALTY_MS = 5000; // no hit for this long costs a life
 export const BOSS_SPAWN_DELAY_MS = 15000; // after the run starts / a boss falls
 export const SPECIAL_BOSS_POINT_FACTOR = 3;
+export const BOSS_DEFEAT_POINTS = 50; // flat bonus per mini-boss defeated
+export const OBJECTIVE_BONUS_MAX = 150; // all three objectives complete
 export const SPECIAL_BOSS_DURATION_MS = 60000;
 export const LICH_KING_STREAK = 10; // hits in a row that beat the Lich King
 export const PHANTOM_LORD_HITS = 8; // hits on .50 that beat the Phantom Lord
@@ -80,6 +82,13 @@ export function getBossTimeLimitMs(boss, requirement) {
   return requirement * perStep + BOSS_TIME_SLACK_MS;
 }
 
+// Each objective is worth an equal share of OBJECTIVE_BONUS_MAX, in
+// proportion to how far it got (capped at done).
+export function getObjectiveBonus(progress) {
+  const share = OBJECTIVES.reduce((sum, o) => sum + Math.min((progress[o.id] || 0) / o.target, 1), 0);
+  return (share / OBJECTIVES.length) * OBJECTIVE_BONUS_MAX;
+}
+
 function getBossObjectiveDesc(boss, requirement) {
   switch (boss.objective) {
     case 'chainHit': return `Chain ${requirement} hits!`;
@@ -100,7 +109,9 @@ const INITIAL_STATE = {
   currentMultiplier: 1,
   perfectStreak: 0,
   totalHits: 0,
-  journeyScore: 0,
+  journeyScore: 0, // everything scored so far: hit points + boss bonuses
+  bossBonus: 0, // the part of journeyScore that came from boss defeats
+  scoreBreakdown: null, // journeyScoreBreakdown() at the end of the run
   currentBoss: null,
   bossProgress: 0,
   bossesDefeated: 0,
@@ -296,20 +307,17 @@ const useJourneyStore = create((set, get) => ({
   },
 
   endJourney: (elapsedMs) => {
-    const { journeyScore, totalHits, journeyStartMs, bossesDefeated, powerUpsCollected, difficulty } = get();
+    const { journeyScore, bossBonus, totalHits, journeyStartMs, bossesDefeated, powerUpsCollected, difficulty } = get();
     const totalMs = elapsedMs - journeyStartMs;
     const totalSecs = Math.max(totalMs / 1000, 0.1);
     const efficiency = totalHits / totalSecs;
 
-    const objPowerUpPct = Math.min(powerUpsCollected / OBJECTIVES[0].target, 1);
-    const objHitsPct = Math.min(totalHits / OBJECTIVES[1].target, 1);
-    const objBossesPct = Math.min(bossesDefeated / OBJECTIVES[2].target, 1);
-    const objectiveBonus = (objPowerUpPct + objHitsPct + objBossesPct) / 3 * 150;
-
-    // journeyScore already holds each boss's +50 (added in defeatBoss).
-    const finalScore = journeyFinalScore({
-      rawScore: journeyScore,
-      objectiveBonus,
+    // journeyScore holds hit points plus each boss's flat bonus; the
+    // breakdown shows them apart.
+    const scoreBreakdown = journeyScoreBreakdown({
+      rawScore: journeyScore - bossBonus,
+      bossBonus,
+      objectiveBonus: getObjectiveBonus({ powerUps: powerUpsCollected, hits: totalHits, bosses: bossesDefeated }),
       efficiency,
       difficulty,
     });
@@ -318,7 +326,8 @@ const useJourneyStore = create((set, get) => ({
       journeyActive: false,
       journeyEnded: true,
       totalSeconds: totalSecs,
-      finalScore,
+      finalScore: scoreBreakdown.final,
+      scoreBreakdown,
       efficiency,
     });
   },
@@ -371,13 +380,13 @@ const useJourneyStore = create((set, get) => ({
     return null;
   },
 
-  // Defeats the current boss once: +50 points, +1 multiplier, and the tempo
+  // Defeats the current boss once: +BOSS_DEFEAT_POINTS, +1 multiplier, and the tempo
   // rises one level (the hit window narrows). Hits during the 2 s defeat
   // animation can't defeat it again. Returns the boss, or null if there was
   // nothing to defeat.
   defeatBoss: () => {
     const {
-      currentBoss, bossesDefeated, currentMultiplier, journeyScore, bossDefeatedAnimation, tempoLevel, difficulty,
+      currentBoss, bossesDefeated, currentMultiplier, journeyScore, bossBonus, bossDefeatedAnimation, tempoLevel, difficulty,
     } = get();
     if (!currentBoss || bossDefeatedAnimation) return null;
 
@@ -387,7 +396,8 @@ const useJourneyStore = create((set, get) => ({
       tempoLevel: Math.min(tempoLevel + 1, getMaxTempoLevel(difficulty)),
       bossDefeatedAnimation: true,
       currentMultiplier: bonusMultiplier,
-      journeyScore: journeyScore + 50,
+      journeyScore: journeyScore + BOSS_DEFEAT_POINTS,
+      bossBonus: bossBonus + BOSS_DEFEAT_POINTS,
       bossesDefeated: bossesDefeated + 1,
       bossDeadline: 0,
       bossSpawnTime: Date.now() + BOSS_SPAWN_DELAY_MS,

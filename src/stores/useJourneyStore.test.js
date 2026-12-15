@@ -1,5 +1,5 @@
 import useJourneyStore, {
-  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs,
+  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, BOSS_DEFEAT_POINTS, getObjectiveBonus, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs,
 } from './useJourneyStore';
 import useGameStore from './useGameStore';
 import { TEMPO_TOLERANCE_CS } from '../game/judge';
@@ -98,6 +98,26 @@ describe('mini-boss defeat', () => {
     // Objective bonus: hits 3/60, bosses 1/4, power-ups 0/6.
     const objectiveBonus = ((3 / 60) + (1 / 4)) / 3 * 150;
     expect(store().finalScore).toBeCloseTo((54.5 + objectiveBonus) * 1.5, 2);
+  });
+
+  test('the end-of-run breakdown is the score: its steps add up to finalScore', () => {
+    giveChainBoss(3);
+    hitEverySecond(1, 3);
+    useJourneyStore.setState({ powerUpsCollected: 2 });
+    store().journeyPress(5300); // a miss, so efficiency is not 1
+    hitEverySecond(6, 9);
+    store().endJourney(9500);
+
+    const b = store().scoreBreakdown;
+    expect(b.bossBonus).toBe(BOSS_DEFEAT_POINTS);
+    expect(b.rawScore + b.bossBonus).toBeCloseTo(store().journeyScore, 10);
+    expect(b.objectiveBonus).toBeCloseTo(getObjectiveBonus({ powerUps: 2, hits: 7, bosses: 1 }), 10);
+    expect(b.subtotal).toBeCloseTo(b.rawScore + b.bossBonus + b.objectiveBonus, 10);
+    expect(b.efficiency).toBeCloseTo(7 / 9.5, 10);
+    expect(b.afterEfficiency).toBeCloseTo(b.subtotal * b.efficiency, 10);
+    expect(b.difficultyMultiplier).toBe(1.5);
+    expect(b.final).toBeCloseTo(b.afterEfficiency * b.difficultyMultiplier, 2);
+    expect(store().finalScore).toBe(b.final);
   });
 
   test('the defeating hit reports the defeat synchronously', () => {

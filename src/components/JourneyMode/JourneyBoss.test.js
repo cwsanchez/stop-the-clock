@@ -216,3 +216,28 @@ test('the click that destroys the last reaper orb needed celebrates', () => {
   expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
   expect(confetti).toHaveBeenCalled();
 });
+
+test('the end screen shows the breakdown the final score was computed from', () => {
+  beginJourney();
+  setBoss(boss('sentinel'), 2);
+  advanceClockTo(1000);
+  fireEvent.click(hitButton());
+  advanceClockTo(2000);
+  fireEvent.click(hitButton()); // defeats the boss
+  advanceClockTo(3300);
+  fireEvent.click(hitButton()); // a miss
+  advanceClockTo(4000);
+  act(() => {
+    journey().endJourney(getElapsedNow());
+  });
+
+  const b = journey().scoreBreakdown;
+  const table = screen.getByTestId('journey-score-breakdown');
+  const values = Array.from(table.querySelectorAll('tr td:last-child')).map((td) => td.textContent);
+  expect(values).toEqual([b.rawScore, b.bossBonus, b.objectiveBonus, b.subtotal, b.afterEfficiency, b.final]
+    .map((n) => n.toFixed(2)));
+  expect(table.textContent).toMatch(/Boss bonus \(1 × 50\)/);
+  expect(table.textContent).toMatch(/Efficiency 50\.0%/);
+  expect(table.textContent).toMatch(/Normal ×1\.5/);
+  expect(b.final).toBe(journey().finalScore);
+});
