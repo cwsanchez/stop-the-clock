@@ -5,7 +5,7 @@ jest.mock('../../hooks/useSound', () => {
   const mockSounds = {};
   ['playSuccess', 'playFail', 'playNewBest', 'playFeverHit', 'playFeverPerfect',
     'playMultiplierChime', 'playFeverEnd', 'playLifeLost', 'playBossDefeat',
-    'playPowerUp', 'playShieldBreak'].forEach((name) => { mockSounds[name] = jest.fn(); });
+    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape'].forEach((name) => { mockSounds[name] = jest.fn(); });
   return { __esModule: true, default: () => mockSounds, mockSounds };
 });
 
@@ -292,7 +292,7 @@ describe('power-up slots', () => {
     expect(isEffectOn(journey(), 'doublePoints')).toBe(true);
     expect(isEffectOn(journey(), 'shield')).toBe(true);
     expect(journey()).toMatchObject({ lives: 5, totalHits: 0, lastJudgedWindow: null });
-    expect(mockSounds.playPowerUp).toHaveBeenCalledTimes(2);
+    expect(mockSounds.playPowerUpUse).toHaveBeenCalledTimes(2);
     expect(slotButton(1)).toBeDisabled();
 
     advanceClockTo(2000);

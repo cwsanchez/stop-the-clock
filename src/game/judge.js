@@ -71,6 +71,29 @@ export function getWindowId(pressMs, targetCs = 0) {
   return 2 * Math.round((pressMs - half * 500) / 1000) + half;
 }
 
+// Milliseconds from the start of the target centisecond, in [-500, 500):
+// negative is early, 0–9 is on the target centisecond, 10+ is late.
+export function getPressOffsetMs(pressMs, targetCs = 0) {
+  const fromTarget = (((pressMs - targetCs * 10) % 1000) + 1000) % 1000; // [0, 1000)
+  return fromTarget >= 500 ? fromTarget - 1000 : fromTarget;
+}
+
+// Hit quality, for feedback only (scoring never reads it):
+//   PERFECT  the target centisecond itself (the hit that grows the multiplier)
+//   GREAT    off it by at most HIT_TIER_GREAT_FRACTION of the window's reach
+//   GOOD     anywhere else inside the window
+// The fraction is of the current hit window, so the tiers narrow with tempo.
+export const HIT_TIERS = { PERFECT: 'perfect', GREAT: 'great', GOOD: 'good' };
+export const HIT_TIER_GREAT_FRACTION = 0.5;
+
+// The tier of a hit `offsetMs` (getPressOffsetMs) from the target, judged
+// with a window of `toleranceCs`. Only meaningful for presses that hit.
+export function getHitTier(offsetMs, toleranceCs) {
+  if (offsetMs >= 0 && offsetMs < 10) return HIT_TIERS.PERFECT;
+  const off = offsetMs < 0 ? -offsetMs : offsetMs - 9; // ms outside the target cs
+  return off <= HIT_TIER_GREAT_FRACTION * toleranceCs * 10 ? HIT_TIERS.GREAT : HIT_TIERS.GOOD;
+}
+
 // 'perfect' (exactly on target), 'near' (within tolerance) or 'miss'.
 //
 // Worked in milliseconds from the target: the target centisecond is
@@ -79,8 +102,7 @@ export function getWindowId(pressMs, targetCs = 0) {
 // centisecond is within N of the target". A fractional N (Journey's tempo
 // table uses half steps) narrows the window by 5 ms a side per half step.
 export function classifyPress(pressMs, toleranceCs, targetCs = 0) {
-  const fromTarget = (((pressMs - targetCs * 10) % 1000) + 1000) % 1000; // [0, 1000)
-  const offset = fromTarget >= 500 ? fromTarget - 1000 : fromTarget; // [-500, 500)
+  const offset = getPressOffsetMs(pressMs, targetCs);
   if (offset >= 0 && offset < 10) return 'perfect';
   if (offset >= -toleranceCs * 10 && offset < toleranceCs * 10 + 10) return 'near';
   return 'miss';
@@ -107,7 +129,8 @@ export function shouldDecay(msSinceLastHit) {
 //              nothing changes
 //   'miss'     outside the window; multiplier/streak are what an unprotected
 //              miss leaves (1 / 0)
-//   'hit'      inside the window; `points` earned, new multiplier/streak
+//   'hit'      inside the window; `points` earned, new multiplier/streak,
+//              and the cosmetic `offsetMs` / `tier` (see getHitTier)
 export function judgePress({
   pressMs,
   lastHitMs,
@@ -147,6 +170,7 @@ export function judgePress({
     };
   }
 
+  const offsetMs = getPressOffsetMs(pressMs, targetCs);
   const decayed = multiplier > 1 && shouldDecay(pressMs - lastHitMs);
   const baseMultiplier = decayed ? 1 : multiplier;
   const baseStreak = decayed ? 0 : perfectStreak;
@@ -157,6 +181,8 @@ export function judgePress({
     windowId,
     isPerfect,
     decayed,
+    offsetMs, // see getPressOffsetMs
+    tier: getHitTier(offsetMs, toleranceCs), // cosmetic
     points: baseMultiplier * pointFactor,
     // The multiplier the hit was scored at (after any decay).
     oldMultiplier: baseMultiplier,

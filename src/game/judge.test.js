@@ -13,6 +13,10 @@ import {
   JOURNEY_TOLERANCE_CS,
   DIFFICULTY_SCORE_MULTIPLIERS,
   FEVER_TOLERANCE_CS,
+  getPressOffsetMs,
+  getHitTier,
+  HIT_TIERS,
+  HIT_TIER_GREAT_FRACTION,
 } from './judge';
 
 // A fresh run started at 0 ms with nothing judged yet.
@@ -285,5 +289,38 @@ describe('classifyPress in milliseconds', () => {
     expect(classifyPress(5055, 4.5)).toBe('miss');
     expect(classifyPress(4955, 4.5)).toBe('near');
     expect(classifyPress(4954.9, 4.5)).toBe('miss');
+  });
+});
+
+describe('hit tiers (cosmetic)', () => {
+  test('the offset is signed: early is negative, the target centisecond is 0–9', () => {
+    expect(getPressOffsetMs(4980)).toBe(-20);
+    expect(getPressOffsetMs(5000)).toBe(0);
+    expect(getPressOffsetMs(5034)).toBe(34);
+    expect(getPressOffsetMs(5490, 50)).toBe(-10);
+  });
+
+  test('PERFECT is the scoring-perfect centisecond; GREAT/GOOD split the rest of the window', () => {
+    const tol = 5; // ±5 cs reaches 50 ms past the target centisecond
+    const greatMs = HIT_TIER_GREAT_FRACTION * tol * 10; // 25 ms
+    expect(getHitTier(0, tol)).toBe(HIT_TIERS.PERFECT);
+    expect(getHitTier(9, tol)).toBe(HIT_TIERS.PERFECT);
+    expect(getHitTier(-greatMs, tol)).toBe(HIT_TIERS.GREAT);
+    expect(getHitTier(-greatMs - 1, tol)).toBe(HIT_TIERS.GOOD);
+    expect(getHitTier(9 + greatMs, tol)).toBe(HIT_TIERS.GREAT);
+    expect(getHitTier(10 + greatMs, tol)).toBe(HIT_TIERS.GOOD);
+    expect(getHitTier(-50, tol)).toBe(HIT_TIERS.GOOD);
+  });
+
+  test('the tiers narrow with the window', () => {
+    expect(getHitTier(-15, 5)).toBe(HIT_TIERS.GREAT);
+    expect(getHitTier(-15, 2)).toBe(HIT_TIERS.GOOD);
+  });
+
+  test('judgePress reports the tier of a hit and scores every tier the same', () => {
+    const at = (pressMs) => judgePress({ ...fresh, pressMs, toleranceCs: 5 });
+    expect(at(1004)).toMatchObject({ tier: 'perfect', offsetMs: 4, points: 1, isPerfect: true });
+    expect(at(990)).toMatchObject({ tier: 'great', offsetMs: -10, points: 1, isPerfect: false });
+    expect(at(1045)).toMatchObject({ tier: 'good', offsetMs: 45, points: 1, isPerfect: false });
   });
 });

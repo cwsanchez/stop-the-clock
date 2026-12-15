@@ -11,7 +11,7 @@ import useJourneyGame from './useJourneyGame';
 import { PauseControls, PauseDialog, EndRunConfirm } from './PauseOverlay';
 import {
   JourneyBackground, LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
-  JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD,
+  JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD, HitTierLabel,
 } from './JourneyHud';
 import { PowerUpIndicator, FloatingTarget, PowerUpSlots } from './PowerUps';
 import {
@@ -37,7 +37,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
   const {
-    shieldFlash, lifeLostFlash, escapedBoss,
+    shieldFlash, lifeLostFlash, escapedBoss, hitFeedback, multiplierBumps,
     handleStart, handleHit, handleCollectTarget, handleUsePowerUp, handleClickBossOrb, handleClickReaperOrb, handleReset,
     frozen, paused, confirmingEnd, pause, resume, requestEndRun, cancelEndRun, confirmEndRun,
     acceptOffer, declineOffer,
@@ -92,7 +92,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
           {journeyActive && <PauseControls onPause={pause} onEndRun={requestEndRun} />}
         </div>
         <div className="flex flex-col items-end gap-2">
-          <MultiplierHUD multiplier={currentMultiplier} />
+          <MultiplierHUD multiplier={currentMultiplier} bumps={multiplierBumps} />
           <TempoHUD difficulty={difficulty} level={tempoLevel} />
           {journeyActive && <PowerUpSlots slots={powerUpSlots} onUse={handleUsePowerUp} />}
           {POWERUPS.map((p) => (
@@ -144,10 +144,13 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         <JourneyTimer
           multiplier={currentMultiplier}
           active={journeyActive}
+          pulse={hitFeedback}
+          shake={lifeLostFlash}
         />
+        {journeyActive && <HitTierLabel feedback={hitFeedback} />}
 
         {journeyActive && (
-          <p className="text-sm font-mono tracking-wide mt-3 text-purple-300/70">
+          <p className="text-sm font-mono tracking-wide mt-2 text-purple-300/70">
             {currentMultiplier >= 4
               ? 'COSMIC POWER! Keep going! ✨'
               : currentMultiplier >= 3

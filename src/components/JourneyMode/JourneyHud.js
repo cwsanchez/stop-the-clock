@@ -4,7 +4,7 @@ import { Heart, Zap } from 'lucide-react';
 import useTimerStore from '../../stores/useTimerStore';
 import { OBJECTIVES, STARTING_LIVES } from '../../stores/useJourneyStore';
 import { formatTime, csToSeconds } from '../../utils/formatTime';
-import { getJourneyTolerance, getMaxTempoLevel } from '../../game/judge';
+import { getJourneyTolerance, getMaxTempoLevel, HIT_TIERS } from '../../game/judge';
 
 // Journey's heads-up display: background, lives, multiplier, clock,
 // objective bars, bottom stats and the hit/shield flashes.
@@ -74,12 +74,17 @@ export function LivesDisplay({ lives, maxLives = STARTING_LIVES }) {
 }
 
 /* ─── Multiplier Display ─── */
-export function MultiplierHUD({ multiplier }) {
+// `bumps` counts step-ups (0 with reduced motion): each one restarts a glow.
+export function MultiplierHUD({ multiplier, bumps = 0 }) {
   const color = multiplier >= 5 ? '#c084fc' : multiplier >= 4 ? '#a855f7' : multiplier >= 3 ? '#8b5cf6' : multiplier >= 2 ? '#7c3aed' : '#9ca3af';
   const intensity = Math.min((multiplier - 1) / 4, 1);
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div
+      data-testid="journey-multiplier"
+      className="flex items-center gap-1.5"
+      style={bumps ? { animation: `journey-glow-step-${bumps % 2} 0.6s ease-out` } : undefined}
+    >
       <Zap size={14} style={{ color }} />
       <span
         className="text-lg font-display tabular-nums transition-all duration-200"
@@ -161,8 +166,46 @@ export function ObjectiveProgress({ powerUpsCollected, totalHits, bossesDefeated
   );
 }
 
+/* ─── Hit tier label ─── */
+const TIER_STYLE = {
+  [HIT_TIERS.PERFECT]: { label: 'PERFECT', color: '#fde047' },
+  [HIT_TIERS.GREAT]: { label: 'GREAT', color: '#4ade80' },
+  [HIT_TIERS.GOOD]: { label: 'GOOD', color: '#a5b4fc' },
+};
+
+// The last hit's tier and how far off it was ("GREAT · 12ms early"). It
+// keeps its row's height so nothing below jumps; with motion it pops in.
+export function HitTierLabel({ feedback }) {
+  const style = feedback && TIER_STYLE[feedback.tier];
+  let offset = '';
+  if (style && feedback.tier !== HIT_TIERS.PERFECT) {
+    const early = feedback.offsetMs < 0;
+    offset = ` · ${early ? -feedback.offsetMs : feedback.offsetMs - 9}ms ${early ? 'early' : 'late'}`;
+  }
+  return (
+    <div className="h-5 mt-1 flex items-center justify-center" aria-live="polite">
+      {style && (
+        <span
+          key={feedback.n}
+          data-testid="hit-tier"
+          className="text-xs font-display uppercase tracking-wider whitespace-nowrap"
+          style={{
+            color: style.color,
+            textShadow: `0 0 8px ${style.color}`,
+            animation: feedback.motion ? 'journey-tier-pop 0.25s ease-out' : undefined,
+          }}
+        >
+          {style.label}{offset}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /* ─── Journey Timer ─── */
-export function JourneyTimer({ multiplier, active }) {
+// `pulse` is the hit feedback (a pulse per hit unless motion is reduced);
+// `shake` is true while a life-lost flash shows (never with reduced motion).
+export function JourneyTimer({ multiplier, active, pulse = null, shake = false }) {
   const elapsedMs = useTimerStore(state => state.elapsedMs);
   const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
   const intensity = Math.min((multiplier - 1) / 4, 1);
@@ -171,8 +214,12 @@ export function JourneyTimer({ multiplier, active }) {
       ? '#a855f7' : multiplier >= 2
         ? '#8b5cf6' : '#c4b5fd';
 
+  let animation;
+  if (shake) animation = 'journey-shake 0.35s ease-in-out';
+  else if (pulse?.motion) animation = `journey-hit-pulse-${pulse.n % 2} 0.2s ease-out`;
+
   return (
-    <div className="select-none">
+    <div className="select-none" data-testid="journey-clock-fx" style={{ animation }}>
       <div
         data-testid="journey-clock"
         className="flex items-baseline justify-center font-display tracking-tight transition-all duration-300"

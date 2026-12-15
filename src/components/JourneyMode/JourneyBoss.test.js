@@ -5,7 +5,7 @@ jest.mock('../../hooks/useSound', () => {
   const mockSounds = {};
   ['playSuccess', 'playFail', 'playNewBest', 'playFeverHit', 'playFeverPerfect',
     'playMultiplierChime', 'playFeverEnd', 'playLifeLost', 'playBossDefeat',
-    'playPowerUp', 'playShieldBreak'].forEach((name) => { mockSounds[name] = jest.fn(); });
+    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape'].forEach((name) => { mockSounds[name] = jest.fn(); });
   return { __esModule: true, default: () => mockSounds, mockSounds };
 });
 
@@ -152,6 +152,7 @@ test('a boss that runs out of time escapes with a flash and a sound', () => {
   expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId('life-lost-flash')).toBeInTheDocument();
   expect(screen.getByText(/the sentinel escaped/i)).toBeInTheDocument();
+  expect(mockSounds.playBossEscape).toHaveBeenCalledTimes(1);
 });
 
 test('the HUD shows the tempo level and window from the constants', () => {
@@ -269,4 +270,85 @@ test('during a boss fight the countdown is visible, in its own row above the clo
   const clockDigits = screen.getByTestId('journey-clock');
   expect(slot.compareDocumentPosition(clockDigits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(slot).not.toContainElement(clockDigits);
+});
+
+describe('hit feedback (juice)', () => {
+  const clockFx = () => screen.getByTestId('journey-clock-fx');
+  const setReducedMotion = (reduce) => {
+    window.matchMedia = jest.fn().mockImplementation((query) => ({
+      matches: reduce && query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  };
+  afterEach(() => { delete window.matchMedia; });
+
+  test('each hit shows its tier and offset, pulses the clock and plays the tier\'s tone', () => {
+    setReducedMotion(false);
+    beginJourney();
+    advanceClockTo(1000);
+    fireEvent.click(hitButton());
+    expect(screen.getByTestId('hit-tier')).toHaveTextContent(/^PERFECT$/);
+    expect(clockFx().style.animation).toMatch(/journey-hit-pulse/);
+    expect(mockSounds.playHitTier).toHaveBeenLastCalledWith('perfect', 1);
+
+    advanceClockTo(2000);
+    fireEvent.click(hitButton());
+    expect(mockSounds.playHitTier).toHaveBeenLastCalledWith('perfect', 2); // pitch climbs
+
+    advanceClockTo(2980);
+    fireEvent.click(hitButton());
+    expect(screen.getByTestId('hit-tier')).toHaveTextContent('GREAT · 20ms early');
+    expect(mockSounds.playHitTier).toHaveBeenLastCalledWith('great', 0);
+
+    advanceClockTo(4045);
+    fireEvent.click(hitButton());
+    expect(screen.getByTestId('hit-tier')).toHaveTextContent('GOOD · 36ms late');
+  });
+
+  test('the multiplier glows when it steps up', () => {
+    setReducedMotion(false);
+    beginJourney();
+    advanceClockTo(1000);
+    fireEvent.click(hitButton());
+    expect(screen.getByTestId('journey-multiplier').style.animation).toMatch(/journey-glow-step/);
+  });
+
+  test('a lost life shakes the clock, flashes red and buzzes once', () => {
+    setReducedMotion(false);
+    navigator.vibrate = jest.fn();
+    beginJourney();
+    advanceClockTo(1400);
+    fireEvent.click(hitButton());
+    expect(clockFx().style.animation).toMatch(/journey-shake/);
+    expect(screen.getByTestId('life-lost-flash')).toBeInTheDocument();
+    expect(navigator.vibrate).toHaveBeenCalledWith(40);
+    delete navigator.vibrate;
+  });
+
+  test('with reduced motion: labels and sounds, but no pulse, glow, shake, flash or confetti', () => {
+    setReducedMotion(true);
+    beginJourney();
+    setBoss(boss('sentinel'), 1);
+    advanceClockTo(1000);
+    fireEvent.click(hitButton());
+    expect(journey().bossesDefeated).toBe(1);
+    expect(screen.getByTestId('hit-tier')).toHaveTextContent('PERFECT');
+    expect(screen.getByTestId('hit-tier').style.animation).toBe('');
+    expect(clockFx().style.animation).toBe('');
+    expect(screen.getByTestId('journey-multiplier').style.animation).toBe('');
+    expect(mockSounds.playHitTier).toHaveBeenCalledWith('perfect', 1);
+    expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
+    expect(confetti).not.toHaveBeenCalled();
+
+    advanceClockTo(2400);
+    fireEvent.click(hitButton());
+    expect(journey().lives).toBe(4);
+    expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('life-lost-flash')).not.toBeInTheDocument();
+    expect(clockFx().style.animation).toBe('');
+  });
 });

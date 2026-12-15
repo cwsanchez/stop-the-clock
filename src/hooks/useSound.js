@@ -3,6 +3,9 @@ import useSettingsStore from '../stores/useSettingsStore';
 
 let audioCtx = null;
 
+// Journey: each perfect in a row plays a semitone higher, up to this many.
+export const HIT_PITCH_STREAK_CAP = 8;
+
 function getAudioContext() {
   if (!audioCtx) {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -133,7 +136,37 @@ export default function useSound() {
     setTimeout(() => playToneImmediate(200, 0.3, 'sawtooth', 0.06), 100);
   }, [playToneImmediate]);
 
+  // Journey hit, one tone per tier. PERFECT climbs with the perfect streak.
+  const playHitTier = useCallback((tier, perfectStreak = 0) => {
+    if (tier === 'perfect') {
+      const f = 880 * 2 ** (Math.min(perfectStreak, HIT_PITCH_STREAK_CAP) / 12);
+      playToneImmediate(f, 0.08, 'sine', 0.15);
+      setTimeout(() => playToneImmediate(f * 1.5, 0.14, 'sine', 0.12), 50);
+    } else if (tier === 'great') {
+      playToneImmediate(660, 0.1, 'sine', 0.11);
+      setTimeout(() => playToneImmediate(880, 0.1, 'sine', 0.08), 50);
+    } else {
+      playToneImmediate(523, 0.12, 'triangle', 0.1);
+    }
+  }, [playToneImmediate]);
+
+  // A power-up put to use: a quick upward sweep, unlike the storing chime.
+  const playPowerUpUse = useCallback(() => {
+    playToneImmediate(392, 0.06, 'square', 0.06);
+    setTimeout(() => playToneImmediate(784, 0.1, 'square', 0.06), 40);
+    setTimeout(() => playToneImmediate(1568, 0.16, 'sine', 0.1), 80);
+  }, [playToneImmediate]);
+
+  // A boss got away: a low thud.
+  const playBossEscape = useCallback(() => {
+    playToneImmediate(90, 0.35, 'sine', 0.25);
+    playToneImmediate(60, 0.3, 'triangle', 0.15);
+  }, [playToneImmediate]);
+
   return {
+    playHitTier,
+    playPowerUpUse,
+    playBossEscape,
     playSuccess,
     playFail,
     playNewBest,
