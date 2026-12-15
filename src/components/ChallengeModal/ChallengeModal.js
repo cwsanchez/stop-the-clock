@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldCheck } from 'lucide-react';
+import useFocusTrap from '../../hooks/useFocusTrap';
 
 function generateChallenge() {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -31,6 +32,10 @@ export default function ChallengeModal({ isOpen, onSuccess, onCancel }) {
       setResult(null);
     }
   }, [isOpen]);
+
+  const dialogRef = useRef(null);
+  // Escape cancels, until a letter is picked (the result is then on its way).
+  useFocusTrap(dialogRef, isOpen, { onEscape: selected ? undefined : onCancel });
 
   if (!isOpen || !challenge) return null;
 
@@ -63,6 +68,7 @@ export default function ChallengeModal({ isOpen, onSuccess, onCancel }) {
           />
 
           <motion.div
+            ref={dialogRef}
             initial={{ scale: 0.9, opacity: 0, y: 20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.9, opacity: 0, y: 20 }}

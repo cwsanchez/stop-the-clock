@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Mail, Lock, User, LogIn, UserPlus, Loader2, CheckCircle2 } from 'lucide-react';
 import useAuthStore from '../../stores/useAuthStore';
+import useFocusTrap from '../../hooks/useFocusTrap';
 
 export default function AuthModal() {
   const { showAuthModal, setShowAuthModal, signIn, signUp, authError, clearError } = useAuthStore();
@@ -11,6 +12,7 @@ export default function AuthModal() {
   const [displayName, setDisplayName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [signUpSuccess, setSignUpSuccess] = useState(false);
+  const dialogRef = useRef(null);
 
   const resetForm = () => {
     setEmail('');
@@ -24,6 +26,8 @@ export default function AuthModal() {
     setShowAuthModal(false);
     resetForm();
   };
+
+  useFocusTrap(dialogRef, showAuthModal, { onEscape: handleClose });
 
   const toggleMode = () => {
     setIsSignUp(!isSignUp);
@@ -58,6 +62,7 @@ export default function AuthModal() {
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={handleClose} />
 
           <motion.div
+            ref={dialogRef}
             initial={{ scale: 0.9, opacity: 0, y: 20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.9, opacity: 0, y: 20 }}
@@ -66,6 +71,7 @@ export default function AuthModal() {
           >
             <button
               onClick={handleClose}
+              aria-label="Close"
               className="absolute top-4 right-4 text-gray-500 hover:text-gray-300 transition-colors"
             >
               <X size={20} />

@@ -1,10 +1,16 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Zap } from 'lucide-react';
+import useFocusTrap from '../../hooks/useFocusTrap';
 import { SPECIAL_BOSS_POINT_FACTOR, SPECIAL_BOSS_DURATION_MS } from '../../stores/useJourneyStore';
 
 /* ─── Special Boss Offer Modal ─── */
+// The run is frozen while this is open. Focus starts on the dialog, not
+// Accept, so Space / Enter mashed as hits can't accept by accident; Tab
+// reaches the buttons. Escape does nothing: declining is a game decision.
 export default function SpecialBossOfferModal({ offer, onAccept, onDecline }) {
+  const ref = useRef(null);
+  useFocusTrap(ref, Boolean(offer), { initialFocus: 'container' });
   if (!offer) return null;
 
   return (
@@ -12,9 +18,12 @@ export default function SpecialBossOfferModal({ offer, onAccept, onDecline }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      ref={ref}
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+      aria-label={`${offer.name} challenge`}
+      tabIndex={-1}
+      className="outline-none fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
     >
       <motion.div
         initial={{ scale: 0.7, opacity: 0 }}

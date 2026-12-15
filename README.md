@@ -71,6 +71,8 @@ An endurance gauntlet with lives, difficulty tiers, progressive mini-bosses, run
 | Running (Classic/Weenie) | **Stop** (Space / Enter) | Attempt to stop at `:00` |
 | Running (Fever) | **HIT!** (Space / Enter) | Register a hit |
 | Running (Journey) | **HIT!** (Space / Enter) | Register a hit |
+| Running (Journey) | **Pause** (P) | Freeze the run; **Resume** (or P) carries on. Hiding the tab pauses too |
+| Running (Journey) | **End Run** | After a confirm, end the run with the score so far |
 | Success (Classic/Weenie) | **Chain** | Restart timer, keep streak |
 | Any stopped state | **Submit** | Push score to leaderboard |
 | Any stopped state | **Reset** | Clear score and restart |
@@ -116,7 +118,7 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 
 - **4 Game Modes** — Classic, Weenie Hut Jr, Fever, Journey
 - **Supabase Auth** — Email/password sign-up, guest mode for casual play
-- **Global Leaderboards** — Separate tab per mode (top 50 each), auto-refresh every 30 s
+- **Global Leaderboards** — Separate tab per mode (top 50 each). Fetched on load, after each submit, when the tab regains focus or becomes visible, and by a 60 s health check while the tab is visible
 - **Per-User Scores** — High score + best streak saved per mode in Supabase
 - **Precision Timer** — `requestAnimationFrame` display + inputs judged on exact `performance.now()` at the moment of input
 - **Offline Play** — no backend required; Supabase only adds accounts + leaderboards
@@ -143,7 +145,7 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 │  ├─────────┤               │
 │  │Classic/ │  Leaderboard  │  ← global rankings
 │  │Weenie/  │       │       │
-│  │Fever    │  ChallengeModal│ ← anti-cheat gate
+│  │Fever    │  ChallengeModal│ ← quick human check before submit
 │  │Journey  │               │
 │  └────┬────┘               │
 │       │                    │
@@ -307,15 +309,23 @@ src/
 │   ├── ModeSwitcher/ModeSwitcher.js # Mode toggle (Classic / Weenie / Fever / Journey)
 │   ├── UserHeader/UserHeader.js    # Auth status + sign in/out
 │   ├── AuthModal/AuthModal.js      # Email/password auth dialog
-│   ├── ChallengeModal/ChallengeModal.js # Anti-cheat gate before submit
+│   ├── ChallengeModal/ChallengeModal.js # Quick "what letter is this?" check before submit (not anti-cheat: scores aren't validated)
 │   ├── Leaderboard/Leaderboard.js  # Multi-tab global leaderboard
 │   ├── FeverRulesPanel/FeverRulesPanel.js
 │   ├── FeverEndScreen/FeverEndScreen.js
 │   ├── FeverParticles/FeverParticles.js
 │   └── JourneyMode/
-│       ├── JourneyMode.js          # Full Journey Mode UI + game loop
+│       ├── JourneyMode.js          # Journey layout (composes the pieces below)
+│       ├── useJourneyGame.js       # Game loop, power-up spawning, HIT / orb / End Run handlers
+│       ├── useJourneyPause.js      # Pause / resume (button, P key, hidden tab, offer modal)
+│       ├── JourneyHud.js           # Lives, multiplier, clock, objectives, stats, flashes
+│       ├── BossVisuals.js          # Mini-boss card + orbs, special-boss effects + banners
+│       ├── PowerUps.js             # Active power-up pill, floating power-up orbs
+│       ├── SpecialBossOfferModal.js
+│       ├── PauseOverlay.js         # Pause / End Run buttons, PAUSED and End Run dialogs
+│       ├── DifficultySelect.js
 │       ├── JourneyEndScreen.js     # Post-run stats & submit
-│       └── JourneyRulesPanel.js    # In-game rules tooltip
+│       └── JourneyRulesPanel.js    # In-game rules tooltip (numbers read from the constants)
 └── docs/
     └── JourneyMode.md              # Journey Mode deep-dive for developers
 ```
@@ -331,14 +341,14 @@ All gameplay constants live in a handful of files — no hunting required.
 | What | File | Detail |
 |---|---|---|
 | Hit tolerance (Classic/Weenie) | `src/utils/formatTime.js` | `isStopSuccess()` — Weenie tolerance = 5 cs, Classic = 0 |
-| Journey tolerance | `src/components/JourneyMode/JourneyMode.js` | `getTolerance()` — Easy 10, Normal 5, Insanity 0 |
-| Floating target collect window | `src/stores/useJourneyStore.js` | `collectTarget()` — `cs <= 10 \|\| cs >= 90` |
+| Journey tolerance | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` — Easy 10, Normal 5, Insanity 0 |
+| Floating target collect window | `src/stores/useJourneyStore.js` | `POWERUP_COLLECT_TOLERANCE_CS` — 10 (`cs <= 10 \|\| cs >= 90`) |
 
 ### Multipliers & Scoring
 
 | What | File | Detail |
 |---|---|---|
-| Multiplier step / cap | `useGameStore.js` (Fever) / `useJourneyStore.js` (Journey) | `+0.5` per perfect, max `5` |
+| Multiplier step / cap | `MULTIPLIER_STEP` / `MAX_MULTIPLIER` in `src/game/judge.js` (both modes) | `+0.5` per perfect, max `5` |
 | Fever final score | `useGameStore.js` → `endFeverRun()` | `feverTotal × efficiency` |
 | Journey final score | `journeyFinalScore()` in `src/game/judge.js` | `(score + objBonus) × max(eff, 0.01) × difficulty` (score already includes +50 per boss) |
 
@@ -346,16 +356,16 @@ All gameplay constants live in a handful of files — no hunting required.
 
 | What | Constant / Location | Default |
 |---|---|---|
-| Starting lives | `INITIAL_STATE.lives` in `useJourneyStore.js` | `5` |
-| Boss spawn interval | `startJourney()` / `defeatBoss()` in `useJourneyStore.js` | `15 000 ms` |
-| Boss difficulty ramp | `spawnBoss()` in `useJourneyStore.js` | `Math.floor(survivedSecs / 90)` |
-| Floating target spawn interval | `JourneyMode.js` → target spawn `useEffect` | `8 000 – 12 000 ms` |
+| Starting lives | `STARTING_LIVES` in `useJourneyStore.js` | `5` |
+| Boss spawn delay | `BOSS_SPAWN_DELAY_MS` in `useJourneyStore.js` | `15 000 ms` |
+| Boss difficulty ramp | `spawnBoss()` in `useJourneyStore.js` | `+1` every 90 s after 150 s: `survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0` |
+| Floating target spawn interval | `JourneyMode/useJourneyGame.js` → target spawn `useEffect` | `8 000 – 12 000 ms` |
 | Max simultaneous targets | `spawnFloatingTarget()` in `useJourneyStore.js` | `2` |
 | Target expiry | `spawnFloatingTarget()` in `useJourneyStore.js` | `6 000 ms` |
-| Inactivity penalty threshold | `JourneyMode.js` game loop | `5 000 ms` |
+| Inactivity penalty threshold | `INACTIVITY_PENALTY_MS` in `useJourneyStore.js` | `5 000 ms` |
 | Multiplier decay threshold | `DECAY_AFTER_MS` in `src/game/judge.js` (decided at hit time) | `1 500 ms` |
 | Boss defeat rewards | `defeatBoss()` in `useJourneyStore.js` | `+50 pts, multiplier +1` |
-| Objective targets | `OBJECTIVES` in `useJourneyStore.js` | 10 / 15 / 4 |
+| Objective targets | `OBJECTIVES` in `useJourneyStore.js` | 20 / 30 / 4 |
 | Power-up durations | `POWERUPS` array in `useJourneyStore.js` | 10 s / 15 s |
 
 ### Mini-Bosses
@@ -368,7 +378,7 @@ Edit the `MINI_BOSSES` array at the top of `src/stores/useJourneyStore.js`. Each
   name: 'The Sentinel',
   emoji: '👁️',
   objective: 'chainHit',        // 'chainHit' | 'orbCollect'
-  baseRequirement: 3,           // ramped +1 every 90s after 150s
+  baseRequirement: 3,           // +1 at 150 s survived, then +1 every 90 s
   minTime: 15,                  // seconds of survived time before this boss can appear
 }
 ```
@@ -389,7 +399,8 @@ Edit the `POWERUPS` array in `src/stores/useJourneyStore.js`:
 | Rate limit between submits | `useLeaderboardStore.js` | `5 000 ms` |
 | Fetch timeout | `useLeaderboardStore.js` | `8 000 ms` (`FETCH_TIMEOUT_MS`) |
 | Max retries | `useLeaderboardStore.js` | `2` |
-| Auto-refresh interval | `useLeaderboardStore.js` | `30 000 ms` |
+| Daily-reset countdown tick | `useLeaderboardStore.js` (module-level `setInterval`; updates the countdown only, fetches nothing) | `30 000 ms` |
+| Refetch / health check while visible | `App.js` health-probe effect | `60 000 ms` |
 
 ---
 
