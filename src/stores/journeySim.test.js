@@ -1,0 +1,160 @@
+import useJourneyStore from './useJourneyStore';
+
+// A seeded simulation of whole Journey runs, played through the real store:
+// tick() every 250 ms (as the game loop does) and journeyPress() for every
+// press. Date.now() and Math.random() are replaced for the run, so a seed
+// always plays out the same way.
+//
+// The "steady average player":
+// - presses once every second, aiming at :00, with a timing error drawn
+//   from a normal distribution (mean 0, SD `sigmaMs`);
+// - aims that press at a boss orb if one is on screen, else at a power-up
+//   orb if one is on screen (both count only on :00, like HIT);
+// - declines special-boss offers, never pauses, never mashes.
+// With SD 20 ms, a Normal player misses about 1 press in 130 at the start
+// of a run: without tempo escalation that is a 10+ minute run decided by
+// patience.
+export const STEADY_PLAYER_SIGMA_MS = 20;
+const TICK_MS = 250;
+const WALL_START = 1_700_000_000_000;
+const MAX_RUN_MS = 30 * 60 * 1000;
+
+// mulberry32: a small, fast, seedable PRNG.
+function prng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function gaussian(rand) {
+  const u = 1 - rand();
+  const v = rand();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+export function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
+  const gameRand = prng(seed);
+  const playerRand = prng(seed * 7919 + 1);
+  let t = 0;
+  const randomSpy = jest.spyOn(Math, 'random').mockImplementation(gameRand);
+  const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => WALL_START + t);
+  const store = () => useJourneyStore.getState();
+
+  // Moves time forward to `to`, running the game loop's ticks on the way.
+  // Returns true if the run ended.
+  let nextTick = TICK_MS;
+  const runTo = (to) => {
+    while (nextTick <= to) {
+      jest.advanceTimersByTime(nextTick - t); // the boss-defeat animation timer
+      t = nextTick;
+      nextTick += TICK_MS;
+      const { ended } = store().tick(t);
+      if (ended) return true;
+      if (store().specialBossOffer) store().declineSpecialBoss();
+    }
+    jest.advanceTimersByTime(to - t);
+    t = to;
+    return false;
+  };
+
+  try {
+    store().resetJourney();
+    store().setDifficulty(difficulty);
+    store().startJourney(0);
+
+    for (let second = 1; t < MAX_RUN_MS; second++) {
+      const pressAt = Math.max(t, Math.round(second * 1000 + gaussian(playerRand) * sigmaMs));
+      if (runTo(pressAt)) break;
+      const s = store();
+      const orb = s.bossOrbs[0];
+      const powerUp = s.floatingTargets[0];
+      const aim = orb ? { type: 'bossOrb', id: orb.id }
+        : powerUp ? { type: 'powerUp', id: powerUp.id }
+          : null;
+      const r = s.journeyPress(t, aim);
+      if (r.outcome === 'miss' && !r.shielded && r.livesRemaining <= 0) break;
+    }
+
+    store().endJourney(t);
+    const s = store();
+    return {
+      seconds: t / 1000,
+      bossesDefeated: s.bossesDefeated,
+      tempoLevel: s.tempoLevel,
+      finalScore: s.finalScore,
+    };
+  } finally {
+    randomSpy.mockRestore();
+    nowSpy.mockRestore();
+    store().resetJourney();
+  }
+}
+
+const median = (xs) => {
+  const sorted = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+const SEEDS = Array.from({ length: 41 }, (_, i) => i + 1);
+
+function simulateMany(difficulty, sigmaMs) {
+  const runs = SEEDS.map((seed) => simulateRun({ seed, difficulty, sigmaMs }));
+  const seconds = runs.map((r) => r.seconds);
+  return {
+    runs,
+    medianSeconds: median(seconds),
+    minSeconds: Math.min(...seconds),
+    maxSeconds: Math.max(...seconds),
+    medianBosses: median(runs.map((r) => r.bossesDefeated)),
+    medianTempo: median(runs.map((r) => r.tempoLevel)),
+  };
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+});
+
+afterEach(() => {
+  jest.runOnlyPendingTimers();
+  jest.useRealTimers();
+});
+
+// SIM_REPORT=1 prints the numbers quoted in the PR / docs.
+const report = (label, r) => {
+  if (!process.env.SIM_REPORT) return;
+  // eslint-disable-next-line no-console
+  console.log(`${label}: median ${r.medianSeconds.toFixed(0)} s (min ${r.minSeconds.toFixed(0)}, max ${r.maxSeconds.toFixed(0)}), `
+    + `median bosses ${r.medianBosses}, median tempo ${r.medianTempo}`);
+};
+
+test('the same seed plays out the same run', () => {
+  const a = simulateRun({ seed: 42, difficulty: 'normal' });
+  const b = simulateRun({ seed: 42, difficulty: 'normal' });
+  expect(a).toEqual(b);
+});
+
+test('a steady average player\'s median Normal run ends within 3–6 minutes', () => {
+  const r = simulateMany('normal');
+  report('normal', r);
+  expect(r.medianSeconds).toBeGreaterThanOrEqual(180);
+  expect(r.medianSeconds).toBeLessThanOrEqual(360);
+  // Every run ends: the tempo, not patience, decides it.
+  expect(r.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
+});
+
+test('Easy runs end too, a little later than Normal', () => {
+  const easy = simulateMany('easy');
+  report('easy', easy);
+  expect(easy.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
+  expect(easy.medianSeconds).toBeGreaterThan(simulateMany('normal').medianSeconds);
+});
+
+test('report: Insanity', () => {
+  report('insanity', simulateMany('insanity'));
+});
