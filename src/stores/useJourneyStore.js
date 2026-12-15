@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { judgePress, getJourneyTolerance, journeyFinalScore } from '../game/judge';
+import { judgePress, getJourneyTolerance, journeyFinalScore, shouldDecay } from '../game/judge';
 
 // Journey tuning. The rules panel and in-game text read these, so the
 // numbers players see are the numbers the game uses.
@@ -556,6 +556,92 @@ const useJourneyStore = create((set, get) => ({
       livesLost: lives - livesLeft,
       livesRemaining: livesLeft,
     };
+  },
+
+  // One step of the game loop (the hook runs it every 250 ms while the clock
+  // is running). `elapsedMs` is the game clock; boss, orb and power-up timers
+  // use Date.now(). Returns what the player should see or hear:
+  //   events  a list of { type } in order: 'lifeLost', 'shieldBroken'
+  //   ended   true if the last life went: the caller ends the run
+  tick: (elapsedMs) => {
+    const events = [];
+    const lostLife = (result) => {
+      events.push({ type: result.shielded ? 'shieldBroken' : 'lifeLost' });
+      return !result.shielded && result.livesRemaining <= 0;
+    };
+    const now = Date.now();
+    let s = get();
+    if (!s.journeyActive) return { events, ended: false };
+
+    const msSinceLastHit = elapsedMs - s.lastHitElapsedMs;
+    const msSinceLastPenalty = elapsedMs - s.lastInactivityPenaltyMs;
+
+    if (msSinceLastHit >= INACTIVITY_PENALTY_MS && msSinceLastPenalty >= INACTIVITY_PENALTY_MS) {
+      const result = s.journeyMiss();
+      // lastHitElapsedMs is left alone: it is the real last hit, which the
+      // judge uses for multiplier decay.
+      set({ lastInactivityPenaltyMs: elapsedMs });
+      if (lostLife(result)) return { events, ended: true };
+    }
+
+    s = get();
+    // Display only: the judge decides decay at the next hit; this just
+    // stops the HUD showing a multiplier that hit will not keep.
+    if (shouldDecay(msSinceLastHit) && s.currentMultiplier > 1) {
+      set({ currentMultiplier: 1, perfectStreak: 0 });
+    }
+
+    if (!s.currentBoss && !s.bossDefeatedAnimation && s.bossSpawnTime > 0 && now >= s.bossSpawnTime) {
+      s.spawnBoss(elapsedMs);
+    }
+
+    s = get();
+    if (s.currentBoss && s.currentBoss.objective === 'orbCollect' && !s.bossDefeatedAnimation) {
+      const interval = s.currentBoss.orbSpawnInterval || 2000;
+      if (now - s.lastBossOrbSpawnTime >= interval) s.spawnBossOrb();
+      get().removeExpiredBossOrbs();
+    }
+
+    s.removeExpiredTargets();
+
+    s = get();
+    if (s.activePowerUp && now >= s.powerUpEndMs) {
+      set({ activePowerUp: null, powerUpEndMs: 0, shieldActive: false });
+    }
+
+    s = get();
+    if (s.currentSpecialBoss?.id === 'soulReaper') {
+      const loss = s.removeExpiredReaperOrbs();
+      if (loss.shielded > 0) events.push({ type: 'shieldBroken' });
+      if (loss.livesLost > 0) {
+        events.push({ type: 'lifeLost' });
+        if (loss.livesRemaining <= 0) return { events, ended: true };
+      }
+      const after = get();
+      if (after.reaperOrbs.length === 0 && after.currentSpecialBoss?.id === 'soulReaper') {
+        after.spawnReaperOrbs();
+      }
+    }
+
+    s = get();
+    if (s.currentSpecialBoss && now >= s.specialBossMultiplierEndMs) {
+      set({
+        currentSpecialBoss: null,
+        specialBossMultiplierEndMs: 0,
+        specialBonusBoss: null,
+        lastSpecialBossDefeatedTime: now,
+        forceHalfSecond: false,
+        specialBossStreak: 0,
+        reaperOrbs: [],
+      });
+    } else if (!s.currentSpecialBoss && s.specialBonusBoss && now >= s.specialBossMultiplierEndMs) {
+      // The ×3 from a special boss beaten early has now run out.
+      set({ specialBonusBoss: null, specialBossMultiplierEndMs: 0 });
+    }
+
+    s = get();
+    s.tryOfferSpecialBoss((elapsedMs - s.journeyStartMs) / 1000);
+    return { events, ended: false };
   },
 
   // While the run is frozen (paused, or the special-boss offer is open),

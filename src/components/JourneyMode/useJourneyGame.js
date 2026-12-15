@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
-import useJourneyStore, { INACTIVITY_PENALTY_MS } from '../../stores/useJourneyStore';
+import useJourneyStore from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useSound from '../../hooks/useSound';
-import { shouldDecay } from '../../game/judge';
 import { fireBossDefeatConfetti } from './BossVisuals';
 import useJourneyPause, { freezeJourney, isJourneyFrozen } from './useJourneyPause';
 
@@ -77,87 +76,19 @@ export default function useJourneyGame({ resetTimerLoop }) {
     }
 
     journeyIntervalRef.current = setInterval(() => {
-      const jState = useJourneyStore.getState();
       const tState = useTimerStore.getState();
-      if (!jState.journeyActive || !tState.running) return;
+      if (!useJourneyStore.getState().journeyActive || !tState.running) return;
 
-      const msSinceLastHit = tState.elapsedMs - jState.lastHitElapsedMs;
-      const msSinceLastPenalty = tState.elapsedMs - jState.lastInactivityPenaltyMs;
-
-      if (msSinceLastHit >= INACTIVITY_PENALTY_MS && msSinceLastPenalty >= INACTIVITY_PENALTY_MS) {
-        const result = jState.journeyMiss();
-        // lastHitElapsedMs is left alone: it is the real last hit, which the
-        // judge uses for multiplier decay.
-        useJourneyStore.setState({ lastInactivityPenaltyMs: tState.elapsedMs });
-
-        if (result.shielded) {
-          flashShieldBreak();
-        } else {
-          flashLifeLost();
-          if (result.livesRemaining <= 0) {
-            handleJourneyEnd(tState.elapsedMs);
-            return;
-          }
-        }
+      const { events, ended } = useJourneyStore.getState().tick(tState.elapsedMs);
+      events.forEach((e) => {
+        if (e.type === 'shieldBroken') flashShieldBreak();
+        else if (e.type === 'lifeLost') flashLifeLost();
+      });
+      if (ended) {
+        handleJourneyEnd(tState.elapsedMs);
+        return;
       }
 
-      // Display only: the judge decides decay at the next hit; this just
-      // stops the HUD showing a multiplier that hit will not keep.
-      if (shouldDecay(msSinceLastHit) && jState.currentMultiplier > 1) {
-        useJourneyStore.setState({ currentMultiplier: 1, perfectStreak: 0 });
-      }
-
-      if (!jState.currentBoss && !jState.bossDefeatedAnimation && Date.now() >= jState.bossSpawnTime && jState.bossSpawnTime > 0) {
-        jState.spawnBoss(tState.elapsedMs);
-      }
-
-      if (jState.currentBoss && jState.currentBoss.objective === 'orbCollect' && !jState.bossDefeatedAnimation) {
-        const interval = jState.currentBoss.orbSpawnInterval || 2000;
-        if (Date.now() - jState.lastBossOrbSpawnTime >= interval) {
-          jState.spawnBossOrb();
-        }
-        jState.removeExpiredBossOrbs();
-      }
-
-      jState.removeExpiredTargets();
-
-      if (jState.activePowerUp && Date.now() >= jState.powerUpEndMs) {
-        useJourneyStore.setState({ activePowerUp: null, powerUpEndMs: 0, shieldActive: false });
-      }
-
-      if (jState.currentSpecialBoss?.id === 'soulReaper') {
-        const loss = jState.removeExpiredReaperOrbs();
-        if (loss.shielded > 0) flashShieldBreak();
-        if (loss.livesLost > 0) {
-          flashLifeLost();
-          if (loss.livesRemaining <= 0) {
-            handleJourneyEnd(tState.elapsedMs);
-            return;
-          }
-        }
-        const reaperState = useJourneyStore.getState();
-        if (reaperState.reaperOrbs.length === 0 && reaperState.currentSpecialBoss?.id === 'soulReaper') {
-          reaperState.spawnReaperOrbs();
-        }
-      }
-
-      if (jState.currentSpecialBoss && Date.now() >= jState.specialBossMultiplierEndMs) {
-        useJourneyStore.setState({
-          currentSpecialBoss: null,
-          specialBossMultiplierEndMs: 0,
-          specialBonusBoss: null,
-          lastSpecialBossDefeatedTime: Date.now(),
-          forceHalfSecond: false,
-          specialBossStreak: 0,
-          reaperOrbs: [],
-        });
-      } else if (!jState.currentSpecialBoss && jState.specialBonusBoss && Date.now() >= jState.specialBossMultiplierEndMs) {
-        // The ×3 from a special boss beaten early has now run out.
-        useJourneyStore.setState({ specialBonusBoss: null, specialBossMultiplierEndMs: 0 });
-      }
-
-      const totalPlaytime = (tState.elapsedMs - jState.journeyStartMs) / 1000;
-      jState.tryOfferSpecialBoss(totalPlaytime);
       // The offer is a decision, not a test: freeze the run while it's open.
       if (useJourneyStore.getState().specialBossOffer) freezeJourney();
     }, 250);
