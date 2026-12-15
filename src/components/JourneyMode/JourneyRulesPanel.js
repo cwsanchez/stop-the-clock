@@ -25,6 +25,13 @@ function toleranceText(cs) {
   return cs === 0 ? 'exact only' : `±${csToSeconds(cs)}s`;
 }
 
+// "Normal ±0.05s → ±0.02s": the window at tempo 0 and at the top level.
+function tempoRange(key) {
+  const row = TEMPO_TOLERANCE_CS[key];
+  const label = key[0].toUpperCase() + key.slice(1);
+  return `${label} ${toleranceText(row[0])} → ${toleranceText(row[row.length - 1])}`;
+}
+
 const DIFFICULTIES = [
   { key: 'easy', label: 'Easy', className: 'text-green-300' },
   { key: 'normal', label: 'Normal', className: 'text-purple-300' },
@@ -62,7 +69,7 @@ export default function JourneyRulesPanel() {
         <strong className="text-amber-300">Mini-bosses</strong> appear {secs(BOSS_SPAWN_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses count only orbs tapped on :00. Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life
       </RuleRow>
       <RuleRow icon="🥁" iconClass="text-amber-400">
-        <strong className="text-amber-300">Tempo</strong> rises with every boss you defeat: the hit window narrows (Normal {TEMPO_TOLERANCE_CS.normal.map(toleranceText).join(' → ')})
+        <strong className="text-amber-300">Tempo</strong> rises with every boss you defeat: the hit window narrows a little each time ({tempoRange('easy')}, {tempoRange('normal')})
       </RuleRow>
       <RuleRow icon="🎯" iconClass="text-purple-300">
         <strong className="text-purple-300">Objectives</strong>: {objectives}

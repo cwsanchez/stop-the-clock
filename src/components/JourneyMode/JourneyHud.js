@@ -107,7 +107,7 @@ export function TempoHUD({ difficulty, level }) {
       className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-gray-400"
       title="Each boss you defeat raises the tempo: the hit window gets narrower"
     >
-      <span className="text-amber-300">Tempo {level}/{max}</span>
+      <span className="text-amber-300">{max === 0 ? 'Tempo fixed' : `Tempo ${level}/${max}`}</span>
       <span className="opacity-50">·</span>
       <span className="text-purple-300">{windowText}</span>
     </div>

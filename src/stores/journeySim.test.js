@@ -14,7 +14,7 @@ import useJourneyStore from './useJourneyStore';
 // With SD 20 ms, a Normal player misses about 1 press in 130 at the start
 // of a run: without tempo escalation that is a 10+ minute run decided by
 // patience.
-export const STEADY_PLAYER_SIGMA_MS = 20;
+const STEADY_PLAYER_SIGMA_MS = 20;
 const TICK_MS = 250;
 const WALL_START = 1_700_000_000_000;
 const MAX_RUN_MS = 30 * 60 * 1000;
@@ -37,7 +37,7 @@ function gaussian(rand) {
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 
-export function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
+function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
   const gameRand = prng(seed);
   const playerRand = prng(seed * 7919 + 1);
   let t = 0;

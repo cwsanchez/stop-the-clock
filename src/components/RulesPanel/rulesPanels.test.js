@@ -41,7 +41,8 @@ test('the Journey rules show the numbers the game uses', () => {
   expect(text).toContain('tap one on :00 for a power-up');
   expect(text).toContain("also the second's hit");
   expect(text).toContain(`its work + ${s(BOSS_TIME_SLACK_MS)}) or it escapes`);
-  expect(text).toContain(`Normal ${TEMPO_TOLERANCE_CS.normal.map(tol).join(' → ')}`);
+  const range = (row) => `${tol(row[0])} → ${tol(row[row.length - 1])}`;
+  expect(text).toContain(`Easy ${range(TEMPO_TOLERANCE_CS.easy)}, Normal ${range(TEMPO_TOLERANCE_CS.normal)}`);
   POWERUPS.forEach((p) => expect(text).toContain(`${p.name} ${s(p.duration)}`));
 
   expect(text).toContain(`appear ${s(BOSS_SPAWN_DELAY_MS)} into the run`);
