@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { judgePress, FEVER_TOLERANCE_CS } from '../game/judge';
 
 const useGameStore = create((set, get) => ({
   mode: 'classic', // 'classic' | 'weenie' | 'fever' | 'journey'
@@ -17,6 +18,7 @@ const useGameStore = create((set, get) => ({
   feverRunActive: false,
   feverEnded: false,
   lastHitElapsedMs: 0,
+  lastJudgedWindow: null, // window id of the last judged Fever press
   feverFinalScore: 0,
   feverEfficiency: 0,
   feverStartMs: 0,
@@ -74,33 +76,47 @@ const useGameStore = create((set, get) => ({
     feverEfficiency: 0,
     feverStartMs: elapsedMs,
     lastHitElapsedMs: elapsedMs,
+    lastJudgedWindow: null,
     lastResult: null,
     feverMultiplierResetNotified: false,
   }),
 
-  feverHit: (elapsedMs, isPerfect) => {
-    const { currentMultiplier, feverTotal, totalHits, perfectStreak } = get();
-    const points = 1 * currentMultiplier;
-    let newMultiplier = currentMultiplier;
-    let newPerfectStreak = isPerfect ? perfectStreak + 1 : 0;
+  // Judges a Fever press at game-clock time `pressMs` and applies a hit.
+  // Returns the judgement; on 'miss' the caller ends the run, and an
+  // 'ignored' press (same :00 window as the last one) changes nothing.
+  feverPress: (pressMs) => {
+    const state = get();
+    const result = judgePress({
+      pressMs,
+      lastHitMs: state.lastHitElapsedMs,
+      lastWindowId: state.lastJudgedWindow,
+      multiplier: state.currentMultiplier,
+      perfectStreak: state.perfectStreak,
+      toleranceCs: FEVER_TOLERANCE_CS,
+    });
 
-    if (isPerfect) {
-      newMultiplier = Math.min(currentMultiplier + 0.5, 5);
+    if (result.outcome === 'ignored') return result;
+    if (result.outcome === 'miss') {
+      set({ lastJudgedWindow: result.windowId });
+      return result;
     }
 
     set({
-      feverTotal: feverTotal + points,
-      totalHits: totalHits + 1,
-      currentMultiplier: newMultiplier,
-      perfectStreak: newPerfectStreak,
-      lastHitElapsedMs: elapsedMs,
-      lastResult: isPerfect ? 'perfect' : 'success',
+      feverTotal: state.feverTotal + result.points,
+      totalHits: state.totalHits + 1,
+      currentMultiplier: result.multiplier,
+      perfectStreak: result.perfectStreak,
+      lastHitElapsedMs: pressMs,
+      lastJudgedWindow: result.windowId,
+      lastResult: result.isPerfect ? 'perfect' : 'success',
       feverMultiplierResetNotified: false,
     });
-
-    return { points, newMultiplier, oldMultiplier: currentMultiplier };
+    return result;
   },
 
+  // Display only: shows the multiplier at 1 once the player has gone long
+  // enough without a hit that their next hit will reset it anyway. The
+  // judge makes the actual decision at hit time.
   feverResetMultiplier: () => {
     const { feverMultiplierResetNotified } = get();
     if (!feverMultiplierResetNotified) {
@@ -139,6 +155,7 @@ const useGameStore = create((set, get) => ({
     feverRunActive: false,
     feverEnded: false,
     lastHitElapsedMs: 0,
+    lastJudgedWindow: null,
     feverFinalScore: 0,
     feverEfficiency: 0,
     feverStartMs: 0,

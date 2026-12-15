@@ -8,6 +8,7 @@ import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useSound from '../../hooks/useSound';
 import { formatTime } from '../../utils/formatTime';
+import { shouldDecay, getDifficultyScoreMultiplier } from '../../game/judge';
 import { pressHandlers } from '../../utils/pressHandlers';
 import { fireConfetti as confetti } from '../../utils/motion';
 import JourneyEndScreen from './JourneyEndScreen';
@@ -435,6 +436,13 @@ function DifficultySelect({ onSelect, onStart }) {
               </span>
               <span className="block text-[10px] font-mono text-gray-500">{d.desc}</span>
             </div>
+            <span
+              data-testid={`difficulty-multiplier-${d.key}`}
+              className="text-xs font-mono tabular-nums"
+              style={{ color: difficulty === d.key ? d.color : '#6b7280' }}
+            >
+              ×{getDifficultyScoreMultiplier(d.key)} score
+            </span>
             {difficulty === d.key && (
               <motion.div layoutId="diff-check" className="w-2 h-2 rounded-full" style={{ background: d.color }} />
             )}
@@ -461,6 +469,7 @@ function ShieldFlash({ show }) {
   if (!show) return null;
   return (
     <div
+      data-testid="shield-flash"
       className="absolute inset-0 z-40 pointer-events-none bg-blue-500/20 rounded-3xl"
       style={{ animation: 'journey-flash 0.5s ease-out forwards' }}
     />
@@ -471,6 +480,7 @@ function LifeLostFlash({ show }) {
   if (!show) return null;
   return (
     <div
+      data-testid="life-lost-flash"
       className="absolute inset-0 z-40 pointer-events-none bg-red-500/20 rounded-3xl"
       style={{ animation: 'journey-flash 0.4s ease-out forwards' }}
     />
@@ -674,19 +684,19 @@ function SpecialMultiplierBanner({ boss, endMs }) {
 export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   const { startTimer, stopTimer, resetTimer } = useTimerStore();
   const {
-    lives, difficulty, journeyActive, journeyEnded, currentMultiplier,
-    lastHitElapsedMs, currentBoss, bossProgress, bossesDefeated,
+    lives, journeyActive, journeyEnded, currentMultiplier,
+    currentBoss, bossProgress, bossesDefeated,
     bossDefeatedAnimation, floatingTargets, activePowerUp, powerUpEndMs,
     shieldActive, journeyScore, totalHits, difficultySelected,
     bossSpawnTime, lastInactivityPenaltyMs, powerUpsCollected,
     bossOrbs,
-    specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs,
+    specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs, specialBonusBoss,
     forceHalfSecond, reaperOrbs,
-    startJourney, journeyHit, journeyMiss, endJourney,
+    startJourney, journeyPress, endJourney,
     spawnBoss, spawnFloatingTarget, collectTarget, removeExpiredTargets,
     spawnBossOrb, clickBossOrb, removeExpiredBossOrbs,
     tryOfferSpecialBoss, acceptSpecialBoss, declineSpecialBoss,
-    clickReaperOrb, removeExpiredReaperOrbs, spawnReaperOrbs,
+    clickReaperOrb,
     resetJourney,
   } = useJourneyStore();
   const { user } = useAuthStore();
@@ -715,13 +725,18 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     };
   }, []);
 
-  const getTolerance = useCallback(() => {
-    switch (difficulty) {
-      case 'easy': return 10;
-      case 'insanity': return 0;
-      default: return 5;
-    }
-  }, [difficulty]);
+  // Feedback for anything that costs a life (or the shield instead).
+  const flashShieldBreak = useCallback(() => {
+    setShieldFlash(true);
+    playShieldBreak();
+    setTimeout(() => setShieldFlash(false), 500);
+  }, [playShieldBreak]);
+
+  const flashLifeLost = useCallback(() => {
+    setLifeLostFlash(true);
+    playLifeLost();
+    setTimeout(() => setLifeLostFlash(false), 400);
+  }, [playLifeLost]);
 
   const handleJourneyEnd = useCallback((ms) => {
     endJourney(ms);
@@ -749,19 +764,14 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
 
       if (msSinceLastHit >= 5000 && msSinceLastPenalty >= 5000) {
         const result = jState.journeyMiss();
-        useJourneyStore.setState({
-          lastInactivityPenaltyMs: tState.elapsedMs,
-          lastHitElapsedMs: tState.elapsedMs,
-        });
+        // lastHitElapsedMs is left alone: it is the real last hit, which the
+        // judge uses for multiplier decay.
+        useJourneyStore.setState({ lastInactivityPenaltyMs: tState.elapsedMs });
 
         if (result.shielded) {
-          setShieldFlash(true);
-          playShieldBreak();
-          setTimeout(() => setShieldFlash(false), 500);
+          flashShieldBreak();
         } else {
-          setLifeLostFlash(true);
-          playLifeLost();
-          setTimeout(() => setLifeLostFlash(false), 400);
+          flashLifeLost();
           if (result.livesRemaining <= 0) {
             handleJourneyEnd(tState.elapsedMs);
             return;
@@ -769,7 +779,9 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         }
       }
 
-      if (msSinceLastHit >= 1000 && jState.currentMultiplier > 1) {
+      // Display only: the judge decides decay at the next hit; this just
+      // stops the HUD showing a multiplier that hit will not keep.
+      if (shouldDecay(msSinceLastHit) && jState.currentMultiplier > 1) {
         useJourneyStore.setState({ currentMultiplier: 1, perfectStreak: 0 });
       }
 
@@ -792,10 +804,11 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       }
 
       if (jState.currentSpecialBoss?.id === 'soulReaper') {
-        const lostCount = jState.removeExpiredReaperOrbs();
-        if (lostCount > 0) {
-          const updated = useJourneyStore.getState();
-          if (updated.lives <= 0) {
+        const loss = jState.removeExpiredReaperOrbs();
+        if (loss.shielded > 0) flashShieldBreak();
+        if (loss.livesLost > 0) {
+          flashLifeLost();
+          if (loss.livesRemaining <= 0) {
             handleJourneyEnd(tState.elapsedMs);
             return;
           }
@@ -810,11 +823,15 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         useJourneyStore.setState({
           currentSpecialBoss: null,
           specialBossMultiplierEndMs: 0,
+          specialBonusBoss: null,
           lastSpecialBossDefeatedTime: Date.now(),
           forceHalfSecond: false,
           specialBossStreak: 0,
           reaperOrbs: [],
         });
+      } else if (!jState.currentSpecialBoss && jState.specialBonusBoss && Date.now() >= jState.specialBossMultiplierEndMs) {
+        // The ×3 from a special boss beaten early has now run out.
+        useJourneyStore.setState({ specialBonusBoss: null, specialBossMultiplierEndMs: 0 });
       }
 
       const totalPlaytime = (tState.elapsedMs - jState.journeyStartMs) / 1000;
@@ -827,7 +844,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         journeyIntervalRef.current = null;
       }
     };
-  }, [journeyActive, handleJourneyEnd, playShieldBreak, playLifeLost]);
+  }, [journeyActive, handleJourneyEnd, flashShieldBreak, flashLifeLost]);
 
   // Target spawning loop
   useEffect(() => {
@@ -875,27 +892,16 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
 
     // Judge the exact moment of input, not the last painted frame.
     const currentMs = getElapsedNow();
-    const cs = Math.floor(currentMs / 10) % 100;
-    const tolerance = getTolerance();
+    const result = journeyPress(currentMs);
 
-    const jSnap = useJourneyStore.getState();
-    const phantomActive = jSnap.currentSpecialBoss?.id === 'phantomLord' && jSnap.forceHalfSecond;
+    // A second press in the same window is ignored: no hit, no miss.
+    if (result.outcome === 'ignored') return;
 
-    const isPerfect = phantomActive ? cs === 50 : cs === 0;
-    const isNearHit = phantomActive
-      ? Math.abs(cs - 50) <= tolerance
-      : cs <= tolerance || cs >= (100 - tolerance);
-
-    if (!isPerfect && !isNearHit) {
-      const result = journeyMiss();
+    if (result.outcome === 'miss') {
       if (result.shielded) {
-        setShieldFlash(true);
-        playShieldBreak();
-        setTimeout(() => setShieldFlash(false), 500);
+        flashShieldBreak();
       } else {
-        setLifeLostFlash(true);
-        playLifeLost();
-        setTimeout(() => setLifeLostFlash(false), 400);
+        flashLifeLost();
         if (result.livesRemaining <= 0) {
           handleJourneyEnd(currentMs);
         }
@@ -903,7 +909,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       return;
     }
 
-    const { newMultiplier, oldMultiplier } = journeyHit(currentMs, isPerfect, isNearHit);
+    const { isPerfect, multiplier: newMultiplier, oldMultiplier } = result;
 
     if (isPerfect) {
       playFeverPerfect();
@@ -919,31 +925,24 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       }
     }
 
-    const jState = useJourneyStore.getState();
-    if (jState.bossDefeatedAnimation) {
-      fireBossDefeatConfetti(jState.currentBoss?.color || '#a855f7');
+    if (result.bossDefeated) {
+      fireBossDefeatConfetti(result.bossDefeated.color || '#a855f7');
       playBossDefeat();
     }
-  }, [journeyActive, getTolerance, journeyHit, journeyMiss, handleJourneyEnd, playFeverHit, playFeverPerfect, playMultiplierChime, playLifeLost, playShieldBreak, playBossDefeat]);
+  }, [journeyActive, journeyPress, handleJourneyEnd, flashShieldBreak, flashLifeLost, playFeverHit, playFeverPerfect, playMultiplierChime, playBossDefeat]);
 
   const handleCollectTarget = useCallback((targetId) => {
     const currentMs = getElapsedNow();
     const result = collectTarget(targetId, currentMs);
     if (result) {
       playPowerUp();
-      const jState = useJourneyStore.getState();
-      if (jState.bossDefeatedAnimation) {
-        fireBossDefeatConfetti(jState.currentBoss?.color || '#a855f7');
-        playBossDefeat();
-      }
     }
-  }, [collectTarget, playPowerUp, playBossDefeat]);
+  }, [collectTarget, playPowerUp]);
 
   const handleClickBossOrb = useCallback((orbId) => {
-    clickBossOrb(orbId);
-    const jState = useJourneyStore.getState();
-    if (jState.bossDefeatedAnimation) {
-      fireBossDefeatConfetti(jState.currentBoss?.color || '#a855f7');
+    const defeated = clickBossOrb(orbId);
+    if (defeated) {
+      fireBossDefeatConfetti(defeated.color || '#a855f7');
       playBossDefeat();
     }
   }, [clickBossOrb, playBossDefeat]);
@@ -993,7 +992,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       <LifeLostFlash show={lifeLostFlash} />
 
       <SpecialBossEffects boss={currentSpecialBoss} />
-      <SpecialMultiplierBanner boss={currentSpecialBoss} endMs={specialBossMultiplierEndMs} />
+      <SpecialMultiplierBanner boss={currentSpecialBoss || specialBonusBoss} endMs={specialBossMultiplierEndMs} />
 
       {currentSpecialBoss?.id === 'phantomLord' && forceHalfSecond && (
         <div
