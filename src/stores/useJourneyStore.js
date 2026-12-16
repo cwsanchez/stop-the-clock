@@ -6,6 +6,7 @@ import {
 import {
   applyPerkPick, drawPerkDraft, perfectChainPoints, perkBossTimeBonusMs, perkCount, perkPowerUpDurationMs, perkToleranceCs,
 } from '../game/perks';
+import { createDailyRngs, DAILY_DIFFICULTY } from '../game/daily';
 
 // Journey tuning. The rules panel and in-game text read these, so the
 // numbers players see are the numbers the game uses.
@@ -15,7 +16,14 @@ export const BOSS_SPAWN_DELAY_MS = 15000; // after the run starts / a boss falls
 export const POWERUP_SPAWN_MIN_MS = 8000; // a power-up orb every 8–12 s
 export const POWERUP_SPAWN_JITTER_MS = 4000;
 
-const nextPowerUpDelay = () => POWERUP_SPAWN_MIN_MS + Math.floor(Math.random() * POWERUP_SPAWN_JITTER_MS);
+// Every random draw in a run goes through rand(stream). In a Daily Challenge
+// run each stream ('bosses', 'powerUps', 'orbs', 'perks') is a seeded PRNG
+// (src/game/daily.js), so every player gets the same draws; otherwise it is
+// Math.random, exactly as before.
+let dailyRngs = null;
+const rand = (stream) => (dailyRngs ? dailyRngs[stream]() : Math.random());
+
+const nextPowerUpDelay = () => POWERUP_SPAWN_MIN_MS + Math.floor(rand('powerUps') * POWERUP_SPAWN_JITTER_MS);
 export const SPECIAL_BOSS_POINT_FACTOR = 3;
 export const BOSS_DEFEAT_POINTS = 50; // flat bonus per mini-boss defeated
 export const OBJECTIVE_BONUS_MAX = 150; // all three objectives complete
@@ -177,6 +185,11 @@ const INITIAL_STATE = {
   steadyHandHits: 0, // hits left with Steady Hand's wider window
   tempoHolds: 0, // boss defeats left that don't raise the tempo (Slow Creep)
   secondChanceUsed: false, // Second Chance already spared a life this boss
+  // Daily Challenge (src/game/daily.js): the run description while a daily
+  // run is on or just ended, else null; and, once it ends, what
+  // recordDailyScore() returned ({ best, attempts, isNewBest, previousBest }).
+  daily: null,
+  dailyResult: null,
 };
 
 const useJourneyStore = create((set, get) => ({
@@ -187,17 +200,23 @@ const useJourneyStore = create((set, get) => ({
     difficulty: JOURNEY_DIFFICULTIES.some((d) => d.key === difficulty) ? difficulty : DEFAULT_JOURNEY_DIFFICULTY,
   }),
 
-  startJourney: (elapsedMs) => set({
-    ...INITIAL_STATE,
-    difficulty: get().difficulty,
-    difficultySelected: true,
-    journeyActive: true,
-    journeyStartMs: elapsedMs,
-    lastHitElapsedMs: elapsedMs,
-    lastInactivityPenaltyMs: elapsedMs,
-    bossSpawnTime: Date.now() + BOSS_SPAWN_DELAY_MS,
-    nextPowerUpAt: Date.now() + nextPowerUpDelay(),
-  }),
+  // `daily` (getDailyRun()) makes this a Daily Challenge run: its
+  // difficulty, and seeded draws instead of Math.random.
+  startJourney: (elapsedMs, { daily = null } = {}) => {
+    dailyRngs = daily ? createDailyRngs(daily.seed) : null;
+    set({
+      ...INITIAL_STATE,
+      difficulty: daily ? (daily.mutators?.difficulty || DAILY_DIFFICULTY) : get().difficulty,
+      daily,
+      difficultySelected: true,
+      journeyActive: true,
+      journeyStartMs: elapsedMs,
+      lastHitElapsedMs: elapsedMs,
+      lastInactivityPenaltyMs: elapsedMs,
+      bossSpawnTime: Date.now() + BOSS_SPAWN_DELAY_MS,
+      nextPowerUpAt: Date.now() + nextPowerUpDelay(),
+    });
+  },
 
   // Judges a press at game-clock time `pressMs` and applies it. Every press
   // goes through here: the HIT button, and clicks on boss orbs and power-up
@@ -404,7 +423,7 @@ const useJourneyStore = create((set, get) => ({
     const available = MINI_BOSSES.filter(b => survivedSecs >= b.minTime);
     if (available.length === 0) return; // No bosses available yet
     
-    const boss = available[Math.floor(Math.random() * available.length)];
+    const boss = available[Math.floor(rand('bosses') * available.length)];
 
     const ramp = survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0;
     const requirement = boss.baseRequirement + ramp;
@@ -489,7 +508,7 @@ const useJourneyStore = create((set, get) => ({
       set({ queuedPerkDrafts: queuedPerkDrafts + 1 });
       return;
     }
-    const draft = drawPerkDraft(perks);
+    const draft = drawPerkDraft(perks, () => rand('perks'));
     if (draft.length > 0) set({ perkDraft: draft });
   },
 
@@ -509,9 +528,9 @@ const useJourneyStore = create((set, get) => ({
     const { floatingTargets, targetIdCounter } = get();
     if (floatingTargets.length >= 2) return;
 
-    const powerUp = POWERUPS[Math.floor(Math.random() * POWERUPS.length)];
-    const side = Math.random() < 0.5 ? 'left' : 'right';
-    const y = 20 + Math.random() * 50;
+    const powerUp = POWERUPS[Math.floor(rand('powerUps') * POWERUPS.length)];
+    const side = rand('powerUps') < 0.5 ? 'left' : 'right';
+    const y = 20 + rand('powerUps') * 50;
 
     set({
       floatingTargets: [
@@ -536,8 +555,8 @@ const useJourneyStore = create((set, get) => ({
     if (!currentBoss || currentBoss.objective !== 'orbCollect') return;
 
     const lifespan = currentBoss.orbLifespan || 3000;
-    const x = 10 + Math.random() * 80;
-    const y = 20 + Math.random() * 50;
+    const x = 10 + rand('orbs') * 80;
+    const y = 20 + rand('orbs') * 50;
 
     set({
       bossOrbs: [
@@ -648,14 +667,14 @@ const useJourneyStore = create((set, get) => ({
 
   spawnReaperOrbs: () => {
     const { reaperOrbIdCounter } = get();
-    const count = 2 + Math.floor(Math.random() * 2);
+    const count = 2 + Math.floor(rand('orbs') * 2);
     const now = Date.now();
     const orbs = [];
     for (let i = 0; i < count; i++) {
       orbs.push({
         id: reaperOrbIdCounter + i,
-        x: 15 + Math.random() * 70,
-        y: 20 + Math.random() * 50,
+        x: 15 + rand('orbs') * 70,
+        y: 20 + rand('orbs') * 50,
         spawnTime: now,
         expiresAt: now + REAPER_ORB_LIFESPAN_MS,
       });
@@ -834,7 +853,10 @@ const useJourneyStore = create((set, get) => ({
     set({ pausedAt: null });
   },
 
-  resetJourney: () => set({ ...INITIAL_STATE }),
+  resetJourney: () => {
+    dailyRngs = null;
+    set({ ...INITIAL_STATE });
+  },
 }));
 
 export { MINI_BOSSES, OBJECTIVES, POWERUPS, SPECIAL_BOSSES };
