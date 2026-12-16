@@ -27,6 +27,7 @@ import useSettingsStore from '../../stores/useSettingsStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
+import useStartCountdown from '../../hooks/useStartCountdown';
 import { isStopSuccess, csToSeconds, getStopToleranceCs } from '../../utils/formatTime';
 import { shouldDecay } from '../../game/judge';
 import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseClient';
@@ -80,7 +81,7 @@ function PressOffsetReadout() {
     </p>
   );
 }
-function GameMessage() {
+function GameMessage({ countingDown = false }) {
   const { phase } = useTimerStore();
   const { lastResult, mode, feverRunActive, feverEnded, currentMultiplier } = useGameStore();
   const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
@@ -135,12 +136,14 @@ function GameMessage() {
     'stopped-fail': { text: 'Missed! Submit your score or reset.', color: 'text-red-400' },
   };
 
-  const msg = messages[phase] || messages.idle;
+  const msg = countingDown
+    ? { text: 'Get ready… the clock starts at 0', color: 'text-amber-400' }
+    : messages[phase] || messages.idle;
 
   return (
     <AnimatePresence mode="wait">
       <motion.p
-        key={phase + (lastResult || '') + mode}
+        key={phase + (lastResult || '') + mode + (countingDown ? '-countdown' : '')}
         initial={{ opacity: 0, y: 5 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -5 }}
@@ -170,6 +173,9 @@ export default function App() {
   } = useLeaderboardStore();
   const { user, profile, initialize } = useAuthStore();
   const { reset: resetTimerLoop } = useTimer();
+  // Weenie Hut Jr's optional start gap (see WeenieOptions).
+  const countdown = useStartCountdown();
+  const { start: startCountdown, cancel: cancelCountdown } = countdown;
   const {
     playSuccess, playFail, playNewBest,
     playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd,
@@ -188,6 +194,10 @@ export default function App() {
   useEffect(() => {
     initialize();
   }, [initialize]);
+
+  // Switching mode cancels a start-gap countdown (the cleanup runs on every
+  // mode change and on unmount).
+  useEffect(() => cancelCountdown, [mode, cancelCountdown]);
 
   useEffect(() => {
     if (!supabaseConfigured) return;
@@ -407,9 +417,13 @@ export default function App() {
       }, 50);
     } else {
       clearResult();
-      startTimer();
+      const gapMs = isWeenie ? useSettingsStore.getState().weenieStartGapMs : 0;
+      // Presses during the gap do nothing: there is no Stop button (or
+      // primary action) until the clock is running.
+      if (gapMs > 0) startCountdown(gapMs, startTimer);
+      else startTimer();
     }
-  }, [isFever, clearResult, startTimer, resetFever, resetTimerLoop, resetTimer, startFeverRun]);
+  }, [isFever, isWeenie, startCountdown, clearResult, startTimer, resetFever, resetTimerLoop, resetTimer, startFeverRun]);
 
   const handleStop = useCallback(() => {
     if (!useTimerStore.getState().running) return;
@@ -560,6 +574,7 @@ export default function App() {
   }, []);
 
   const handleReset = useCallback(() => {
+    cancelCountdown();
     if (isFever) {
       resetFever();
     }
@@ -571,7 +586,7 @@ export default function App() {
       // The finished run was saved when it ended; show it as the new Best.
       setPersonalBest(getModeProgress(mode).best);
     }
-  }, [isFever, mode, resetFever, resetTimerLoop, resetTimer, resetGame, setPersonalBest]);
+  }, [isFever, mode, cancelCountdown, resetFever, resetTimerLoop, resetTimer, resetGame, setPersonalBest]);
 
   // Only offered while idle. Ranked and Extra easy streaks never mix: the
   // shown streak restarts from the saved one (ranked) or from 0.
@@ -686,7 +701,7 @@ export default function App() {
                 />
 
                 <Timer />
-                <GameMessage />
+                <GameMessage countingDown={countdown.active} />
                 <PressOffsetReadout />
 
                 <AnimatePresence>
@@ -709,8 +724,9 @@ export default function App() {
                   onSubmit={handleSubmit}
                   onReset={handleReset}
                   onFeverHit={handleFeverHit}
+                  countdownMs={countdown.remainingMs}
                 />
-                {isWeenie && phase === 'idle' && (
+                {isWeenie && phase === 'idle' && !countdown.active && (
                   <WeenieOptions onExtraEasyChange={handleExtraEasyChange} />
                 )}
                 {feverEnded ? <FeverEndScreen /> : <ScoreDisplay />}

@@ -1,5 +1,5 @@
 import React from 'react';
-import useSettingsStore from '../../stores/useSettingsStore';
+import useSettingsStore, { START_GAP_MAX_MS, START_GAP_STEP_MS } from '../../stores/useSettingsStore';
 import { blurAfterPointerClick } from '../../utils/motion';
 import { STOP_TOLERANCE_CS, csToSeconds } from '../../utils/formatTime';
 
@@ -9,6 +9,9 @@ export const UNRANKED_NOTE = "Extra easy runs aren't ranked";
 // numbers come from the constants the judge uses.
 export default function WeenieOptions({ onExtraEasyChange }) {
   const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
+  const gapMs = useSettingsStore((s) => s.weenieStartGapMs);
+  const setGapMs = useSettingsStore((s) => s.setWeenieStartGapMs);
+  const gapText = `${(gapMs / 1000).toFixed(1)} s`;
 
   return (
     <div
@@ -31,6 +34,28 @@ export default function WeenieOptions({ onExtraEasyChange }) {
           </span>
         </span>
       </label>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="weenie-start-gap" className="flex justify-between">
+          <span className="text-amber-300 uppercase tracking-wider">Start gap: {gapText}</span>
+        </label>
+        <input
+          id="weenie-start-gap"
+          type="range"
+          min={0}
+          max={START_GAP_MAX_MS}
+          step={START_GAP_STEP_MS}
+          value={gapMs}
+          aria-valuetext={gapText}
+          onChange={(e) => setGapMs(Number(e.target.value))}
+          // After dragging with a mouse, Space / Enter should press Start
+          // again; keyboard users keep focus to use the arrow keys.
+          onPointerUp={(e) => e.currentTarget.blur()}
+          className="w-full accent-amber-400 cursor-pointer"
+        />
+        <span className="text-[11px] text-amber-200/60">
+          {gapMs > 0 ? 'A countdown before the clock starts' : 'The clock starts as soon as you press Start'}
+        </span>
+      </div>
     </div>
   );
 }

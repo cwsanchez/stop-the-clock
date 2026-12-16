@@ -174,3 +174,126 @@ describe('Extra easy', () => {
     expect(streak()).toBe(1);
   });
 });
+
+describe('Start gap', () => {
+  const slider = () => screen.queryByRole('slider', { name: /start gap/i });
+  const countdownEl = () => screen.queryByTestId('start-countdown');
+  const phase = () => useTimerStore.getState().phase;
+
+  test('a slider from 0 to 5 s in 0.5 s steps, shown only in Weenie while idle, saved locally', () => {
+    render(<App />);
+    expect(slider()).toHaveAttribute('min', '0');
+    expect(slider()).toHaveAttribute('max', '5000');
+    expect(slider()).toHaveAttribute('step', '500');
+    expect(slider()).toHaveValue('0');
+    expect(screen.getByText('Start gap: 0.0 s')).toBeInTheDocument();
+
+    fireEvent.change(slider(), { target: { value: '2000' } });
+    expect(screen.getByText('Start gap: 2.0 s')).toBeInTheDocument();
+    expect(slider()).toHaveAccessibleName('Start gap: 2.0 s');
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY))).toEqual({ weenieStartGapMs: 2000 });
+
+    fireEvent.click(modeTab('Classic'));
+    expect(slider()).not.toBeInTheDocument();
+  });
+
+  test('with no gap, Start starts the clock at once (as before)', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    expect(phase()).toBe('running');
+    expect(countdownEl()).not.toBeInTheDocument();
+  });
+
+  test('counts 3… 2… 1… for a 2.5 s gap, then starts the clock', () => {
+    useSettingsStore.setState({ weenieStartGapMs: 2500 });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    expect(phase()).toBe('idle');
+    expect(countdownEl()).toHaveAccessibleName('Starting in 3');
+    expect(slider()).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(start|stop)$/i })).not.toBeInTheDocument();
+
+    advance(500);
+    expect(countdownEl()).toHaveAccessibleName('Starting in 2');
+    advance(1000);
+    expect(countdownEl()).toHaveAccessibleName('Starting in 1');
+    advance(999);
+    expect(phase()).toBe('idle');
+    advance(1);
+    expect(phase()).toBe('running');
+    expect(countdownEl()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^stop$/i })).toBeInTheDocument();
+  });
+
+  test('presses and Space / Enter during the countdown never stop the clock', () => {
+    useSettingsStore.setState({ weenieStartGapMs: 2000 });
+    render(<App />);
+    fireEvent.keyDown(window, { key: ' ' }); // Space presses Start
+    fireEvent.keyUp(window, { key: ' ' });
+    expect(countdownEl()).toBeInTheDocument();
+
+    advance(500);
+    ['Enter', ' '].forEach((key) => {
+      fireEvent.keyDown(window, { key });
+      fireEvent.keyUp(window, { key });
+    });
+    fireEvent.pointerDown(countdownEl());
+    fireEvent.click(countdownEl());
+    expect(phase()).toBe('idle');
+    expect(sounds.playFail).not.toHaveBeenCalled();
+    expect(sounds.playSuccess).not.toHaveBeenCalled();
+
+    advance(1500);
+    expect(phase()).toBe('running'); // the countdown carried on regardless
+  });
+
+  test('Reset cancels the countdown, with no timer left to start the clock', () => {
+    useSettingsStore.setState({ weenieStartGapMs: 3000 });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    advance(1200);
+    fireEvent.click(screen.getByRole('button', { name: /reset/i }));
+    expect(countdownEl()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^start$/i })).toBeInTheDocument();
+    expect(slider()).toBeInTheDocument();
+    advance(10000);
+    expect(phase()).toBe('idle');
+
+    // A new Start counts from the full gap again.
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    expect(countdownEl()).toHaveAccessibleName('Starting in 3');
+    advance(2999);
+    expect(phase()).toBe('idle');
+    advance(1);
+    expect(phase()).toBe('running');
+  });
+
+  test('switching mode cancels the countdown', () => {
+    useSettingsStore.setState({ weenieStartGapMs: 3000 });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    advance(1000);
+    fireEvent.click(modeTab('Classic'));
+    expect(countdownEl()).not.toBeInTheDocument();
+    advance(10000);
+    expect(phase()).toBe('idle');
+    expect(useGameStore.getState().mode).toBe('classic');
+  });
+
+  test('unmounting mid-countdown leaves no timer behind', () => {
+    useSettingsStore.setState({ weenieStartGapMs: 3000 });
+    const { unmount } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    unmount();
+    advance(10000);
+    expect(phase()).toBe('idle');
+  });
+
+  test('Classic ignores the gap', () => {
+    useSettingsStore.setState({ weenieStartGapMs: 3000 });
+    render(<App />);
+    fireEvent.click(modeTab('Classic'));
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    expect(phase()).toBe('running');
+  });
+});

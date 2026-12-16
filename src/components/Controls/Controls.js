@@ -1,11 +1,12 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Play, Square, RotateCcw, Trophy, Zap } from 'lucide-react';
 import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useSettingsStore from '../../stores/useSettingsStore';
 import { UNRANKED_NOTE } from '../WeenieOptions/WeenieOptions';
+import { countdownSeconds } from '../../game/countdown';
 import { pressHandlers } from '../../utils/pressHandlers';
 import { supabaseConfigured } from '../../lib/supabaseClient';
 
@@ -42,7 +43,36 @@ function ActionButton({ onClick, icon: Icon, label, variant = 'default', disable
   );
 }
 
-export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, onFeverHit }) {
+// Weenie Hut Jr's start-gap countdown: the number of seconds left, in the
+// Start button's place. Deliberately not a button and not the primary
+// action, so presses and Space / Enter during the gap do nothing. The pop
+// is a scale animation, which MotionConfig drops for reduced motion.
+function CountdownDisplay({ remainingMs }) {
+  const secs = countdownSeconds(remainingMs);
+  return (
+    <div
+      role="timer"
+      aria-live="assertive"
+      aria-label={`Starting in ${secs}`}
+      data-testid="start-countdown"
+      className="flex items-center justify-center w-[64px] h-[52px] rounded-xl border border-amber-400/50 bg-amber-400/10 text-amber-300 font-display text-3xl tabular-nums"
+    >
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={secs}
+          initial={{ scale: 1.6, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.25 }}
+        >
+          {secs}
+        </motion.span>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, onFeverHit, countdownMs = null }) {
   const { phase } = useTimerStore();
   const { score, mode, feverRunActive, feverEnded } = useGameStore();
   const { user } = useAuthStore();
@@ -128,7 +158,14 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.2 }}
     >
-      {phase === 'idle' && !feverRunActive && !feverEnded && (
+      {countdownMs !== null && phase === 'idle' && (
+        <>
+          <CountdownDisplay remainingMs={countdownMs} />
+          <ActionButton onClick={onReset} icon={RotateCcw} label="Reset" variant="reset" />
+        </>
+      )}
+
+      {countdownMs === null && phase === 'idle' && !feverRunActive && !feverEnded && (
         <ActionButton
           onClick={onStart}
           icon={Play}

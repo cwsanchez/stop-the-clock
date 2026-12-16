@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, act } from '@testing-library/react';
 import Controls from './Controls';
 
 // The "Sign in to save scores" hint only makes sense when accounts exist.
@@ -41,12 +41,12 @@ describe('Weenie Hut Jr Extra easy', () => {
     useGameStore.setState({ mode: 'weenie', score: 3, feverRunActive: false, feverEnded: false });
   });
 
-  afterEach(() => {
+  afterEach(() => act(() => {
     useAuthStore.setState({ user: null });
     useSettingsStore.setState({ weenieExtraEasy: false });
     useTimerStore.getState().resetTimer();
     useGameStore.setState({ mode: 'classic', score: 0 });
-  });
+  }));
 
   test.each(['stopped-success', 'stopped-fail'])('%s: Submit is hidden and the reason shown', (phase) => {
     useSettingsStore.setState({ weenieExtraEasy: true });
