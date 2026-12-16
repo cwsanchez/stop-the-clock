@@ -5,7 +5,7 @@ jest.mock('../../hooks/useSound', () => {
   const mockSounds = {};
   ['playSuccess', 'playFail', 'playNewBest', 'playFeverHit', 'playFeverPerfect',
     'playMultiplierChime', 'playFeverEnd', 'playLifeLost', 'playBossDefeat',
-    'playPowerUp', 'playShieldBreak'].forEach((name) => { mockSounds[name] = jest.fn(); });
+    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape'].forEach((name) => { mockSounds[name] = jest.fn(); });
   return { __esModule: true, default: () => mockSounds, mockSounds };
 });
 
@@ -152,17 +152,20 @@ test('a boss that runs out of time escapes with a flash and a sound', () => {
   expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId('life-lost-flash')).toBeInTheDocument();
   expect(screen.getByText(/the sentinel escaped/i)).toBeInTheDocument();
+  expect(mockSounds.playBossEscape).toHaveBeenCalledTimes(1);
 });
 
 test('the HUD shows the tempo level and window from the constants', () => {
-  const { TEMPO_TOLERANCE_CS } = require('../../game/judge');
+  const { TEMPO_TOLERANCE_CS, getMaxTempoLevel } = require('../../game/judge');
   const row = TEMPO_TOLERANCE_CS.normal;
-  const max = row.length - 1;
+  const max = getMaxTempoLevel('normal');
   beginJourney();
   expect(screen.getByTestId('journey-tempo').textContent).toBe(`Tempo 0/${max}·±0.05s`);
   expect(row[3]).toBe(4.4);
   act(() => useJourneyStore.setState({ tempoLevel: 3 }));
   expect(screen.getByTestId('journey-tempo').textContent).toBe(`Tempo 3/${max}·±0.044s`);
+  act(() => useJourneyStore.setState({ tempoLevel: max }));
+  expect(screen.getByTestId('journey-tempo').textContent).toBe(`Tempo ${max}/${max}·±0.005s`);
 });
 
 // Starts the Soul Reaper right after a hit at 1.00, with `orbs` reaper orbs
@@ -201,8 +204,8 @@ test('reaper orbs slipping away together flash and sound once, and cost one life
 });
 
 test('the shield takes the reaper\'s life instead, with the shield flash and sound', () => {
-  reaperAboutToStrike(2, (now) => ({ activePowerUp: 'shield', shieldActive: true, powerUpEndMs: now + 15000 }));
-  advanceUntil(() => !journey().shieldActive);
+  reaperAboutToStrike(2, (now) => ({ powerUpEndsAt: { doublePoints: 0, shield: now + 15000 } }));
+  advanceUntil(() => journey().powerUpEndsAt.shield === 0);
   expect(journey().lives).toBe(5);
   expect(mockSounds.playShieldBreak).toHaveBeenCalledTimes(1);
   expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
@@ -269,4 +272,124 @@ test('during a boss fight the countdown is visible, in its own row above the clo
   const clockDigits = screen.getByTestId('journey-clock');
   expect(slot.compareDocumentPosition(clockDigits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(slot).not.toContainElement(clockDigits);
+});
+
+describe('hit feedback (juice)', () => {
+  const clockFx = () => screen.getByTestId('journey-clock-fx');
+  const setReducedMotion = (reduce) => {
+    window.matchMedia = jest.fn().mockImplementation((query) => ({
+      matches: reduce && query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  };
+  afterEach(() => { delete window.matchMedia; });
+
+  test('each hit shows its tier and offset, pulses the clock and plays the tier\'s tone', () => {
+    setReducedMotion(false);
+    beginJourney();
+    advanceClockTo(1000);
+    fireEvent.click(hitButton());
+    expect(screen.getByTestId('hit-tier')).toHaveTextContent(/^PERFECT$/);
+    expect(clockFx().style.animation).toMatch(/journey-hit-pulse/);
+    expect(mockSounds.playHitTier).toHaveBeenLastCalledWith('perfect', 1);
+
+    advanceClockTo(2000);
+    fireEvent.click(hitButton());
+    expect(mockSounds.playHitTier).toHaveBeenLastCalledWith('perfect', 2); // pitch climbs
+
+    advanceClockTo(2980);
+    fireEvent.click(hitButton());
+    expect(screen.getByTestId('hit-tier')).toHaveTextContent('GREAT · 20ms early');
+    expect(mockSounds.playHitTier).toHaveBeenLastCalledWith('great', 0);
+
+    advanceClockTo(4045);
+    fireEvent.click(hitButton());
+    expect(screen.getByTestId('hit-tier')).toHaveTextContent('GOOD · 36ms late');
+  });
+
+  test('the multiplier glows when it steps up', () => {
+    setReducedMotion(false);
+    beginJourney();
+    advanceClockTo(1000);
+    fireEvent.click(hitButton());
+    expect(screen.getByTestId('journey-multiplier').style.animation).toMatch(/journey-glow-step/);
+  });
+
+  test('a lost life shakes the clock, flashes red and buzzes once', () => {
+    setReducedMotion(false);
+    navigator.vibrate = jest.fn();
+    beginJourney();
+    advanceClockTo(1400);
+    fireEvent.click(hitButton());
+    expect(clockFx().style.animation).toMatch(/journey-shake/);
+    expect(screen.getByTestId('life-lost-flash')).toBeInTheDocument();
+    expect(navigator.vibrate).toHaveBeenCalledWith(40);
+    delete navigator.vibrate;
+  });
+
+  test('with reduced motion: labels and sounds, but no pulse, glow, shake, flash or confetti', () => {
+    setReducedMotion(true);
+    beginJourney();
+    setBoss(boss('sentinel'), 1);
+    advanceClockTo(1000);
+    fireEvent.click(hitButton());
+    expect(journey().bossesDefeated).toBe(1);
+    expect(screen.getByTestId('hit-tier')).toHaveTextContent('PERFECT');
+    expect(screen.getByTestId('hit-tier').style.animation).toBe('');
+    expect(clockFx().style.animation).toBe('');
+    expect(screen.getByTestId('journey-multiplier').style.animation).toBe('');
+    expect(mockSounds.playHitTier).toHaveBeenCalledWith('perfect', 1);
+    expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
+    expect(confetti).not.toHaveBeenCalled();
+
+    advanceClockTo(2400);
+    fireEvent.click(hitButton());
+    expect(journey().lives).toBe(4);
+    expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('life-lost-flash')).not.toBeInTheDocument();
+    expect(clockFx().style.animation).toBe('');
+  });
+});
+
+test('the offer states the risk, and an unbeaten special boss escapes with a banner, a thud and a life', () => {
+  const { SPECIAL_BOSSES } = require('../../stores/useJourneyStore');
+  beginJourney();
+  advanceClockTo(1000);
+  fireEvent.click(hitButton());
+  act(() => useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.hits, objectiveId: 'hits' } }));
+  advance(10);
+  expect(screen.getByTestId('special-boss-risk')).toHaveTextContent(/costs 1 life/i);
+  fireEvent.click(screen.getByRole('button', { name: /accept/i }));
+  setBoss(boss('sentinel'), 50); // a mini-boss card is up when it escapes
+  act(() => useJourneyStore.setState({ specialBossMultiplierEndMs: Date.now() + 300 }));
+  advanceClockTo(2000);
+  fireEvent.click(hitButton());
+  advance(300);
+  expect(journey().lives).toBe(4);
+  expect(screen.getByText(/lich king escaped/i)).toBeInTheDocument();
+  expect(screen.getByTestId('boss-card')).toBeInTheDocument();
+  expect(mockSounds.playBossEscape).toHaveBeenCalledTimes(1);
+  expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
+});
+
+test('360px HUD: labels never wrap and the clock is capped by the viewport width', () => {
+  beginJourney();
+  const endRun = screen.getByRole('button', { name: /end run/i });
+  expect(endRun.className).toMatch(/whitespace-nowrap/);
+  expect(screen.getByRole('button', { name: /^pause$/i }).className).toMatch(/whitespace-nowrap/);
+  expect(screen.getByTestId('journey-tempo').className).toMatch(/whitespace-nowrap/);
+  const clock = screen.getByTestId('journey-clock');
+  expect(clock.className).toMatch(/whitespace-nowrap/);
+  expect(clock.className).toMatch(/min-w-0/);
+
+  // jsdom drops CSS min(), so check the size rule itself: 15vw (14vw with
+  // 3-digit minutes) is ~54px at 360px, which fits "00:00:00" in the card.
+  const { journeyClockFontSize } = require('./JourneyHud');
+  expect(journeyClockFontSize({ multiplier: 5, active: true })).toBe('min(clamp(4rem, 12vw, 10rem), 15vw)');
+  expect(journeyClockFontSize({ multiplier: 1, active: true })).toBe('min(clamp(3.5rem, 10vw, 8rem), 15vw)');
+  expect(journeyClockFontSize({ multiplier: 3, active: true, minutesDigits: 3 })).toMatch(/, 14vw\)$/);
 });

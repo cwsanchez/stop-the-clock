@@ -57,7 +57,9 @@ The timer **never stops**. Keep hitting at `:00` to rack up points.
 
 ### Journey ⚔️
 
-A gauntlet with lives, difficulty tiers, timed mini-bosses, run objectives, floating power-up orbs, and an efficiency-weighted final score. Every boss you beat raises the **tempo**: the hit window narrows a little, so each run escalates and ends, and skill decides how long it lasts (a steady player's Normal run lasts about 3–6 minutes). Bosses that run out of time escape and cost a life. The end screen breaks the final score down step by step.
+A gauntlet with lives, difficulty tiers, timed mini-bosses, run objectives, floating power-up orbs, and an efficiency-weighted final score. Every boss you beat raises the **tempo**: the hit window narrows a little, so each run escalates and ends, and skill decides how long it lasts (a steady player's Normal run lasts about 3–6 minutes). Bosses that run out of time escape and cost a life. Power-ups go into two slots and are used when you choose (keys 1 / 2). Every hit is graded PERFECT / GREAT / GOOD (cosmetic). The end screen breaks the final score down step by step.
+
+A roguelite perk draft between bosses is planned for Milestone 5c; it is not in the game yet.
 
 👉 **[Full Journey Mode deep-dive →](src/docs/JourneyMode.md)**
 
@@ -71,13 +73,14 @@ A gauntlet with lives, difficulty tiers, timed mini-bosses, run objectives, floa
 | Running (Classic/Weenie) | **Stop** (Space / Enter) | Attempt to stop at `:00` |
 | Running (Fever) | **HIT!** (Space / Enter) | Register a hit |
 | Running (Journey) | **HIT!** (Space / Enter) | Register a hit |
+| Running (Journey) | **Power-up slots** (1 / 2) | Use the stored power-up in slot 1 or 2 (not a hit; does nothing while paused) |
 | Running (Journey) | **Pause** (P) | Freeze the run; **Resume** (or P) carries on. Hiding the tab pauses too |
 | Running (Journey) | **End Run** | After a confirm, end the run with the score so far |
 | Success (Classic/Weenie) | **Chain** | Restart timer, keep streak |
 | Any stopped state | **Submit** | Push score to leaderboard |
 | Any stopped state | **Reset** | Clear score and restart |
 
-Journey Mode also has **floating orbs** on the left/right edges. Tap one on `:00` to collect its power-up: that tap is also the second's hit. Orb bosses' orbs work the same way. A tap off `:00` is a miss.
+Journey Mode also has **floating orbs** on the left/right edges. Tap one on `:00` to store its power-up in a free slot: that tap is also the second's hit. With both slots full the orb stays put. Orb bosses' orbs work the same way. A tap off `:00` is a miss.
 
 ---
 
@@ -109,7 +112,7 @@ efficiency     = totalHits / totalSeconds
 finalScore     = (rawScore + bossBonus + objectiveBonus) × max(efficiency, 0.01) × difficultyMultiplier
 ```
 
-*`pointMultiplier` is 2 when the ⚡ 2× Points power-up is active (×3 more during a special boss's bonus), otherwise 1. `difficultyMultiplier` is 1 / 1.5 / 2 for Easy / Normal / Insanity (`DIFFICULTY_SCORE_MULTIPLIERS` in `src/game/judge.js`). `journeyScoreBreakdown()` computes every step; the end screen shows those same numbers and the final score is its `final`.*
+*`pointMultiplier` is 2 while a used ⚡ 2× Points is running (×3 more during a special boss's bonus), otherwise 1. `difficultyMultiplier` is 1 / 1.5 / 2 for Easy / Normal / Insanity (`DIFFICULTY_SCORE_MULTIPLIERS` in `src/game/judge.js`). `journeyScoreBreakdown()` computes every step; the end screen shows those same numbers and the final score is its `final`.*
 
 In Fever and Journey only the first press in each `:00` window is judged; extra presses in the same window are ignored. The multiplier resets on a hit that comes 1.5 s or more after the previous hit (i.e. you skipped a second). Both rules live in `judgePress()` in `src/game/judge.js`.
 
@@ -124,10 +127,11 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 - **Precision Timer** — `requestAnimationFrame` display + inputs judged on exact `performance.now()` at the moment of input
 - **Offline Play** — no backend required; Supabase only adds accounts + leaderboards
 - **Local Progress** — offline / guest best score and current + best streak per mode saved on the device (`localStorage` key `stc:v1:progress`)
-- **Press Readout** — after a Classic / Weenie stop, shows how far off :00 you were ("Early by 0.03s", "Late by 0.02s", "Perfect")
+- **Press Readout** — after a Classic / Weenie stop, shows how far off :00 you were ("Early by 0.03s", "Late by 0.02s", "Perfect"); in Journey every hit shows its tier and offset ("GREAT · 12ms early")
 - **Dark Neon Theme** — Glowing timer, neon accents, parallax backgrounds
-- **Sound Effects** — Oscillator-based chimes for success, fail, new-best, multiplier bumps; mute toggle in the header (remembered)
-- **Reduced Motion** — honours the OS "reduce motion" setting: no clock shake, confetti or large movement
+- **Sound Effects** — Oscillator-based chimes for success, fail, new-best, multiplier bumps; in Journey a tone per hit tier (PERFECT climbs with the streak), power-up store / use stings and a thud when a boss escapes; mute toggle in the header (remembered)
+- **Hit Juice (Journey)** — the clock pulses on hits and shakes with a red flash on a lost life, the multiplier glows when it steps up, and a miss buzzes on phones that support vibration
+- **Reduced Motion** — honours the OS "reduce motion" setting: no clock pulse / shake, flashes, confetti or large movement; text labels and sounds stay
 - **Confetti** — Canvas Confetti particle explosions on personal bests and boss defeats
 - **Responsive** — Fully playable on mobile and desktop
 - **Smooth Animations** — Framer Motion throughout
@@ -321,7 +325,7 @@ src/
 │       ├── useJourneyPause.js      # Pause / resume (button, P key, hidden tab, offer modal)
 │       ├── JourneyHud.js           # Lives, multiplier, clock, objectives, stats, flashes
 │       ├── BossVisuals.js          # Mini-boss card + orbs, special-boss effects + banners
-│       ├── PowerUps.js             # Active power-up pill, floating power-up orbs
+│       ├── PowerUps.js             # Power-up slots, running-effect pills, floating power-up orbs
 │       ├── SpecialBossOfferModal.js
 │       ├── PauseOverlay.js         # Pause / End Run buttons, PAUSED and End Run dialogs
 │       ├── DifficultySelect.js
@@ -344,6 +348,8 @@ All gameplay constants live in a handful of files — no hunting required.
 | Hit tolerance (Classic/Weenie) | `src/utils/formatTime.js` | `isStopSuccess()` — Weenie tolerance = 5 cs, Classic = 0 |
 | Journey tolerance (start of run) | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` — Easy 10, Normal 5, Insanity 0 (column 0 of the tempo table) |
 | Journey tempo table | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` — window per tempo level: Easy 10 → 2 cs in 0.5 steps, Normal 5 → 2 cs in 0.2 steps, Insanity 0 |
+| Journey post-cap tempo | `src/game/judge.js` | `POST_CAP_STEP_CS` / `MIN_TOLERANCE_CS` — after the table, −0.2 cs per boss down to 0.5 cs (Easy and Normal; Insanity stays exact). Max level: Normal 23, Easy 24 |
+| Hit tiers (cosmetic) | `src/game/judge.js` | `HIT_TIERS` / `HIT_TIER_GREAT_FRACTION` — PERFECT = the target centisecond, GREAT = within half the window's reach, GOOD = the rest |
 | Power-up / boss orb window | — | The current Journey hit window: an orb tap is a HIT press |
 
 ### Multipliers & Scoring
@@ -362,7 +368,9 @@ All gameplay constants live in a handful of files — no hunting required.
 | Boss spawn delay | `BOSS_SPAWN_DELAY_MS` in `useJourneyStore.js` | `15 000 ms` |
 | Boss difficulty ramp | `spawnBoss()` in `useJourneyStore.js` | `+1` every 90 s after 150 s: `survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0` |
 | Boss time limit | `getBossTimeLimitMs()` / `BOSS_TIME_SLACK_MS` in `useJourneyStore.js` | requirement × (1 s per chain hit, or the orb spawn interval) + `10 000 ms` |
-| Tempo escalation | `TEMPO_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated |
+| Tempo escalation | `TEMPO_TOLERANCE_CS`, `POST_CAP_STEP_CS`, `MIN_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated; an SD 5 ms player's Normal run now ends in a median ~10 min |
+| Power-up slots | `POWERUP_SLOTS`, `activatePowerUp()` in `useJourneyStore.js` | `2`; keys 1 / 2 |
+| Special boss risk | `tick()` in `useJourneyStore.js` | not beaten within `SPECIAL_BOSS_DURATION_MS` (60 s) → escapes, −1 life (Shield blocks) |
 | Floating target spawn interval | `POWERUP_SPAWN_MIN_MS` / `POWERUP_SPAWN_JITTER_MS` in `useJourneyStore.js` (spawned by `tick()`) | `8 000 – 12 000 ms` |
 | Max simultaneous targets | `spawnFloatingTarget()` in `useJourneyStore.js` | `2` |
 | Target expiry | `spawnFloatingTarget()` in `useJourneyStore.js` | `6 000 ms` |
@@ -372,7 +380,7 @@ All gameplay constants live in a handful of files — no hunting required.
 | Objective targets | `OBJECTIVES` in `useJourneyStore.js` | Power-ups 6 / Hits 60 / Bosses 4 |
 | Objective bonus | `getObjectiveBonus()` / `OBJECTIVE_BONUS_MAX` in `useJourneyStore.js` | up to `150` |
 | Special-boss goals | `PHANTOM_LORD_HITS` / `LICH_KING_STREAK` / `SOUL_REAPER_ORBS` in `useJourneyStore.js` | 8 hits on .50 / 10 in a row / 6 orbs |
-| Power-up durations | `POWERUPS` array in `useJourneyStore.js` | 10 s / 15 s |
+| Power-up durations | `POWERUPS` array in `useJourneyStore.js` | 10 s / 15 s, from the moment the slot is used |
 
 ### Mini-Bosses
 
@@ -397,6 +405,8 @@ Edit the `POWERUPS` array in `src/stores/useJourneyStore.js`:
 { id: 'doublePoints', name: '2× Points', emoji: '⚡', duration: 10000, color: '#fbbf24' },
 { id: 'shield',       name: 'Shield',    emoji: '🛡️', duration: 15000, color: '#3b82f6' },
 ```
+
+Collected power-ups wait in `POWERUP_SLOTS` (2) slots and their `duration` starts when the player uses one (`activatePowerUp()`). Each running effect has its own end time in `powerUpEndsAt`, so 2× and Shield run side by side.
 
 ### Leaderboard
 

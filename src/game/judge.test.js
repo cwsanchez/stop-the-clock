@@ -13,6 +13,12 @@ import {
   JOURNEY_TOLERANCE_CS,
   DIFFICULTY_SCORE_MULTIPLIERS,
   FEVER_TOLERANCE_CS,
+  getPressOffsetMs,
+  getHitTier,
+  HIT_TIERS,
+  POST_CAP_STEP_CS,
+  MIN_TOLERANCE_CS,
+  HIT_TIER_GREAT_FRACTION,
 } from './judge';
 
 // A fresh run started at 0 ms with nothing judged yet.
@@ -212,12 +218,12 @@ describe('tempo escalation', () => {
     }
   });
 
-  test('the window never widens as the tempo rises, and holds at the last level', () => {
+  test('the window never widens as the tempo rises, and holds at the floor', () => {
     for (const d of ['easy', 'normal', 'insanity']) {
-      const row = TEMPO_TOLERANCE_CS[d];
-      for (let i = 1; i < row.length; i++) expect(row[i]).toBeLessThanOrEqual(row[i - 1]);
       const max = getMaxTempoLevel(d);
-      expect(getJourneyTolerance(d, max + 5)).toBe(row[max]);
+      for (let i = 1; i <= max; i++) expect(getJourneyTolerance(d, i)).toBeLessThan(getJourneyTolerance(d, i - 1));
+      expect(getJourneyTolerance(d, max)).toBe(MIN_TOLERANCE_CS[d]);
+      expect(getJourneyTolerance(d, max + 5)).toBe(MIN_TOLERANCE_CS[d]);
     }
     expect(getJourneyTolerance('normal', -1)).toBe(JOURNEY_TOLERANCE_CS.normal);
   });
@@ -227,6 +233,15 @@ describe('tempo escalation', () => {
       const row = TEMPO_TOLERANCE_CS[d];
       for (let i = 1; i < row.length; i++) expect(row[i]).toBeLessThan(row[i - 1]);
     }
+    expect(getMaxTempoLevel('insanity')).toBe(0);
+  });
+
+  test('past the table the window narrows by POST_CAP_STEP_CS per boss, down to the floor', () => {
+    const row = TEMPO_TOLERANCE_CS.normal;
+    const last = row.length - 1;
+    expect(getJourneyTolerance('normal', last + 1)).toBeCloseTo(row[last] - POST_CAP_STEP_CS, 10);
+    expect(getJourneyTolerance('normal', last + 2)).toBeCloseTo(row[last] - 2 * POST_CAP_STEP_CS, 10);
+    expect(MIN_TOLERANCE_CS.insanity).toBe(0);
     expect(getMaxTempoLevel('insanity')).toBe(0);
   });
 
@@ -285,5 +300,38 @@ describe('classifyPress in milliseconds', () => {
     expect(classifyPress(5055, 4.5)).toBe('miss');
     expect(classifyPress(4955, 4.5)).toBe('near');
     expect(classifyPress(4954.9, 4.5)).toBe('miss');
+  });
+});
+
+describe('hit tiers (cosmetic)', () => {
+  test('the offset is signed: early is negative, the target centisecond is 0–9', () => {
+    expect(getPressOffsetMs(4980)).toBe(-20);
+    expect(getPressOffsetMs(5000)).toBe(0);
+    expect(getPressOffsetMs(5034)).toBe(34);
+    expect(getPressOffsetMs(5490, 50)).toBe(-10);
+  });
+
+  test('PERFECT is the scoring-perfect centisecond; GREAT/GOOD split the rest of the window', () => {
+    const tol = 5; // ±5 cs reaches 50 ms past the target centisecond
+    const greatMs = HIT_TIER_GREAT_FRACTION * tol * 10; // 25 ms
+    expect(getHitTier(0, tol)).toBe(HIT_TIERS.PERFECT);
+    expect(getHitTier(9, tol)).toBe(HIT_TIERS.PERFECT);
+    expect(getHitTier(-greatMs, tol)).toBe(HIT_TIERS.GREAT);
+    expect(getHitTier(-greatMs - 1, tol)).toBe(HIT_TIERS.GOOD);
+    expect(getHitTier(9 + greatMs, tol)).toBe(HIT_TIERS.GREAT);
+    expect(getHitTier(10 + greatMs, tol)).toBe(HIT_TIERS.GOOD);
+    expect(getHitTier(-50, tol)).toBe(HIT_TIERS.GOOD);
+  });
+
+  test('the tiers narrow with the window', () => {
+    expect(getHitTier(-15, 5)).toBe(HIT_TIERS.GREAT);
+    expect(getHitTier(-15, 2)).toBe(HIT_TIERS.GOOD);
+  });
+
+  test('judgePress reports the tier of a hit and scores every tier the same', () => {
+    const at = (pressMs) => judgePress({ ...fresh, pressMs, toleranceCs: 5 });
+    expect(at(1004)).toMatchObject({ tier: 'perfect', offsetMs: 4, points: 1, isPerfect: true });
+    expect(at(990)).toMatchObject({ tier: 'great', offsetMs: -10, points: 1, isPerfect: false });
+    expect(at(1045)).toMatchObject({ tier: 'good', offsetMs: 45, points: 1, isPerfect: false });
   });
 });

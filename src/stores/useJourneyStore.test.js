@@ -1,8 +1,8 @@
 import useJourneyStore, {
-  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, BOSS_DEFEAT_POINTS, POWERUP_SPAWN_MIN_MS, POWERUP_SPAWN_JITTER_MS, getObjectiveBonus, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs,
+  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, BOSS_DEFEAT_POINTS, POWERUP_SPAWN_MIN_MS, POWERUP_SPAWN_JITTER_MS, getObjectiveBonus, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs, isEffectOn, POWERUP_SLOTS, SPECIAL_BOSS_DURATION_MS,
 } from './useJourneyStore';
 import useGameStore from './useGameStore';
-import { TEMPO_TOLERANCE_CS } from '../game/judge';
+import { TEMPO_TOLERANCE_CS, getMaxTempoLevel } from '../game/judge';
 
 // Wall-clock time used by power-ups, bosses and special bosses.
 let wallNow;
@@ -24,6 +24,11 @@ afterEach(() => {
 
 const store = () => useJourneyStore.getState();
 const sentinel = MINI_BOSSES.find((b) => b.id === 'sentinel');
+
+// A Shield in use for the next `ms`.
+function shieldUp(ms = 15000) {
+  useJourneyStore.setState({ powerUpEndsAt: { doublePoints: 0, shield: wallNow + ms } });
+}
 
 function giveChainBoss(requirement) {
   useJourneyStore.setState({
@@ -229,11 +234,11 @@ describe('boss time limits', () => {
 
   test('the shield blocks the escape penalty', () => {
     spawnSentinel();
-    useJourneyStore.setState({ activePowerUp: 'shield', shieldActive: true, powerUpEndMs: wallNow + 60000 });
+    shieldUp(60000);
     wallNow = store().bossDeadline;
     expect(store().tick(20000).events.map((e) => e.type)).toEqual(['bossEscaped', 'shieldBroken']);
     expect(store().lives).toBe(5);
-    expect(store().shieldActive).toBe(false);
+    expect(isEffectOn(store(), 'shield')).toBe(false);
   });
 
   test('an escape on the last life ends the run', () => {
@@ -274,7 +279,8 @@ describe('power-ups are collected by that second\'s hit', () => {
     expect(r).toMatchObject({ outcome: 'hit', took: true, powerUp: { id: 'shield' } });
     expect(store().totalHits).toBe(1);
     expect(store().powerUpsCollected).toBe(1);
-    expect(store().shieldActive).toBe(true);
+    expect(store().powerUpSlots).toEqual(['shield', null]);
+    expect(isEffectOn(store(), 'shield')).toBe(false); // stored, not used
     expect(store().floatingTargets).toHaveLength(0);
   });
 
@@ -297,7 +303,7 @@ describe('power-ups are collected by that second\'s hit', () => {
   test('collecting the target number of power-ups unlocks Phantom Lord', () => {
     const target = OBJECTIVES.find((o) => o.id === 'powerUps').target;
     for (let i = 1; i <= target; i++) {
-      useJourneyStore.setState({ floatingTargets: [shieldOrb(i)] });
+      useJourneyStore.setState({ floatingTargets: [shieldOrb(i)], powerUpSlots: [null, null] });
       store().journeyPress(i * 1000, { type: 'powerUp', id: i });
     }
     expect(store().completedObjectives.powerUps).toBe(true);
@@ -305,14 +311,85 @@ describe('power-ups are collected by that second\'s hit', () => {
   });
 });
 
+describe('power-up inventory', () => {
+  const orb = (id, type = 'shield') => ({
+    id, powerUp: POWERUPS.find((p) => p.id === type), side: 'left', y: 30,
+    spawnTime: wallNow, expiresAt: wallNow + 6000,
+  });
+
+  test(`with all ${POWERUP_SLOTS} slots full an orb is not collected, but the press is still the hit`, () => {
+    useJourneyStore.setState({ powerUpSlots: ['shield', 'doublePoints'], floatingTargets: [orb(1)] });
+    const r = store().journeyPress(1000, { type: 'powerUp', id: 1 });
+    expect(r).toMatchObject({ outcome: 'hit', took: false, powerUp: null });
+    expect(store().totalHits).toBe(1);
+    expect(store().powerUpsCollected).toBe(0);
+    expect(store().floatingTargets).toHaveLength(1);
+  });
+
+  test('using a slot is not a press: no hit, no miss, the next press is judged as usual', () => {
+    useJourneyStore.setState({ powerUpSlots: ['doublePoints', null] });
+    expect(store().activatePowerUp(0)).toMatchObject({ id: 'doublePoints' });
+    expect(store()).toMatchObject({ powerUpSlots: [null, null], totalHits: 0, lives: 5, lastJudgedWindow: null });
+    expect(store().journeyPress(1000)).toMatchObject({ outcome: 'hit', points: 2 });
+  });
+
+  test('a 2× used while one runs restarts its time instead of stacking', () => {
+    useJourneyStore.setState({ powerUpSlots: ['doublePoints', 'doublePoints'] });
+    store().activatePowerUp(0);
+    wallNow += 6000;
+    store().activatePowerUp(1);
+    expect(store().powerUpEndsAt.doublePoints - wallNow).toBe(POWERUPS[0].duration);
+    expect(store().journeyPress(1000).points).toBe(2);
+  });
+
+  test('a Shield cannot be used while one is up; the slot stays filled', () => {
+    useJourneyStore.setState({ powerUpSlots: ['shield', 'shield'] });
+    expect(store().activatePowerUp(0)).not.toBeNull();
+    expect(store().activatePowerUp(1)).toBeNull();
+    expect(store().powerUpSlots).toEqual([null, 'shield']);
+  });
+
+  test('2× and Shield run side by side: using 2× keeps the shield up', () => {
+    useJourneyStore.setState({ powerUpSlots: ['shield', 'doublePoints'] });
+    store().activatePowerUp(0);
+    store().activatePowerUp(1);
+    expect(isEffectOn(store(), 'shield')).toBe(true);
+    expect(store().journeyPress(1000).points).toBe(2);
+    expect(store().journeyPress(2400)).toMatchObject({ outcome: 'miss', shielded: true });
+    expect(store().lives).toBe(5);
+    expect(isEffectOn(store(), 'doublePoints')).toBe(true);
+  });
+
+  test('slots cannot be used while the run is frozen', () => {
+    useJourneyStore.setState({ powerUpSlots: ['doublePoints', null] });
+    store().holdWallClock();
+    expect(store().activatePowerUp(0)).toBeNull();
+    store().releaseWallClock();
+    expect(store().activatePowerUp(0)).not.toBeNull();
+  });
+
+  test('ending or resetting the run empties the slots and stops effects', () => {
+    useJourneyStore.setState({ powerUpSlots: ['shield', 'doublePoints'] });
+    store().activatePowerUp(0);
+    store().endJourney(5000);
+    expect(store().powerUpSlots).toEqual([null, null]);
+    expect(isEffectOn(store(), 'shield')).toBe(false);
+    store().startJourney(0);
+    useJourneyStore.setState({ powerUpSlots: ['shield', null] });
+    store().resetJourney();
+    expect(store().powerUpSlots).toEqual([null, null]);
+  });
+});
+
 describe('tempo escalation', () => {
-  test('each boss defeat raises the tempo one level, up to the table\'s end', () => {
+  test('each boss defeat raises the tempo one level, up to the post-cap floor', () => {
     expect(store().tempoLevel).toBe(0);
     giveChainBoss(1);
     store().journeyPress(1000);
     expect(store().tempoLevel).toBe(1);
 
-    const max = TEMPO_TOLERANCE_CS.normal.length - 1;
+    const max = getMaxTempoLevel('normal');
+    expect(max).toBeGreaterThan(TEMPO_TOLERANCE_CS.normal.length - 1);
     useJourneyStore.setState({ tempoLevel: max, bossDefeatedAnimation: false });
     giveChainBoss(1);
     store().journeyPress(2000);
@@ -352,6 +429,48 @@ describe('special bosses', () => {
     wallNow += 41_000;
     const later = store().journeyPress(12000);
     expect(later.points).toBe(later.oldMultiplier);
+  });
+
+  describe('accepting has a price: an unbeaten special boss escapes', () => {
+    const types = (r) => r.events.map((e) => e.type);
+
+    test('when its time runs out it costs a life, with the escape event', () => {
+      accept('hits');
+      hitEverySecond(1, 3);
+      wallNow += SPECIAL_BOSS_DURATION_MS;
+      const r = store().tick(3500);
+      expect(types(r)).toEqual(['bossEscaped', 'lifeLost']);
+      expect(r.events[0].boss).toMatchObject({ id: 'lichKing' });
+      expect(store().lives).toBe(4);
+      expect(store().currentSpecialBoss).toBeNull();
+      expect(types(store().tick(3750))).toEqual([]); // once only
+    });
+
+    test('a shield blocks it', () => {
+      accept('hits');
+      hitEverySecond(1, 3);
+      shieldUp(SPECIAL_BOSS_DURATION_MS + 5000);
+      wallNow += SPECIAL_BOSS_DURATION_MS;
+      expect(types(store().tick(3500))).toEqual(['bossEscaped', 'shieldBroken']);
+      expect(store().lives).toBe(5);
+    });
+
+    test('on the last life it ends the run', () => {
+      accept('hits');
+      hitEverySecond(1, 3);
+      useJourneyStore.setState({ lives: 1 });
+      wallNow += SPECIAL_BOSS_DURATION_MS;
+      expect(store().tick(3500).ended).toBe(true);
+    });
+
+    test('a win costs nothing, even when its ×3 runs out later', () => {
+      accept('hits');
+      hitEverySecond(1, LICH_KING_STREAK);
+      expect(store().currentSpecialBoss).toBeNull();
+      wallNow += SPECIAL_BOSS_DURATION_MS;
+      expect(types(store().tick(LICH_KING_STREAK * 1000 + 500))).toEqual([]);
+      expect(store().lives).toBe(5);
+    });
   });
 
   test('winning early never scores less than missing on purpose', () => {
@@ -394,9 +513,7 @@ describe('special bosses', () => {
   test('the shield blocks the reaper\'s penalty and is used up', () => {
     accept('bosses');
     useJourneyStore.setState({
-      activePowerUp: 'shield',
-      shieldActive: true,
-      powerUpEndMs: wallNow + 15000,
+      powerUpEndsAt: { doublePoints: 0, shield: wallNow + 15000 },
       reaperOrbs: [
         { id: 1, x: 0, y: 0, spawnTime: wallNow, expiresAt: wallNow + 8000 },
         { id: 2, x: 0, y: 0, spawnTime: wallNow, expiresAt: wallNow + 8000 },
@@ -406,8 +523,7 @@ describe('special bosses', () => {
     expect(store().removeExpiredReaperOrbs()).toEqual({
       expired: 2, shielded: 1, livesLost: 0, livesRemaining: 5,
     });
-    expect(store().shieldActive).toBe(false);
-    expect(store().activePowerUp).toBeNull();
+    expect(isEffectOn(store(), 'shield')).toBe(false);
   });
 
   test('several reaper orbs expiring in one tick cost one life', () => {

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
-import useJourneyStore from '../../stores/useJourneyStore';
+import useJourneyStore, { POWERUP_SLOTS } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useSound from '../../hooks/useSound';
 import { fireBossDefeatConfetti } from './BossVisuals';
-import useJourneyPause, { freezeJourney, isJourneyFrozen } from './useJourneyPause';
+import { prefersReducedMotion } from '../../utils/motion';
+import useJourneyPause, { freezeJourney, isJourneyFrozen, TYPING } from './useJourneyPause';
 
 // Journey's timers and input wiring: the 250 ms game loop (the store's
 // tick(), which also spawns bosses and power-ups), the handlers for HIT,
@@ -16,12 +17,12 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const {
     journeyActive, journeyEnded,
     startJourney, journeyPress, endJourney,
-    clickReaperOrb,
+    clickReaperOrb, activatePowerUp,
     resetJourney,
   } = useJourneyStore();
   const {
-    playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd,
-    playLifeLost, playBossDefeat, playPowerUp, playShieldBreak,
+    playHitTier, playMultiplierChime, playFeverEnd,
+    playLifeLost, playBossDefeat, playPowerUp, playShieldBreak, playPowerUpUse, playBossEscape,
   } = useSound();
 
   const frozen = useJourneyStore((s) => s.pausedAt !== null);
@@ -29,6 +30,10 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const [shieldFlash, setShieldFlash] = useState(false);
   const [lifeLostFlash, setLifeLostFlash] = useState(false);
   const [escapedBoss, setEscapedBoss] = useState(null); // shown briefly
+  // The last hit's tier label; `n` counts hits so the clock pulse restarts,
+  // `motion` is false when the player asked for reduced motion.
+  const [hitFeedback, setHitFeedback] = useState(null);
+  const [multiplierBumps, setMultiplierBumps] = useState(0); // glow restarts
 
   useEffect(() => {
     if (journeyEnded) {
@@ -43,16 +48,21 @@ export default function useJourneyGame({ resetTimerLoop }) {
     };
   }, []);
 
-  // Feedback for anything that costs a life (or the shield instead).
+  // Feedback for anything that costs a life (or the shield instead). With
+  // reduced motion: the sound only, no flash or shake.
   const flashShieldBreak = useCallback(() => {
-    setShieldFlash(true);
     playShieldBreak();
+    if (prefersReducedMotion()) return;
+    setShieldFlash(true);
     setTimeout(() => setShieldFlash(false), 500);
   }, [playShieldBreak]);
 
   const flashLifeLost = useCallback(() => {
-    setLifeLostFlash(true);
     playLifeLost();
+    setHitFeedback(null);
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(40);
+    if (prefersReducedMotion()) return;
+    setLifeLostFlash(true);
     setTimeout(() => setLifeLostFlash(false), 400);
   }, [playLifeLost]);
 
@@ -81,6 +91,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
         if (e.type === 'shieldBroken') flashShieldBreak();
         else if (e.type === 'lifeLost') flashLifeLost();
         else if (e.type === 'bossEscaped') {
+          playBossEscape();
           setEscapedBoss(e.boss);
           setTimeout(() => setEscapedBoss(null), 1800);
         }
@@ -100,11 +111,12 @@ export default function useJourneyGame({ resetTimerLoop }) {
         journeyIntervalRef.current = null;
       }
     };
-  }, [journeyActive, handleJourneyEnd, flashShieldBreak, flashLifeLost]);
+  }, [journeyActive, handleJourneyEnd, flashShieldBreak, flashLifeLost, playBossEscape]);
 
   const handleStart = useCallback(() => {
     // The rules panel is modal: nothing starts until it's closed.
     if (isRulesPanelOpen()) return;
+    setHitFeedback(null);
     resetTimerLoop();
     resetTimer();
     setTimeout(() => {
@@ -145,15 +157,13 @@ export default function useJourneyGame({ resetTimerLoop }) {
       return result;
     }
 
-    const { isPerfect, multiplier: newMultiplier, oldMultiplier } = result;
-
-    if (isPerfect) {
-      playFeverPerfect();
-    } else {
-      playFeverHit();
-    }
+    const { tier, offsetMs, perfectStreak, multiplier: newMultiplier, oldMultiplier } = result;
+    playHitTier(tier, perfectStreak);
+    const motion = !prefersReducedMotion();
+    setHitFeedback((prev) => ({ n: (prev?.n || 0) + 1, tier, offsetMs, motion }));
 
     if (newMultiplier > oldMultiplier) {
+      if (motion) setMultiplierBumps((n) => n + 1);
       const wholeOld = Math.floor(oldMultiplier);
       const wholeNew = Math.floor(newMultiplier);
       if (wholeNew > wholeOld || newMultiplier >= 5) {
@@ -161,19 +171,41 @@ export default function useJourneyGame({ resetTimerLoop }) {
       }
     }
     return result;
-  }, [journeyPress, handleJourneyEnd, flashShieldBreak, flashLifeLost, playFeverHit, playFeverPerfect, playMultiplierChime, playBossDefeat]);
+  }, [journeyPress, handleJourneyEnd, flashShieldBreak, flashLifeLost, playHitTier, playMultiplierChime, playBossDefeat]);
 
   const handleHit = useCallback(() => {
     if (!journeyActive) return;
     press();
   }, [journeyActive, press]);
 
-  // A power-up orb is collected by a press on :00, which is also that
-  // second's hit.
+  // A power-up orb is collected (into a free slot) by a press on :00, which
+  // is also that second's hit.
   const handleCollectTarget = useCallback((targetId) => {
     const result = press({ type: 'powerUp', id: targetId });
     if (result?.powerUp) playPowerUp();
   }, [press, playPowerUp]);
+
+  // Using a slot is not a press: no judging, no hit, no miss.
+  const handleUsePowerUp = useCallback((slot) => {
+    if (!useJourneyStore.getState().journeyActive || isJourneyFrozen()) return;
+    if (activatePowerUp(slot)) playPowerUpUse();
+  }, [activatePowerUp, playPowerUpUse]);
+
+  // Keys 1 and 2 (one per slot) use the slots (Space / Enter stay HIT), unless the player
+  // is typing or a dialog owns the keyboard.
+  useEffect(() => {
+    if (!journeyActive) return undefined;
+    const onKey = (e) => {
+      const slot = /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : -1;
+      if (slot < 0 || slot >= POWERUP_SLOTS || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target && e.target.closest && e.target.closest(TYPING)) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      handleUsePowerUp(slot);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [journeyActive, handleUsePowerUp]);
 
   const handleClickBossOrb = useCallback((orbId) => {
     press({ type: 'bossOrb', id: orbId });
@@ -202,6 +234,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
 
   const handleReset = useCallback(() => {
     resetJourney();
+    setHitFeedback(null);
     resetTimerLoop();
     resetTimer();
   }, [resetJourney, resetTimerLoop, resetTimer]);
@@ -210,9 +243,12 @@ export default function useJourneyGame({ resetTimerLoop }) {
     shieldFlash,
     lifeLostFlash,
     escapedBoss,
+    hitFeedback,
+    multiplierBumps,
     handleStart,
     handleHit,
     handleCollectTarget,
+    handleUsePowerUp,
     handleClickBossOrb,
     handleClickReaperOrb,
     handleReset,

@@ -6,7 +6,7 @@ jest.mock('../../hooks/useSound', () => {
   const mockSounds = {};
   ['playSuccess', 'playFail', 'playNewBest', 'playFeverHit', 'playFeverPerfect',
     'playMultiplierChime', 'playFeverEnd', 'playLifeLost', 'playBossDefeat',
-    'playPowerUp', 'playShieldBreak'].forEach((name) => { mockSounds[name] = jest.fn(); });
+    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape'].forEach((name) => { mockSounds[name] = jest.fn(); });
   return { __esModule: true, default: () => mockSounds, mockSounds };
 });
 
@@ -423,15 +423,13 @@ describe('Journey scoring feedback', () => {
       useJourneyStore.setState({
         currentSpecialBoss: { id: 'soulReaper', name: 'Soul Reaper', color: '#f87171', effect: 'reaperOrbs' },
         specialBossMultiplierEndMs: Date.now() + 60000,
-        activePowerUp: 'shield',
-        shieldActive: true,
-        powerUpEndMs: Date.now() + 15000,
+        powerUpEndsAt: { doublePoints: 0, shield: Date.now() + 15000 },
         reaperOrbs: [{ id: 1, x: 10, y: 10, spawnTime: Date.now() - 8000, expiresAt: Date.now() - 1 }],
       });
     });
     await wait(300);
     expect(useJourneyStore.getState().lives).toBe(5);
-    expect(useJourneyStore.getState().shieldActive).toBe(false);
+    expect(useJourneyStore.getState().powerUpEndsAt.shield).toBe(0);
     expect(sounds.playShieldBreak).toHaveBeenCalledTimes(1);
     expect(sounds.playLifeLost).not.toHaveBeenCalled();
     expect(screen.getByTestId('shield-flash')).toBeInTheDocument();

@@ -156,12 +156,13 @@ export function BossEncounter({ boss, progress, defeated, deadline, frozen = fal
 }
 
 /* ─── Boss escaped (ran out of time) ─── */
-export function BossEscapedBanner({ boss }) {
+export function BossEscapedBanner({ boss, overlay = false }) {
   if (!boss) return null;
   return (
     <div
       role="status"
-      className="px-4 py-1.5 rounded-full border border-red-500/40 bg-red-950/60"
+      className={`px-4 py-1.5 rounded-full border border-red-500/40 bg-red-950/90 whitespace-nowrap ${
+        overlay ? 'absolute top-0 left-1/2 -translate-x-1/2 z-10' : ''}`}
     >
       <span className="text-xs font-display uppercase tracking-wider text-red-300">
         {boss.emoji} {boss.name} escaped!

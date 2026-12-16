@@ -2,12 +2,13 @@ import React from 'react';
 import { Swords } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import {
-  OBJECTIVES, POWERUPS, MINI_BOSSES,
+  OBJECTIVES, POWERUPS, MINI_BOSSES, POWERUP_SLOTS,
   STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
+  SPECIAL_BOSS_DURATION_MS, SPECIAL_BOSS_POINT_FACTOR,
 } from '../../stores/useJourneyStore';
 import {
   JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS,
-  TEMPO_TOLERANCE_CS,
+  getJourneyTolerance, getMaxTempoLevel,
 } from '../../game/judge';
 import { csToSeconds } from '../../utils/formatTime';
 
@@ -25,11 +26,10 @@ function toleranceText(cs) {
   return cs === 0 ? 'exact only' : `±${csToSeconds(cs)}s`;
 }
 
-// "Normal ±0.05s → ±0.02s": the window at tempo 0 and at the top level.
+// "Normal ±0.05s → ±0.005s": the window at tempo 0 and at the top level.
 function tempoRange(key) {
-  const row = TEMPO_TOLERANCE_CS[key];
   const label = key[0].toUpperCase() + key.slice(1);
-  return `${label} ${toleranceText(row[0])} → ${toleranceText(row[row.length - 1])}`;
+  return `${label} ${toleranceText(getJourneyTolerance(key, 0))} → ${toleranceText(getJourneyTolerance(key, getMaxTempoLevel(key)))}`;
 }
 
 const DIFFICULTIES = [
@@ -42,6 +42,7 @@ const DIFFICULTIES = [
 export default function JourneyRulesPanel() {
   const objectives = OBJECTIVES.map((o) => `${o.target} ${o.label.toLowerCase()}`).join(', ');
   const powerUps = POWERUPS.map((p) => `${p.name} ${secs(p.duration)}s`).join(', ');
+  const slotKeys = Array.from({ length: POWERUP_SLOTS }, (_, i) => i + 1).join(' / ');
 
   return (
     <RulesPanel mode="journey" title="How Journey Mode Works" icon={Swords} theme={THEME} widthClass="w-80">
@@ -63,13 +64,16 @@ export default function JourneyRulesPanel() {
         ))}
       </RuleRow>
       <RuleRow icon="🔮" iconClass="text-blue-400">
-        <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one on :00 for a power-up ({powerUps}). That tap is also the second's hit
+        <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one on :00 to store its power-up in one of {POWERUP_SLOTS} slots ({powerUps}). That tap is also the second's hit. Tap a slot or press <strong className="text-blue-300">{slotKeys}</strong> to use it
       </RuleRow>
       <RuleRow icon="👁️" iconClass="text-amber-400">
         <strong className="text-amber-300">Mini-bosses</strong> appear {secs(BOSS_SPAWN_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses count only orbs tapped on :00. Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life
       </RuleRow>
       <RuleRow icon="🥁" iconClass="text-amber-400">
         <strong className="text-amber-300">Tempo</strong> rises with every boss you defeat: the hit window narrows a little each time ({tempoRange('easy')}, {tempoRange('normal')})
+      </RuleRow>
+      <RuleRow icon="💀" iconClass="text-red-400">
+        <strong className="text-red-300">Special bosses</strong> are offered for objectives: accept for ×{SPECIAL_BOSS_POINT_FACTOR} points for {secs(SPECIAL_BOSS_DURATION_MS)}s, but if you haven't beaten it by then it escapes and costs 1 life. Declining is free
       </RuleRow>
       <RuleRow icon="🎯" iconClass="text-purple-300">
         <strong className="text-purple-300">Objectives</strong>: {objectives}

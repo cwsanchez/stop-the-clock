@@ -1,8 +1,40 @@
 import React, { useEffect, useState } from 'react';
 import { POWERUPS } from '../../stores/useJourneyStore';
 import { pressHandlers } from '../../utils/pressHandlers';
+import { blurAfterPointerClick } from '../../utils/motion';
 
-// Power-up UI: the active power-up pill and the floating orbs that grant one.
+// Power-up UI: the two inventory slots, a pill per running effect, and the
+// floating orbs that fill a slot.
+
+/* ─── Inventory slots ─── */
+// Tap a slot (or press its number key) to use what's in it.
+export function PowerUpSlots({ slots, onUse }) {
+  return (
+    <div className="flex items-center gap-1.5" data-testid="powerup-slots">
+      {slots.map((id, i) => {
+        const p = POWERUPS.find((x) => x.id === id);
+        const key = i + 1;
+        return (
+          <button
+            key={key}
+            type="button"
+            disabled={!p}
+            onClick={(e) => { blurAfterPointerClick(e); onUse(i); }}
+            aria-label={p ? `Use ${p.name} (key ${key})` : `Power-up slot ${key} (empty)`}
+            title={p ? `${p.name}: press ${key}` : 'Collect an orb on :00 to fill'}
+            className="relative flex items-center justify-center w-11 h-11 rounded-xl border text-xl whitespace-nowrap transition-colors disabled:cursor-default"
+            style={p
+              ? { background: `${p.color}20`, borderColor: `${p.color}70` }
+              : { background: 'rgba(31,41,55,0.4)', borderColor: 'rgba(75,85,99,0.4)', borderStyle: 'dashed' }}
+          >
+            {p ? p.emoji : ''}
+            <span className="absolute bottom-0 right-1 text-[9px] font-mono text-gray-400">{key}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /* ─── Power-up Indicator ─── */
 export function PowerUpIndicator({ powerUpId, endMs, frozen = false }) {
@@ -18,7 +50,7 @@ export function PowerUpIndicator({ powerUpId, endMs, frozen = false }) {
     return () => clearInterval(id);
   }, [endMs, frozen]);
 
-  if (!powerUp || remaining <= 0) return null;
+  if (!powerUp || !endMs || remaining <= 0) return null;
 
   return (
     <div

@@ -1,6 +1,6 @@
 import React from 'react';
-import { Zap, Shield } from 'lucide-react';
-import useJourneyStore from '../../stores/useJourneyStore';
+import { Zap } from 'lucide-react';
+import useJourneyStore, { POWERUPS } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { pressHandlers } from '../../utils/pressHandlers';
 import JourneyEndScreen from './JourneyEndScreen';
@@ -11,9 +11,9 @@ import useJourneyGame from './useJourneyGame';
 import { PauseControls, PauseDialog, EndRunConfirm } from './PauseOverlay';
 import {
   JourneyBackground, LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
-  JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD,
+  JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD, HitTierLabel,
 } from './JourneyHud';
-import { PowerUpIndicator, FloatingTarget } from './PowerUps';
+import { PowerUpIndicator, FloatingTarget, PowerUpSlots } from './PowerUps';
 import {
   BossOrb, BossEncounter, SpecialBossEffects, SpecialMultiplierBanner,
   PhantomTargetBanner, ReaperOrb, BossEscapedBanner, SpecialBossGoal, BossSlot,
@@ -28,8 +28,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   const {
     lives, journeyActive, journeyEnded, currentMultiplier,
     currentBoss, bossProgress, bossesDefeated,
-    bossDefeatedAnimation, floatingTargets, activePowerUp, powerUpEndMs,
-    shieldActive, journeyScore, totalHits, difficultySelected,
+    bossDefeatedAnimation, floatingTargets, powerUpSlots, powerUpEndsAt,
+    journeyScore, totalHits, difficultySelected,
     powerUpsCollected,
     bossOrbs,
     specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs, specialBonusBoss,
@@ -37,8 +37,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
   const {
-    shieldFlash, lifeLostFlash, escapedBoss,
-    handleStart, handleHit, handleCollectTarget, handleClickBossOrb, handleClickReaperOrb, handleReset,
+    shieldFlash, lifeLostFlash, escapedBoss, hitFeedback, multiplierBumps,
+    handleStart, handleHit, handleCollectTarget, handleUsePowerUp, handleClickBossOrb, handleClickReaperOrb, handleReset,
     frozen, paused, confirmingEnd, pause, resume, requestEndRun, cancelEndRun, confirmEndRun,
     acceptOffer, declineOffer,
   } = useJourneyGame({ resetTimerLoop });
@@ -86,29 +86,26 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       <JourneyRulesPanel />
 
       {/* HUD Top Bar */}
-      <div className="relative z-10 flex items-start justify-between mb-4">
-        <div className="flex flex-col gap-2">
+      <div className="relative z-10 flex items-start justify-between gap-2 mb-4">
+        <div className="flex flex-col gap-2 min-w-0">
           <LivesDisplay lives={lives} />
           {journeyActive && <PauseControls onPause={pause} onEndRun={requestEndRun} />}
         </div>
-        <div className="flex flex-col items-end gap-2">
-          <MultiplierHUD multiplier={currentMultiplier} />
+        {/* pr-5 on phones keeps clear of the rules (i) button in the corner */}
+        <div className="flex flex-col items-end gap-2 min-w-0 pr-5 sm:pr-0">
+          <MultiplierHUD multiplier={currentMultiplier} bumps={multiplierBumps} />
           <TempoHUD difficulty={difficulty} level={tempoLevel} />
-          {activePowerUp && (
-            <PowerUpIndicator powerUpId={activePowerUp} endMs={powerUpEndMs} frozen={frozen} />
-          )}
-          {shieldActive && (
-            <div className="flex items-center gap-1 text-xs font-mono text-blue-400">
-              <Shield size={12} /> Shield Active
-            </div>
-          )}
+          {journeyActive && <PowerUpSlots slots={powerUpSlots} onUse={handleUsePowerUp} />}
+          {POWERUPS.map((p) => (
+            <PowerUpIndicator key={p.id} powerUpId={p.id} endMs={powerUpEndsAt[p.id]} frozen={frozen} />
+          ))}
         </div>
       </div>
 
       {/* Boss: its own row above the clock, so it never covers the digits */}
       {journeyActive && (
         <BossSlot>
-          {currentBoss ? (
+          {currentBoss && (
             <BossEncounter
               boss={currentBoss}
               progress={bossProgress}
@@ -116,9 +113,10 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
               deadline={bossDeadline}
               frozen={frozen}
             />
-          ) : (
-            <BossEscapedBanner boss={escapedBoss} />
           )}
+          {/* A special boss can escape while a mini-boss is up: then the
+              banner sits over the top of the card for a moment. */}
+          <BossEscapedBanner boss={escapedBoss} overlay={Boolean(currentBoss)} />
         </BossSlot>
       )}
 
@@ -148,10 +146,13 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         <JourneyTimer
           multiplier={currentMultiplier}
           active={journeyActive}
+          pulse={hitFeedback}
+          shake={lifeLostFlash}
         />
+        {journeyActive && <HitTierLabel feedback={hitFeedback} />}
 
         {journeyActive && (
-          <p className="text-sm font-mono tracking-wide mt-3 text-purple-300/70">
+          <p className="text-sm font-mono tracking-wide mt-2 text-purple-300/70">
             {currentMultiplier >= 4
               ? 'COSMIC POWER! Keep going! ✨'
               : currentMultiplier >= 3

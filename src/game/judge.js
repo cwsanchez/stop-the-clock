@@ -21,7 +21,9 @@ export const FEVER_TOLERANCE_CS = 5;
 
 // Journey tempo: every normal boss defeat raises the tempo level by one, and
 // each level narrows the hit window. Row = difficulty, column = tempo level
-// (0 at the start of a run); past the last column the window stays put.
+// (0 at the start of a run). Past the last column the window keeps
+// narrowing by POST_CAP_STEP_CS per boss down to MIN_TOLERANCE_CS, so even a
+// near-perfect player's run ends.
 // Values are centiseconds and may be fractional (classifyPress works in
 // ms): Normal loses 0.2 cs (2 ms a side) per boss, Easy 0.5 cs, so every
 // defeat is a real step. Insanity is already exact-only: nothing to narrow.
@@ -31,6 +33,10 @@ export const TEMPO_TOLERANCE_CS = {
   normal: [5, 4.8, 4.6, 4.4, 4.2, 4, 3.8, 3.6, 3.4, 3.2, 3, 2.8, 2.6, 2.4, 2.2, 2],
   insanity: [0],
 };
+
+// After the table: this much narrower per boss, never below the floor.
+export const POST_CAP_STEP_CS = 0.2;
+export const MIN_TOLERANCE_CS = { easy: 0.5, normal: 0.5, insanity: 0 };
 
 // The level-0 window of each difficulty.
 export const JOURNEY_TOLERANCE_CS = {
@@ -47,19 +53,30 @@ export function getDifficultyScoreMultiplier(difficulty) {
 }
 
 function tempoRow(difficulty) {
-  return TEMPO_TOLERANCE_CS[difficulty] ?? TEMPO_TOLERANCE_CS.normal;
+  return TEMPO_TOLERANCE_CS[difficulty] ? difficulty : 'normal';
 }
 
-// The highest tempo level that still changes anything for this difficulty.
+// Rounded to 0.01 cs so repeated steps carry no float noise.
+const roundCs = (cs) => Math.round(cs * 100) / 100;
+
+// The highest tempo level that still changes anything for this difficulty:
+// the table's last column plus the post-cap steps down to the floor.
 export function getMaxTempoLevel(difficulty) {
-  return tempoRow(difficulty).length - 1;
+  const key = tempoRow(difficulty);
+  const row = TEMPO_TOLERANCE_CS[key];
+  const last = row[row.length - 1];
+  const steps = Math.ceil(roundCs((last - Math.min(MIN_TOLERANCE_CS[key], last)) / POST_CAP_STEP_CS));
+  return row.length - 1 + steps;
 }
 
 // Hit window half-width (cs) at a tempo level. Level 0 is the start of a run.
 export function getJourneyTolerance(difficulty, tempoLevel = 0) {
-  const row = tempoRow(difficulty);
-  const level = Math.min(Math.max(tempoLevel, 0), row.length - 1);
-  return row[level];
+  const key = tempoRow(difficulty);
+  const row = TEMPO_TOLERANCE_CS[key];
+  const level = Math.min(Math.max(tempoLevel, 0), getMaxTempoLevel(key));
+  if (level < row.length) return row[level];
+  const floor = Math.min(MIN_TOLERANCE_CS[key], row[row.length - 1]);
+  return Math.max(roundCs(row[row.length - 1] - (level - row.length + 1) * POST_CAP_STEP_CS), floor);
 }
 
 // Which target window a press belongs to. A window is centred on the target
@@ -71,6 +88,29 @@ export function getWindowId(pressMs, targetCs = 0) {
   return 2 * Math.round((pressMs - half * 500) / 1000) + half;
 }
 
+// Milliseconds from the start of the target centisecond, in [-500, 500):
+// negative is early, 0–9 is on the target centisecond, 10+ is late.
+export function getPressOffsetMs(pressMs, targetCs = 0) {
+  const fromTarget = (((pressMs - targetCs * 10) % 1000) + 1000) % 1000; // [0, 1000)
+  return fromTarget >= 500 ? fromTarget - 1000 : fromTarget;
+}
+
+// Hit quality, for feedback only (scoring never reads it):
+//   PERFECT  the target centisecond itself (the hit that grows the multiplier)
+//   GREAT    off it by at most HIT_TIER_GREAT_FRACTION of the window's reach
+//   GOOD     anywhere else inside the window
+// The fraction is of the current hit window, so the tiers narrow with tempo.
+export const HIT_TIERS = { PERFECT: 'perfect', GREAT: 'great', GOOD: 'good' };
+export const HIT_TIER_GREAT_FRACTION = 0.5;
+
+// The tier of a hit `offsetMs` (getPressOffsetMs) from the target, judged
+// with a window of `toleranceCs`. Only meaningful for presses that hit.
+export function getHitTier(offsetMs, toleranceCs) {
+  if (offsetMs >= 0 && offsetMs < 10) return HIT_TIERS.PERFECT;
+  const off = offsetMs < 0 ? -offsetMs : offsetMs - 9; // ms outside the target cs
+  return off <= HIT_TIER_GREAT_FRACTION * toleranceCs * 10 ? HIT_TIERS.GREAT : HIT_TIERS.GOOD;
+}
+
 // 'perfect' (exactly on target), 'near' (within tolerance) or 'miss'.
 //
 // Worked in milliseconds from the target: the target centisecond is
@@ -79,8 +119,7 @@ export function getWindowId(pressMs, targetCs = 0) {
 // centisecond is within N of the target". A fractional N (Journey's tempo
 // table uses half steps) narrows the window by 5 ms a side per half step.
 export function classifyPress(pressMs, toleranceCs, targetCs = 0) {
-  const fromTarget = (((pressMs - targetCs * 10) % 1000) + 1000) % 1000; // [0, 1000)
-  const offset = fromTarget >= 500 ? fromTarget - 1000 : fromTarget; // [-500, 500)
+  const offset = getPressOffsetMs(pressMs, targetCs);
   if (offset >= 0 && offset < 10) return 'perfect';
   if (offset >= -toleranceCs * 10 && offset < toleranceCs * 10 + 10) return 'near';
   return 'miss';
@@ -107,7 +146,8 @@ export function shouldDecay(msSinceLastHit) {
 //              nothing changes
 //   'miss'     outside the window; multiplier/streak are what an unprotected
 //              miss leaves (1 / 0)
-//   'hit'      inside the window; `points` earned, new multiplier/streak
+//   'hit'      inside the window; `points` earned, new multiplier/streak,
+//              and the cosmetic `offsetMs` / `tier` (see getHitTier)
 export function judgePress({
   pressMs,
   lastHitMs,
@@ -147,6 +187,7 @@ export function judgePress({
     };
   }
 
+  const offsetMs = getPressOffsetMs(pressMs, targetCs);
   const decayed = multiplier > 1 && shouldDecay(pressMs - lastHitMs);
   const baseMultiplier = decayed ? 1 : multiplier;
   const baseStreak = decayed ? 0 : perfectStreak;
@@ -157,6 +198,8 @@ export function judgePress({
     windowId,
     isPerfect,
     decayed,
+    offsetMs, // see getPressOffsetMs
+    tier: getHitTier(offsetMs, toleranceCs), // cosmetic
     points: baseMultiplier * pointFactor,
     // The multiplier the hit was scored at (after any decay).
     oldMultiplier: baseMultiplier,

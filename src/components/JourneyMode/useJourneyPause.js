@@ -27,7 +27,7 @@ export function thawJourney() {
   useTimerStore.getState().resumeClock();
 }
 
-const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
+export const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 
 // Pause / resume / End Run wiring: the Pause button, the P key, hiding the
 // tab, the End Run confirm step, and accepting / declining the offer.

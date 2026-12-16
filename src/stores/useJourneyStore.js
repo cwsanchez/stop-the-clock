@@ -81,6 +81,17 @@ const POWERUPS = [
   { id: 'shield', name: 'Shield', emoji: '🛡️', duration: 15000, color: '#3b82f6' },
 ];
 
+// Collected power-ups wait in this many slots until the player uses them.
+export const POWERUP_SLOTS = 2;
+const EMPTY_SLOTS = Array(POWERUP_SLOTS).fill(null);
+const NO_EFFECTS = Object.fromEntries(POWERUPS.map((p) => [p.id, 0]));
+
+// Whether a used power-up's effect is running at Date.now() `now`. While
+// the run is frozen, time stands still at the moment it froze.
+export function isEffectOn(state, powerUpId, now = Date.now()) {
+  return (state.pausedAt ?? now) < (state.powerUpEndsAt[powerUpId] || 0);
+}
+
 export function getBossTimeLimitMs(boss, requirement) {
   const perStep = boss.objective === 'orbCollect' ? (boss.orbSpawnInterval || 2000) : 1000;
   return requirement * perStep + BOSS_TIME_SLACK_MS;
@@ -134,9 +145,8 @@ const INITIAL_STATE = {
   floatingTargets: [],
   targetIdCounter: 0,
   nextPowerUpAt: 0, // Date.now() when the next power-up orb appears
-  activePowerUp: null,
-  powerUpEndMs: 0,
-  shieldActive: false,
+  powerUpSlots: EMPTY_SLOTS, // power-up ids waiting to be used, or null
+  powerUpEndsAt: NO_EFFECTS, // power-up id -> Date.now() its effect ends (0 = off)
   difficultySelected: false,
   finalScore: 0,
   efficiency: 0,
@@ -190,11 +200,11 @@ const useJourneyStore = create((set, get) => ({
   //   'hit'      a hit
   // and, for every outcome, { bossDefeated, specialBossDefeated } (the boss
   // objects, or null), decided synchronously on this press, `took` (true
-  // when the aimed orb was taken) and `powerUp` (the power-up it granted).
+  // when the aimed orb was taken) and `powerUp` (the power-up it stored).
   journeyPress: (pressMs, aim = null) => {
     const state = get();
     const now = Date.now();
-    const doubleActive = state.activePowerUp === 'doublePoints' && now < state.powerUpEndMs;
+    const doubleActive = isEffectOn(state, 'doublePoints', now);
     const specialActive = now < state.specialBossMultiplierEndMs;
     const phantomActive = state.currentSpecialBoss?.id === 'phantomLord' && state.forceHalfSecond;
     const toleranceCs = getJourneyTolerance(state.difficulty, state.tempoLevel);
@@ -273,14 +283,15 @@ const useJourneyStore = create((set, get) => ({
       return { ...missed, took: true, bossDefeated };
     }
     if (aim.type === 'powerUp') {
-      const { floatingTargets, powerUpsCollected, bossPowerUpsCollected } = get();
+      // Stored in the first free slot. With both slots full the orb stays
+      // put (the press is still that second's hit).
+      const { floatingTargets, powerUpsCollected, bossPowerUpsCollected, powerUpSlots } = get();
       const target = floatingTargets.find((t) => t.id === aim.id);
-      if (!target) return missed;
+      const slot = powerUpSlots.indexOf(null);
+      if (!target || slot === -1) return missed;
       set({
         floatingTargets: floatingTargets.filter((t) => t.id !== aim.id),
-        activePowerUp: target.powerUp.id,
-        powerUpEndMs: Date.now() + target.powerUp.duration,
-        shieldActive: target.powerUp.id === 'shield',
+        powerUpSlots: powerUpSlots.map((id, i) => (i === slot ? target.powerUp.id : id)),
         powerUpsCollected: powerUpsCollected + 1,
         bossPowerUpsCollected: bossPowerUpsCollected + 1,
       });
@@ -290,13 +301,31 @@ const useJourneyStore = create((set, get) => ({
     return missed;
   },
 
-  journeyMiss: () => {
-    const { lives, shieldActive, activePowerUp, powerUpEndMs, currentSpecialBoss } = get();
+  // Uses the power-up in `slot` on purpose (a tap on the slot, or key 1/2).
+  // Not a press: the judge never sees it. Its effect starts now; a 2× used
+  // while one runs restarts the 10 s, and a Shield can't be used while one
+  // is up (the slot stays filled). Nothing happens while the run is frozen.
+  // Returns the power-up used, or null.
+  activatePowerUp: (slot) => {
+    const state = get();
+    const id = state.powerUpSlots[slot];
+    if (!state.journeyActive || state.pausedAt !== null || !id) return null;
     const now = Date.now();
-    const shieldUp = shieldActive || (activePowerUp === 'shield' && now < powerUpEndMs);
+    if (id === 'shield' && isEffectOn(state, 'shield', now)) return null;
+    const powerUp = POWERUPS.find((p) => p.id === id);
+    set({
+      powerUpSlots: state.powerUpSlots.map((s, i) => (i === slot ? null : s)),
+      powerUpEndsAt: { ...state.powerUpEndsAt, [id]: now + powerUp.duration },
+    });
+    return powerUp;
+  },
 
-    if (shieldUp) {
-      set({ shieldActive: false, activePowerUp: null, powerUpEndMs: 0 });
+  journeyMiss: () => {
+    const state = get();
+    const { lives, currentSpecialBoss } = state;
+
+    if (isEffectOn(state, 'shield')) {
+      set({ powerUpEndsAt: { ...state.powerUpEndsAt, shield: 0 } });
       return { shielded: true, livesRemaining: lives };
     }
 
@@ -331,6 +360,8 @@ const useJourneyStore = create((set, get) => ({
     set({
       journeyActive: false,
       journeyEnded: true,
+      powerUpSlots: EMPTY_SLOTS,
+      powerUpEndsAt: NO_EFFECTS,
       totalSeconds: totalSecs,
       finalScore: scoreBreakdown.final,
       scoreBreakdown,
@@ -606,7 +637,8 @@ const useJourneyStore = create((set, get) => ({
   // is running). `elapsedMs` is the game clock; boss, orb and power-up timers
   // use Date.now(). Returns what the player should see or hear:
   //   events  a list of { type } in order: 'lifeLost', 'shieldBroken',
-  //           'bossEscaped' (with `boss`; a lifeLost/shieldBroken follows)
+  //           'bossEscaped' (with `boss`, a mini-boss or an unbeaten special
+  //           boss whose time ran out; a lifeLost/shieldBroken follows)
   //   ended   true if the last life went: the caller ends the run
   tick: (elapsedMs) => {
     const events = [];
@@ -668,11 +700,6 @@ const useJourneyStore = create((set, get) => ({
     }
 
     s = get();
-    if (s.activePowerUp && now >= s.powerUpEndMs) {
-      set({ activePowerUp: null, powerUpEndMs: 0, shieldActive: false });
-    }
-
-    s = get();
     if (s.currentSpecialBoss?.id === 'soulReaper') {
       const loss = s.removeExpiredReaperOrbs();
       if (loss.shielded > 0) events.push({ type: 'shieldBroken' });
@@ -688,6 +715,10 @@ const useJourneyStore = create((set, get) => ({
 
     s = get();
     if (s.currentSpecialBoss && now >= s.specialBossMultiplierEndMs) {
+      // Time's up and it was not beaten: it escapes and takes a life (or
+      // the shield), like a mini-boss. Accepting has a price; declining
+      // is free.
+      events.push({ type: 'bossEscaped', boss: s.currentSpecialBoss });
       set({
         currentSpecialBoss: null,
         specialBossMultiplierEndMs: 0,
@@ -697,6 +728,7 @@ const useJourneyStore = create((set, get) => ({
         specialBossProgress: 0,
         reaperOrbs: [],
       });
+      if (lostLife(get().journeyMiss())) return { events, ended: true };
     } else if (!s.currentSpecialBoss && s.specialBonusBoss && now >= s.specialBossMultiplierEndMs) {
       // The ×3 from a special boss beaten early has now run out.
       set({ specialBonusBoss: null, specialBossMultiplierEndMs: 0 });
@@ -729,7 +761,7 @@ const useJourneyStore = create((set, get) => ({
       bossDeadline: later(state.bossDeadline),
       nextPowerUpAt: later(state.nextPowerUpAt),
       lastBossOrbSpawnTime: later(state.lastBossOrbSpawnTime),
-      powerUpEndMs: later(state.powerUpEndMs),
+      powerUpEndsAt: Object.fromEntries(Object.entries(state.powerUpEndsAt).map(([id, t]) => [id, later(t)])),
       specialBossMultiplierEndMs: later(state.specialBossMultiplierEndMs),
       lastSpecialBossDefeatedTime: later(state.lastSpecialBossDefeatedTime),
       floatingTargets: shiftOrbs(state.floatingTargets),
