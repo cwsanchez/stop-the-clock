@@ -374,6 +374,24 @@ describe('Journey scoring feedback', () => {
     expect(screen.getByTestId('difficulty-multiplier-insanity')).toHaveTextContent('×2 score');
   });
 
+  test('the picker offers Weenie Hut Jr below Easy, at ×0.5, and it can be chosen', () => {
+    useGameStore.getState().setMode('journey');
+    useJourneyStore.getState().resetJourney();
+    render(<App />);
+    const options = screen.getAllByRole('button', { pressed: false })
+      .concat(screen.getAllByRole('button', { pressed: true }))
+      .filter((b) => b.hasAttribute('aria-pressed'));
+    expect(options).toHaveLength(4);
+    const labels = screen.getAllByTestId(/^difficulty-multiplier-/).map((el) => el.dataset.testid.replace('difficulty-multiplier-', ''));
+    expect(labels).toEqual(['weenieJr', 'easy', 'normal', 'insanity']);
+    expect(screen.getByTestId('difficulty-multiplier-weenieJr')).toHaveTextContent('×0.5 score');
+    const weenie = screen.getByRole('button', { name: /weenie hut jr/i, pressed: false });
+    expect(weenie).toHaveTextContent('±0.1s tolerance');
+    fireEvent.click(weenie);
+    expect(useJourneyStore.getState().difficulty).toBe('weenieJr');
+    expect(screen.getByRole('button', { name: /weenie hut jr/i, pressed: true })).toBeInTheDocument();
+  });
+
   test('the boss-defeat celebration fires on the defeating hit', async () => {
     await beginJourney();
     const startedAt = now;
@@ -442,5 +460,18 @@ describe('Journey scoring feedback', () => {
     act(() => hitAt(1500, startedAt)); // a miss with one life left ends the run
     expect(useJourneyStore.getState().journeyEnded).toBe(true);
     expect(screen.getByTestId('journey-difficulty-multiplier')).toHaveTextContent('×2 Insanity');
+  });
+
+  test('a Weenie Hut Jr run ends labelled as such, at ×0.5, not called a bonus', async () => {
+    await beginJourney('weenieJr');
+    const startedAt = now;
+    act(() => useJourneyStore.setState({ lives: 1 }));
+    act(() => hitAt(1500, startedAt));
+    expect(useJourneyStore.getState().journeyEnded).toBe(true);
+    const label = screen.getByTestId('journey-difficulty-multiplier');
+    expect(label).toHaveTextContent('×0.5 Weenie Hut Jr difficulty (scores less than Easy)');
+    expect(label).not.toHaveTextContent(/bonus/);
+    expect(screen.getByText('Final Score (Weenie Hut Jr)')).toBeInTheDocument();
+    expect(screen.getByTestId('journey-score-breakdown')).toHaveTextContent('Weenie Hut Jr ×0.5');
   });
 });

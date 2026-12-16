@@ -194,7 +194,7 @@ describe('multiplier growth, reset and decay', () => {
 
 describe('difficulty score multiplier', () => {
   test('one map, easiest to hardest', () => {
-    expect(DIFFICULTY_SCORE_MULTIPLIERS).toEqual({ easy: 1, normal: 1.5, insanity: 2 });
+    expect(DIFFICULTY_SCORE_MULTIPLIERS).toEqual({ weenieJr: 0.5, easy: 1, normal: 1.5, insanity: 2 });
     expect(getDifficultyScoreMultiplier('unknown')).toBe(1);
   });
 
@@ -333,5 +333,58 @@ describe('hit tiers (cosmetic)', () => {
     expect(at(1004)).toMatchObject({ tier: 'perfect', offsetMs: 4, points: 1, isPerfect: true });
     expect(at(990)).toMatchObject({ tier: 'great', offsetMs: -10, points: 1, isPerfect: false });
     expect(at(1045)).toMatchObject({ tier: 'good', offsetMs: 45, points: 1, isPerfect: false });
+  });
+});
+
+describe('Journey Weenie Hut Jr difficulty (below Easy)', () => {
+  const {
+    JOURNEY_DIFFICULTIES, DEFAULT_JOURNEY_DIFFICULTY, getDifficultyLabel,
+  } = require('./judge');
+
+  test('is listed first, easiest to hardest, and labelled', () => {
+    expect(JOURNEY_DIFFICULTIES.map((d) => d.key)).toEqual(['weenieJr', 'easy', 'normal', 'insanity']);
+    expect(getDifficultyLabel('weenieJr')).toBe('Weenie Hut Jr');
+    expect(getDifficultyLabel('easy')).toBe('Easy');
+    expect(getDifficultyLabel('nope')).toBe('Normal');
+    expect(DEFAULT_JOURNEY_DIFFICULTY).toBe('normal');
+    // Every difficulty has a row, a floor and a multiplier.
+    JOURNEY_DIFFICULTIES.forEach(({ key }) => {
+      expect(TEMPO_TOLERANCE_CS[key]).toBeDefined();
+      expect(MIN_TOLERANCE_CS[key]).toBeDefined();
+      expect(DIFFICULTY_SCORE_MULTIPLIERS[key]).toBeDefined();
+    });
+  });
+
+  test('starts at ±10 cs, at least as wide as Easy', () => {
+    expect(JOURNEY_TOLERANCE_CS.weenieJr).toBe(10);
+    expect(getJourneyTolerance('weenieJr')).toBeGreaterThanOrEqual(getJourneyTolerance('easy'));
+  });
+
+  test('its tempo creeps slower than Easy\'s: never narrower at any level', () => {
+    const row = TEMPO_TOLERANCE_CS.weenieJr;
+    for (let i = 1; i < row.length; i++) {
+      expect(row[i - 1] - row[i]).toBeCloseTo(0.3, 10);
+      expect(row[i - 1] - row[i]).toBeLessThan(TEMPO_TOLERANCE_CS.easy[0] - TEMPO_TOLERANCE_CS.easy[1]);
+    }
+    const max = Math.max(getMaxTempoLevel('weenieJr'), getMaxTempoLevel('easy'));
+    for (let level = 0; level <= max; level++) {
+      expect(getJourneyTolerance('weenieJr', level)).toBeGreaterThanOrEqual(getJourneyTolerance('easy', level));
+    }
+  });
+
+  test('its floor is no harsher than Easy\'s, and every step still narrows to it', () => {
+    expect(MIN_TOLERANCE_CS.weenieJr).toBeGreaterThanOrEqual(MIN_TOLERANCE_CS.easy);
+    const max = getMaxTempoLevel('weenieJr');
+    for (let i = 1; i <= max; i++) {
+      expect(getJourneyTolerance('weenieJr', i)).toBeLessThan(getJourneyTolerance('weenieJr', i - 1));
+    }
+    expect(getJourneyTolerance('weenieJr', max + 3)).toBe(MIN_TOLERANCE_CS.weenieJr);
+  });
+
+  test('scores below Easy', () => {
+    expect(getDifficultyScoreMultiplier('weenieJr')).toBeLessThan(getDifficultyScoreMultiplier('easy'));
+    expect(getDifficultyScoreMultiplier('weenieJr')).toBe(0.5);
+    const run = { rawScore: 100, objectiveBonus: 50, efficiency: 0.8 };
+    expect(journeyFinalScore({ ...run, difficulty: 'weenieJr' })).toBe(60);
   });
 });

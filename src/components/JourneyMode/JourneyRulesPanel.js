@@ -4,11 +4,11 @@ import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import {
   OBJECTIVES, POWERUPS, MINI_BOSSES, POWERUP_SLOTS,
   STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
-  SPECIAL_BOSS_DURATION_MS, SPECIAL_BOSS_POINT_FACTOR,
+  SPECIAL_BOSS_DURATION_MS, SPECIAL_BOSS_POINT_FACTOR, BOSS_EASING, BOSS_MIN_REQUIREMENT,
 } from '../../stores/useJourneyStore';
 import {
   JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS,
-  getJourneyTolerance, getMaxTempoLevel,
+  JOURNEY_DIFFICULTIES, getJourneyTolerance, getMaxTempoLevel, getDifficultyLabel,
 } from '../../game/judge';
 import { csToSeconds } from '../../utils/formatTime';
 import { PERKS, PERK_DRAFT_SIZE } from '../../game/perks';
@@ -29,15 +29,19 @@ function toleranceText(cs) {
 
 // "Normal ±0.05s → ±0.005s": the window at tempo 0 and at the top level.
 function tempoRange(key) {
-  const label = key[0].toUpperCase() + key.slice(1);
-  return `${label} ${toleranceText(getJourneyTolerance(key, 0))} → ${toleranceText(getJourneyTolerance(key, getMaxTempoLevel(key)))}`;
+  return `${getDifficultyLabel(key)} ${toleranceText(getJourneyTolerance(key, 0))} → ${toleranceText(getJourneyTolerance(key, getMaxTempoLevel(key)))}`;
 }
 
-const DIFFICULTIES = [
-  { key: 'easy', label: 'Easy', className: 'text-green-300' },
-  { key: 'normal', label: 'Normal', className: 'text-purple-300' },
-  { key: 'insanity', label: 'Insanity', className: 'text-red-300' },
-];
+const DIFFICULTY_CLASS = {
+  weenieJr: 'text-amber-300',
+  easy: 'text-green-300',
+  normal: 'text-purple-300',
+  insanity: 'text-red-300',
+};
+const DIFFICULTIES = JOURNEY_DIFFICULTIES.map((d) => ({ ...d, className: DIFFICULTY_CLASS[d.key] }));
+// Difficulties whose window narrows with tempo (Insanity is exact-only).
+const TEMPO_KEYS = JOURNEY_DIFFICULTIES.map((d) => d.key).filter((k) => getMaxTempoLevel(k) > 0);
+const weenieEasing = BOSS_EASING.weenieJr;
 
 // Every number here comes from the constants the game itself uses.
 export default function JourneyRulesPanel() {
@@ -62,7 +66,7 @@ export default function JourneyRulesPanel() {
             {i > 0 && ' · '}
             <strong className={d.className}>{d.label}</strong> {toleranceText(JOURNEY_TOLERANCE_CS[d.key])} (×{DIFFICULTY_SCORE_MULTIPLIERS[d.key]} score)
           </React.Fragment>
-        ))}
+        ))}. {getDifficultyLabel('weenieJr')} also gives every mini-boss {weenieEasing.requirementCut} less to do (at least {BOSS_MIN_REQUIREMENT}) and {secs(weenieEasing.extraTimeMs)}s more time
       </RuleRow>
       <RuleRow icon="🔮" iconClass="text-blue-400">
         <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one on :00 to store its power-up in one of {POWERUP_SLOTS} slots ({powerUps}). That tap is also the second's hit. Tap a slot or press <strong className="text-blue-300">{slotKeys}</strong> to use it (Extra Pocket adds slot {POWERUP_SLOTS + 1})
@@ -71,7 +75,7 @@ export default function JourneyRulesPanel() {
         <strong className="text-amber-300">Mini-bosses</strong> appear {secs(BOSS_SPAWN_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses count only orbs tapped on :00. Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life
       </RuleRow>
       <RuleRow icon="🥁" iconClass="text-amber-400">
-        <strong className="text-amber-300">Tempo</strong> rises with every boss you defeat: the hit window narrows a little each time ({tempoRange('easy')}, {tempoRange('normal')})
+        <strong className="text-amber-300">Tempo</strong> rises with every boss you defeat: the hit window narrows a little each time ({TEMPO_KEYS.map(tempoRange).join(', ')})
       </RuleRow>
       <RuleRow icon="💀" iconClass="text-red-400">
         <strong className="text-red-300">Special bosses</strong> are offered for objectives: accept for ×{SPECIAL_BOSS_POINT_FACTOR} points for {secs(SPECIAL_BOSS_DURATION_MS)}s, but if you haven't beaten it by then it escapes and costs 1 life. Declining is free

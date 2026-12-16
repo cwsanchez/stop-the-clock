@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Swords, Play, Star } from 'lucide-react';
 import useJourneyStore, { STARTING_LIVES } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
-import { getDifficultyScoreMultiplier, getJourneyTolerance } from '../../game/judge';
+import { JOURNEY_DIFFICULTIES, getDifficultyScoreMultiplier, getJourneyTolerance } from '../../game/judge';
 import { csToSeconds } from '../../utils/formatTime';
 
 function toleranceDesc(difficulty) {
@@ -11,16 +11,21 @@ function toleranceDesc(difficulty) {
   return cs === 0 ? 'Exact :00 only' : `±${csToSeconds(cs)}s tolerance`;
 }
 
+const DIFFICULTY_STYLE = {
+  weenieJr: { color: '#fbbf24', icon: '🧽' },
+  easy: { color: '#4ade80', icon: '🌿' },
+  normal: { color: '#a855f7', icon: '⚔️' },
+  insanity: { color: '#ef4444', icon: '💀' },
+};
+
 /* ─── Difficulty Select ─── */
 export default function DifficultySelect({ onSelect, onStart }) {
   const { difficulty, setDifficulty } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
 
-  const difficulties = [
-    { key: 'easy', label: 'Easy', desc: toleranceDesc('easy'), color: '#4ade80', icon: '🌿' },
-    { key: 'normal', label: 'Normal', desc: toleranceDesc('normal'), color: '#a855f7', icon: '⚔️' },
-    { key: 'insanity', label: 'Insanity', desc: toleranceDesc('insanity'), color: '#ef4444', icon: '💀' },
-  ];
+  const difficulties = JOURNEY_DIFFICULTIES.map((d) => ({
+    ...d, ...DIFFICULTY_STYLE[d.key], desc: toleranceDesc(d.key),
+  }));
 
   return (
     <motion.div
@@ -60,6 +65,7 @@ export default function DifficultySelect({ onSelect, onStart }) {
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             onClick={() => setDifficulty(d.key)}
+            aria-pressed={difficulty === d.key}
             className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-all"
             style={{
               background: difficulty === d.key ? `${d.color}15` : 'rgba(18,18,26,0.5)',
@@ -69,14 +75,14 @@ export default function DifficultySelect({ onSelect, onStart }) {
           >
             <span className="text-xl">{d.icon}</span>
             <div className="text-left flex-1">
-              <span className="text-sm font-display uppercase tracking-wider" style={{ color: difficulty === d.key ? d.color : '#9ca3af' }}>
+              <span className="text-sm font-display uppercase tracking-normal sm:tracking-wider whitespace-nowrap" style={{ color: difficulty === d.key ? d.color : '#9ca3af' }}>
                 {d.label}
               </span>
               <span className="block text-[10px] font-mono text-gray-500">{d.desc}</span>
             </div>
             <span
               data-testid={`difficulty-multiplier-${d.key}`}
-              className="text-xs font-mono tabular-nums"
+              className="text-xs font-mono tabular-nums whitespace-nowrap"
               style={{ color: difficulty === d.key ? d.color : '#6b7280' }}
             >
               ×{getDifficultyScoreMultiplier(d.key)} score
