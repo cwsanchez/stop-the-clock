@@ -158,7 +158,7 @@ export function shouldDecay(msSinceLastHit) {
 //   'ignored'  a press in a window that was already judged: no hit, no miss,
 //              nothing changes
 //   'miss'     outside the window; multiplier/streak are what an unprotected
-//              miss leaves (1 / 0)
+//              miss leaves (1 / 0), and the `offsetMs` it landed at (accuracy stats only)
 //   'hit'      inside the window; `points` earned, new multiplier/streak,
 //              and the cosmetic `offsetMs` / `tier` (see getHitTier)
 export function judgePress({
@@ -191,6 +191,7 @@ export function judgePress({
     return {
       outcome: 'miss',
       windowId,
+      offsetMs: getPressOffsetMs(pressMs, targetCs), // for accuracy stats only
       isPerfect: false,
       decayed: false,
       points: 0,
