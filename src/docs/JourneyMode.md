@@ -1,8 +1,8 @@
 # ⚔️ Journey Mode — Developer Deep-Dive
 
-Journey Mode is a gauntlet layered on top of the core timer mechanic. The player starts with **5 lives**, a nonstop timer, and three difficulty tiers. Mini-bosses spawn 15 seconds apart and must be beaten within a time limit; every boss defeated raises the **tempo**, which narrows the hit window. Floating power-up orbs drift across the screen, every boss beaten offers a **perk draft** (pick 1 of 3 run modifiers), and three run objectives track your progress. The final score is efficiency-weighted, and the end screen shows it step by step.
+Journey Mode is a gauntlet layered on top of the core timer mechanic. The player starts with **5 lives**, a nonstop timer, and four difficulty tiers. Mini-bosses spawn 15 seconds apart and must be beaten within a time limit; every boss defeated raises the **tempo**, which narrows the hit window. Floating power-up orbs drift across the screen, every boss beaten offers a **perk draft** (pick 1 of 3 run modifiers), and three run objectives track your progress. The final score is efficiency-weighted, and the end screen shows it step by step.
 
-Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms, drafting perks at random) lasts a median of about **5½ minutes on Normal** and **6½ minutes on Easy**, and even a near-perfect player (SD 5 ms) about **11 minutes** (see [Tempo](#-tempo-escalation)).
+Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms, drafting perks at random) lasts a median of about **5½ minutes on Normal** and **6½ minutes on Easy**, and even a near-perfect player (SD 5 ms) about **11 minutes** (see [Tempo](#-tempo-escalation)). A rusty player (SD 45 ms) on the **Weenie Hut Jr** difficulty lasts a median of about **4½ minutes** (on Easy: about 3).
 
 This document is the single source of truth for every Journey Mode constant, formula, and code path. All references point to the actual source files — search for the quoted strings or line ranges to jump straight into the code.
 
@@ -32,11 +32,14 @@ Selected before the run starts. Determines how close to `:00` a hit must be at t
 
 | Difficulty | Starting tolerance | Human-readable | Narrows to | Score multiplier |
 |---|---|---|---|---|
+| 🧽 **Weenie Hut Jr** | ±10 cs | ±0.1 s | ±5.2 cs, 0.3 cs per boss (then the same post-cap ramp to the same 0.5 cs floor as Easy) | ×0.5 |
 | 🌿 **Easy** | ±10 cs | ±0.1 s | ±2 cs, 0.5 cs per boss | ×1 |
 | ⚔️ **Normal** (default) | ±5 cs | ±0.05 s | ±2 cs, 0.2 cs per boss | ×1.5 |
 | 💀 **Insanity** | 0 cs | Exact `:00` only | (already exact; no tempo) | ×2 |
 
-**Code ref:** `src/game/judge.js` → `TEMPO_TOLERANCE_CS`, `JOURNEY_TOLERANCE_CS` (its column 0), `DIFFICULTY_SCORE_MULTIPLIERS`
+**Weenie Hut Jr** (key `weenieJr`, so it can't be confused with the Weenie Hut Jr *game mode*, key `weenie`) is the gentlest way to play: Easy's starting window, a tempo that creeps 3 ms a side per boss instead of 5, and every mini-boss eased by `BOSS_EASING.weenieJr` in `useJourneyStore.js`: one hit or orb less to do (never below `BOSS_MIN_REQUIREMENT` = 2) and 10 s more time. It scores ×0.5, and the end screen says it "scores less than Easy" rather than calling it a bonus. Perks, power-up slots, pause, special bosses and objectives all work as on any other difficulty. Journey has one leaderboard and one personal best for every difficulty, so a Weenie Hut Jr run competes there with its score halved.
+
+**Code ref:** `src/game/judge.js` → `JOURNEY_DIFFICULTIES` (keys + labels, easiest first), `TEMPO_TOLERANCE_CS`, `JOURNEY_TOLERANCE_CS` (its column 0), `DIFFICULTY_SCORE_MULTIPLIERS`
 
 The difficulty picker UI lives in `src/components/JourneyMode/DifficultySelect.js`.
 
@@ -92,6 +95,7 @@ Every **mini-boss defeated** raises `tempoLevel` by one (a boss that escapes doe
 ```js
 // src/game/judge.js
 export const TEMPO_TOLERANCE_CS = {
+  weenieJr: [10, 9.7, 9.4, 9.1, 8.8, 8.5, 8.2, 7.9, 7.6, 7.3, 7, 6.7, 6.4, 6.1, 5.8, 5.5, 5.2],
   easy: [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.5, 2],
   normal: [5, 4.8, 4.6, 4.4, 4.2, 4, 3.8, 3.6, 3.4, 3.2, 3, 2.8, 2.6, 2.4, 2.2, 2],
   insanity: [0],
@@ -102,10 +106,10 @@ Past the last column the window keeps narrowing, more gently, so even a near-per
 
 ```js
 export const POST_CAP_STEP_CS = 0.2;                               // per boss after the table
-export const MIN_TOLERANCE_CS = { easy: 0.5, normal: 0.5, insanity: 0 }; // the floor
+export const MIN_TOLERANCE_CS = { weenieJr: 0.5, easy: 0.5, normal: 0.5, insanity: 0 }; // the floor
 ```
 
-Normal goes 2 → 1.8 → … → 0.6 → 0.5 cs (level 23 is the floor, ±5 ms around the target centisecond); Easy reaches the same floor at level 24. Insanity is exact from the start. `getJourneyTolerance(difficulty, tempoLevel)` reads table + post-cap; `getMaxTempoLevel()` counts both, so the HUD's `Tempo N/max · ±window` and the rules panel's range stay truthful.
+Normal goes 2 → 1.8 → … → 0.6 → 0.5 cs (level 23 is the floor, ±5 ms around the target centisecond); Easy reaches the same floor at level 24, and Weenie Hut Jr at level 40 (its gentler table stops at 5.2 cs, then the same ramp). Weenie Hut Jr's steps are 0.3 cs, not 0.25, so every window is a whole number of milliseconds and the rules text shows it exactly. Insanity is exact from the start. `getJourneyTolerance(difficulty, tempoLevel)` reads table + post-cap; `getMaxTempoLevel()` counts both, so the HUD's `Tempo N/max · ±window` and the rules panel's range stay truthful.
 
 **Why a narrowing window** (rather than a faster clock or a moving target): it is one number in the pure judge, so it is deterministic and easy to simulate; it doesn't touch the shared timer, pause or display; and it makes a measurable difference to how often a given player misses. A moving target (e.g. `:37`) is not harder once learned, and a faster clock would change the clock every mode shares.
 
@@ -121,6 +125,8 @@ The values are fractional centiseconds: `classifyPress()` works in milliseconds 
 | **20 ms (the "steady average player")** | **320 s** (183–407) | **392 s** (325–442) | 246 s (145–329) / 366 s (312–421) |
 | 25 ms | 214 s | 349 s | 147 s / 316 s |
 | 30 ms | 105 s | 325 s | 83 s / 284 s |
+
+**Weenie Hut Jr difficulty (5d)**, same sim: a weak player at SD 40 / **45** / 50 ms lasts a median **342 s** (237–416) / **265 s** (92–394) / **162 s** (51–295); the same SD 45 ms player on Easy, 192 s (68–248). The steady SD 20 ms player lasts 739 s there and the elite SD 5 ms player 1 110 s (984–1 288): long, but every run still ends well inside the 30-minute cap. The tests assert the SD 45 ms median is within 120–360 s, beats Easy's, and that every Weenie Hut Jr run ends.
 
 (5 ms without the 5b post-cap ramp never ended: the 30-minute cap.) The tests assert the steady Normal median is within 180–360 s, the elite Normal median within about 10 minutes (≤ 660 s), and that every run ends. Over a long run the sim player owns every perk (median 11 picks), so these are the most generous numbers perks give. Measured one perk at a time (Normal, steady / elite median): Slow Creep +19 s / +21 s, Second Chance +24 s / +19 s, Long Shield +10 s / +4 s, Heart at a Price −13 s / −19 s (the tempo level costs more than the life is worth to this player), the rest within ±1 s. Run `SIM_REPORT=1 CI=true npx react-scripts test src/stores/journeySim` to print the numbers.
 
@@ -389,7 +395,7 @@ objectiveBonus  = (powerUpProgress% + hitsProgress% + bossProgress%) / 3 × 150
 subtotal        = rawScore + bossBonus + objectiveBonus
 efficiency      = max(totalHits / totalSeconds, 0.01)
 afterEfficiency = subtotal × efficiency
-final           = round2(afterEfficiency × difficultyMultiplier)   (1 / 1.5 / 2)
+final           = round2(afterEfficiency × difficultyMultiplier)   (0.5 / 1 / 1.5 / 2)
 ```
 
 ### Breakdown
@@ -402,7 +408,7 @@ The end screen shows exactly these rows (raw points, + boss bonus, + objective b
 | `bossBonus` | +50 per mini-boss defeated |
 | `objectiveBonus` | Up to **150** bonus points for the 3 run objectives |
 | `efficiency` | Hits per second — rewards fast, consistent play (floor 0.01) |
-| `difficultyMultiplier` | 1 / 1.5 / 2 for Easy / Normal / Insanity |
+| `difficultyMultiplier` | 0.5 / 1 / 1.5 / 2 for Weenie Hut Jr / Easy / Normal / Insanity |
 
 ### Leaderboard Submission
 
@@ -556,8 +562,9 @@ Quick-reference for every constant you'd want to tweak:
 |---|---|---|---|
 | Starting lives | `useJourneyStore.js` | `STARTING_LIVES` | `5` |
 | Default difficulty | `useJourneyStore.js` | `INITIAL_STATE.difficulty` | `'normal'` |
-| Tolerance per tempo level | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` | Easy `10 → 2` (−0.5/boss), Normal `5 → 2` (−0.2/boss), Insanity `0` |
-| Post-cap narrowing | `src/game/judge.js` | `POST_CAP_STEP_CS` / `MIN_TOLERANCE_CS` | `−0.2` cs/boss down to `0.5` cs (Easy, Normal); Insanity `0` |
+| Tolerance per tempo level | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` | Weenie Hut Jr `10 → 5.2` (−0.3/boss), Easy `10 → 2` (−0.5/boss), Normal `5 → 2` (−0.2/boss), Insanity `0` |
+| Post-cap narrowing | `src/game/judge.js` | `POST_CAP_STEP_CS` / `MIN_TOLERANCE_CS` | `−0.2` cs/boss down to `0.5` cs (Weenie Hut Jr, Easy, Normal); Insanity `0` |
+| Weenie Hut Jr boss easing | `useJourneyStore.js` | `BOSS_EASING` / `BOSS_MIN_REQUIREMENT` | requirement −1 (min 2), +10 000 ms |
 | Hit tiers (cosmetic) | `src/game/judge.js` | `HIT_TIERS` / `HIT_TIER_GREAT_FRACTION` | GREAT within `0.5` of the window |
 | Power-up slots | `useJourneyStore.js` | `POWERUP_SLOTS` | `2` (+1 with Extra Pocket) |
 | Perk draft size | `src/game/perks.js` | `PERK_DRAFT_SIZE` | `3` |

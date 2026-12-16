@@ -2,6 +2,7 @@ import React from 'react';
 import { Flame, Baby } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import { STOP_TOLERANCE_CS, csToSeconds } from '../../utils/formatTime';
+import { START_GAP_MAX_MS } from '../../stores/useSettingsStore';
 
 const THEMES = {
   classic: {
@@ -53,6 +54,11 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
           <strong className="text-amber-300">Extra easy</strong> (tick it before you start) widens that to <strong className="text-amber-300">±{csToSeconds(STOP_TOLERANCE_CS.weenieExtraEasy)}s</strong> ({windowRange(STOP_TOLERANCE_CS.weenieExtraEasy)}). Extra easy runs aren't ranked: no leaderboard, no Best
         </RuleRow>
       )}
+      {isWeenie && (
+        <RuleRow icon="⏳" iconClass="text-amber-400">
+          <strong className="text-amber-300">Start gap</strong> (up to {START_GAP_MAX_MS / 1000}s) counts down before the clock starts. After a hit, <strong className="text-amber-300">Chain</strong> appears right where Stop was
+        </RuleRow>
+      )}
       <RuleRow icon="🔥" iconClass="text-orange-400">
         Each hit adds 1 to your <strong className="text-orange-300">streak</strong>. Chain restarts the clock to keep it going
       </RuleRow>
@@ -63,7 +69,7 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
         <strong className="text-yellow-300">Best</strong> is your longest streak{isWeenie ? ', kept separately from Classic' : ''}
       </RuleRow>
       <RuleRow icon="⌨️" iconClass="text-gray-500" footer footerClass={theme.footer}>
-        Space or Enter works as Start / Stop
+        Space or Enter works as Start / Stop{isWeenie ? ' / Chain' : ''}
       </RuleRow>
     </RulesPanel>
   );
