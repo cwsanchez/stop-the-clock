@@ -7,11 +7,12 @@ import JourneyEndScreen from './JourneyEndScreen';
 import JourneyRulesPanel from './JourneyRulesPanel';
 import DifficultySelect from './DifficultySelect';
 import SpecialBossOfferModal from './SpecialBossOfferModal';
+import PerkDraftModal from './PerkDraftModal';
 import useJourneyGame from './useJourneyGame';
 import { PauseControls, PauseDialog, EndRunConfirm } from './PauseOverlay';
 import {
   JourneyBackground, LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
-  JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD, HitTierLabel,
+  JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD, HitTierLabel, PerkBadges,
 } from './JourneyHud';
 import { PowerUpIndicator, FloatingTarget, PowerUpSlots } from './PowerUps';
 import {
@@ -34,13 +35,14 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     bossOrbs,
     specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs, specialBonusBoss,
     forceHalfSecond, reaperOrbs, difficulty, tempoLevel, bossDeadline, specialBossProgress,
+    perks, perkDraft, steadyHandHits,
   } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
   const {
     shieldFlash, lifeLostFlash, escapedBoss, hitFeedback, multiplierBumps,
     handleStart, handleHit, handleCollectTarget, handleUsePowerUp, handleClickBossOrb, handleClickReaperOrb, handleReset,
     frozen, paused, confirmingEnd, pause, resume, requestEndRun, cancelEndRun, confirmEndRun,
-    acceptOffer, declineOffer,
+    acceptOffer, declineOffer, pickPerk,
   } = useJourneyGame({ resetTimerLoop });
 
   if (!difficultySelected) {
@@ -90,6 +92,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         <div className="flex flex-col gap-2 min-w-0">
           <LivesDisplay lives={lives} />
           {journeyActive && <PauseControls onPause={pause} onEndRun={requestEndRun} />}
+          {journeyActive && <PerkBadges owned={perks} steadyHandHits={steadyHandHits} />}
         </div>
         {/* pr-5 on phones keeps clear of the rules (i) button in the corner */}
         <div className="flex flex-col items-end gap-2 min-w-0 pr-5 sm:pr-0">
@@ -202,8 +205,11 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         onDecline={declineOffer}
       />
 
-      {/* Paused (the offer, while open, takes precedence) */}
-      {journeyActive && paused && !specialBossOffer && (
+      {/* Keyed by its cards, so a second draft in a row starts afresh */}
+      <PerkDraftModal key={perkDraft ? perkDraft.join() : 'none'} draft={perkDraft} owned={perks} onPick={pickPerk} />
+
+      {/* Paused (the offer or a draft, while open, takes precedence) */}
+      {journeyActive && paused && !specialBossOffer && !perkDraft && (
         confirmingEnd
           ? <EndRunConfirm onConfirm={confirmEndRun} onCancel={cancelEndRun} />
           : <PauseDialog onResume={resume} onEndRun={requestEndRun} />

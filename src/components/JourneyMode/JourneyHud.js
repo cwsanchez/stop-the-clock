@@ -5,6 +5,7 @@ import useTimerStore from '../../stores/useTimerStore';
 import { OBJECTIVES, STARTING_LIVES } from '../../stores/useJourneyStore';
 import { formatTime, csToSeconds } from '../../utils/formatTime';
 import { getJourneyTolerance, getMaxTempoLevel, HIT_TIERS } from '../../game/judge';
+import { PERKS } from '../../game/perks';
 
 // Journey's heads-up display: background, lives, multiplier, clock,
 // objective bars, bottom stats and the hit/shield flashes.
@@ -54,7 +55,8 @@ export function JourneyBackground({ multiplier, active }) {
 }
 
 /* ─── Lives Display ─── */
-export function LivesDisplay({ lives, maxLives = STARTING_LIVES }) {
+// Heart at a Price can take lives past the starting count: one dot each.
+export function LivesDisplay({ lives, maxLives = Math.max(STARTING_LIVES, lives) }) {
   return (
     <div className="flex items-center gap-1.5">
       <Heart size={16} className="text-red-400" />
@@ -116,6 +118,39 @@ export function TempoHUD({ difficulty, level }) {
       <span className="hidden sm:inline opacity-50">·</span>
       <span className="text-purple-300">{windowText}</span>
     </div>
+  );
+}
+
+/* ─── Perks ─── */
+// One small emoji pill per owned perk (×n when stacked, and Steady Hand's
+// hits left); the name and effect are in the title and the accessible
+// name. Wraps, so it fits beside the lives on a 360px phone.
+export function PerkBadges({ owned, steadyHandHits = 0 }) {
+  const list = PERKS.filter((p) => owned[p.id]);
+  if (list.length === 0) return null;
+  return (
+    <ul data-testid="journey-perks" aria-label="Perks" className="flex flex-wrap gap-1 max-w-[9.5rem] sm:max-w-xs">
+      {list.map((p) => {
+        const count = owned[p.id];
+        const left = p.id === 'steadyHand' ? steadyHandHits : null;
+        const label = `${p.name}${count > 1 ? ` ×${count}` : ''}: ${p.description}${left !== null ? ` (${left} hits left)` : ''}`;
+        return (
+          <li
+            key={p.id}
+            title={label}
+            aria-label={label}
+            className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border text-xs leading-none whitespace-nowrap bg-amber-500/10 border-amber-400/30 ${left === 0 ? 'opacity-40' : ''}`}
+          >
+            <span aria-hidden="true">{p.emoji}</span>
+            {(left !== null || count > 1) && (
+              <span aria-hidden="true" className="text-[9px] font-mono text-amber-200 tabular-nums">
+                {left !== null ? left : `×${count}`}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

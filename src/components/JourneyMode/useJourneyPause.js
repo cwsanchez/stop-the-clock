@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import useTimerStore from '../../stores/useTimerStore';
 import useJourneyStore from '../../stores/useJourneyStore';
 
-// A Journey run is frozen while the player has paused it or the
-// special-boss offer is open. Frozen means: the game clock stops (so hits,
+// A Journey run is frozen while the player has paused it, the special-boss
+// offer is open, or a perk draft is open. Frozen means: the game clock stops (so hits,
 // inactivity and life loss stop), and every Date.now() timer in the store is
 // pushed back by the time spent frozen when it thaws (useJourneyStore's
 // settleWallClock). The 250 ms game loop skips its work while the clock is
@@ -19,10 +19,10 @@ export function freezeJourney() {
   useJourneyStore.getState().holdWallClock();
 }
 
-// Thaws only once nothing is holding the run: not paused, no offer open.
+// Thaws only once nothing is holding the run: not paused, no offer or draft open.
 export function thawJourney() {
   const s = useJourneyStore.getState();
-  if (!s.journeyActive || s.paused || s.specialBossOffer || s.pausedAt === null) return;
+  if (!s.journeyActive || s.paused || s.specialBossOffer || s.perkDraft || s.pausedAt === null) return;
   s.releaseWallClock();
   useTimerStore.getState().resumeClock();
 }
@@ -30,7 +30,8 @@ export function thawJourney() {
 export const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 
 // Pause / resume / End Run wiring: the Pause button, the P key, hiding the
-// tab, the End Run confirm step, and accepting / declining the offer.
+// tab, the End Run confirm step, accepting / declining the offer, and
+// picking a perk.
 export default function useJourneyPause({ onEndRun }) {
   const journeyActive = useJourneyStore((s) => s.journeyActive);
   const paused = useJourneyStore((s) => s.paused);
@@ -79,6 +80,15 @@ export default function useJourneyPause({ onEndRun }) {
     thawJourney();
   }, []);
 
+  // The draft was opened on a frozen run; the pick resumes it (unless a
+  // second draft is waiting, or the tab was hidden meanwhile: then PAUSED).
+  const pickPerk = useCallback((id) => {
+    const store = useJourneyStore.getState();
+    store.settleWallClock();
+    store.pickPerk(id);
+    thawJourney();
+  }, []);
+
   useEffect(() => {
     if (!journeyActive) setConfirmingEnd(false);
   }, [journeyActive]);
@@ -95,7 +105,8 @@ export default function useJourneyPause({ onEndRun }) {
   }, [journeyActive, pause]);
 
   // P toggles pause, unless the player is typing, another dialog (sign-in,
-  // rules, the offer) owns the keyboard, or the End Run confirm is open.
+  // rules, the offer, the perk draft) owns the keyboard, or the End Run
+  // confirm is open.
   useEffect(() => {
     if (!journeyActive) return undefined;
     const onKey = (e) => {
@@ -104,7 +115,7 @@ export default function useJourneyPause({ onEndRun }) {
       if (e.target && e.target.closest && e.target.closest(TYPING)) return;
       if (confirmingRef.current) return;
       const s = useJourneyStore.getState();
-      if (!s.journeyActive || s.specialBossOffer) return;
+      if (!s.journeyActive || s.specialBossOffer || s.perkDraft) return;
       if (document.querySelector('[aria-modal="true"]:not([data-journey-pause])')) return;
       e.preventDefault();
       if (s.paused) resume();
@@ -124,5 +135,6 @@ export default function useJourneyPause({ onEndRun }) {
     confirmEndRun,
     acceptOffer,
     declineOffer,
+    pickPerk,
   };
 }

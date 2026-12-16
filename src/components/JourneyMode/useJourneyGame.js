@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
-import useJourneyStore, { POWERUP_SLOTS } from '../../stores/useJourneyStore';
+import useJourneyStore from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useSound from '../../hooks/useSound';
@@ -101,8 +101,10 @@ export default function useJourneyGame({ resetTimerLoop }) {
         return;
       }
 
-      // The offer is a decision, not a test: freeze the run while it's open.
-      if (useJourneyStore.getState().specialBossOffer) freezeJourney();
+      // The offer and the perk draft are decisions, not tests: freeze the
+      // run while one is open.
+      const s = useJourneyStore.getState();
+      if (s.specialBossOffer || s.perkDraft) freezeJourney();
     }, 250);
 
     return () => {
@@ -133,6 +135,8 @@ export default function useJourneyGame({ resetTimerLoop }) {
     // Judge the exact moment of input, not the last painted frame.
     const currentMs = getElapsedNow();
     const result = journeyPress(currentMs, aim);
+    // A boss beaten on this press opened a perk draft: freeze at once.
+    if (useJourneyStore.getState().perkDraft) freezeJourney();
 
     // Celebrate on the press that did it, whatever kind of press it was.
     const defeated = result.bossDefeated || result.specialBossDefeated;
@@ -191,13 +195,14 @@ export default function useJourneyGame({ resetTimerLoop }) {
     if (activatePowerUp(slot)) playPowerUpUse();
   }, [activatePowerUp, playPowerUpUse]);
 
-  // Keys 1 and 2 (one per slot) use the slots (Space / Enter stay HIT), unless the player
-  // is typing or a dialog owns the keyboard.
+  // Keys 1, 2 (3 with Extra Pocket), one per slot, use the slots (Space /
+  // Enter stay HIT), unless the player is typing or a dialog (such as the
+  // perk draft, whose own 1 / 2 / 3 pick a card) owns the keyboard.
   useEffect(() => {
     if (!journeyActive) return undefined;
     const onKey = (e) => {
       const slot = /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : -1;
-      if (slot < 0 || slot >= POWERUP_SLOTS || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (slot < 0 || slot >= useJourneyStore.getState().powerUpSlots.length || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.target && e.target.closest && e.target.closest(TYPING)) return;
       if (document.querySelector('[aria-modal="true"]')) return;
       e.preventDefault();
@@ -214,6 +219,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const handleClickReaperOrb = useCallback((orbId) => {
     if (!useJourneyStore.getState().journeyActive || isJourneyFrozen()) return;
     const defeated = clickReaperOrb(orbId);
+    if (useJourneyStore.getState().perkDraft) freezeJourney();
     if (defeated) {
       fireBossDefeatConfetti(defeated.color || '#f87171');
       playBossDefeat();
