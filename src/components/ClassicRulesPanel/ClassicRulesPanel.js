@@ -56,7 +56,7 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
       )}
       {isWeenie && (
         <RuleRow icon="⏳" iconClass="text-amber-400">
-          <strong className="text-amber-300">Start gap</strong> (up to {START_GAP_MAX_MS / 1000}s) counts down before the clock starts. After a hit, <strong className="text-amber-300">Chain</strong> appears right where Stop was
+          <strong className="text-amber-300">Countdown</strong> (up to {START_GAP_MAX_MS / 1000}s) gives you time to get ready before the clock starts. After a hit, <strong className="text-amber-300">Chain</strong> appears right where Stop was
         </RuleRow>
       )}
       <RuleRow icon="🔥" iconClass="text-orange-400">

@@ -68,9 +68,9 @@ function ActionButton({ onClick, icon: Icon, label, variant = 'default', disable
 // countdown, Stop and Chain all cover the same rectangle.
 const SLOT_SIZE = 'w-36 h-[46px] justify-center';
 
-// Weenie Hut Jr's start-gap countdown: the number of seconds left, in the
+// Weenie Hut Jr's countdown: the number of seconds left, in the
 // Start button's place. Deliberately not a button and not the primary
-// action, so presses and Space / Enter during the gap do nothing. The pop
+// action, so presses and Space / Enter during the countdown do nothing. The pop
 // is a scale animation, which MotionConfig drops for reduced motion.
 function CountdownDisplay({ remainingMs }) {
   const secs = countdownSeconds(remainingMs);

@@ -4,7 +4,9 @@ import { create } from 'zustand';
 // clearing one never touches the other.
 export const SETTINGS_KEY = 'stc:v1:settings';
 
-// Weenie Hut Jr's lead-in before the clock starts: 0–5 s in 0.5 s steps.
+// Weenie Hut Jr's Countdown before the clock starts: 0–5 s in 0.5 s steps.
+// Stored as `weenieStartGapMs` (its pre-5e name); keep that field so saved
+// values survive.
 export const START_GAP_MAX_MS = 5000;
 export const START_GAP_STEP_MS = 500;
 

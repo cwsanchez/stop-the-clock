@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, act } from '@testing-library/react';
 
-// Weenie Hut Jr's own options (Extra easy, start gap) and its Chain button,
+// Weenie Hut Jr's own options (Extra easy, Countdown) and its Chain button,
 // played through the real App. Fake timers throughout: no real waiting.
 jest.mock('canvas-confetti', () => jest.fn());
 jest.mock('../../hooks/useSound', () => {
@@ -177,8 +177,8 @@ describe('Extra easy', () => {
   });
 });
 
-describe('Start gap', () => {
-  const slider = () => screen.queryByRole('slider', { name: /start gap/i });
+describe('Countdown', () => {
+  const slider = () => screen.queryByRole('slider', { name: /^countdown/i });
   const countdownEl = () => screen.queryByTestId('start-countdown');
   const phase = () => useTimerStore.getState().phase;
 
@@ -188,15 +188,29 @@ describe('Start gap', () => {
     expect(slider()).toHaveAttribute('max', '5000');
     expect(slider()).toHaveAttribute('step', '500');
     expect(slider()).toHaveValue('0');
-    expect(screen.getByText('Start gap: 0.0 s')).toBeInTheDocument();
+    expect(screen.getByText('Countdown: 0.0 s')).toBeInTheDocument();
+    expect(screen.getByText('The clock starts as soon as you press Start')).toBeInTheDocument();
 
     fireEvent.change(slider(), { target: { value: '2000' } });
-    expect(screen.getByText('Start gap: 2.0 s')).toBeInTheDocument();
-    expect(slider()).toHaveAccessibleName('Start gap: 2.0 s');
+    expect(screen.getByText('Countdown: 2.0 s')).toBeInTheDocument();
+    expect(screen.getByText('Seconds to get ready before the clock starts')).toBeInTheDocument();
+    expect(slider()).toHaveAccessibleName('Countdown: 2.0 s');
+    expect(screen.queryByText(/start gap/i)).not.toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY))).toEqual({ weenieStartGapMs: 2000 });
 
     fireEvent.click(modeTab('Classic'));
     expect(slider()).not.toBeInTheDocument();
+  });
+
+  test('a value saved under the old weenieStartGapMs field still loads', () => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ weenieStartGapMs: 1500 }));
+    // What the store does on load (see useSettingsStore's readSettings).
+    useSettingsStore.setState(require('../../stores/useSettingsStore').readSettings());
+    render(<App />);
+    expect(slider()).toHaveValue('1500');
+    expect(screen.getByText('Countdown: 1.5 s')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    expect(countdownEl()).toHaveAccessibleName('Starting in 2');
   });
 
   test('with no gap, Start starts the clock at once (as before)', () => {

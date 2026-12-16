@@ -98,7 +98,8 @@ test('the Weenie Hut Jr rules show the Extra easy window and that it is unranked
   const cs = STOP_TOLERANCE_CS.weenieExtraEasy;
   expect(text).toContain(`widens that to ${tol(cs)} (:${100 - cs} to :${cs})`);
   expect(text).toContain("Extra easy runs aren't ranked");
-  expect(text).toContain('Start gap (up to 5s) counts down');
+  expect(text).toContain('Countdown (up to 5s) gives you time to get ready before the clock starts');
+  expect(text).not.toMatch(/start gap/i);
   expect(text).toContain('Space or Enter works as Start / Stop / Chain');
 });
 
@@ -106,5 +107,5 @@ test('the Classic rules say only an exact :00 hits', () => {
   render(<ClassicRulesPanel mode="classic" />);
   expect(STOP_TOLERANCE_CS.classic).toBe(0);
   expect(panelText('How Classic Works')).toContain('Only an exact :00 is a hit');
-  expect(panelText('How Classic Works')).not.toMatch(/extra easy|start gap|\/ chain/i);
+  expect(panelText('How Classic Works')).not.toMatch(/extra easy|countdown|\/ chain/i);
 });
