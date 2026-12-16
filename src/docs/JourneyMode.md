@@ -1,10 +1,8 @@
 # ⚔️ Journey Mode — Developer Deep-Dive
 
-Journey Mode is a gauntlet layered on top of the core timer mechanic. The player starts with **5 lives**, a nonstop timer, and three difficulty tiers. Mini-bosses spawn 15 seconds apart and must be beaten within a time limit; every boss defeated raises the **tempo**, which narrows the hit window. Floating power-up orbs drift across the screen, and three run objectives track your progress. The final score is efficiency-weighted, and the end screen shows it step by step.
+Journey Mode is a gauntlet layered on top of the core timer mechanic. The player starts with **5 lives**, a nonstop timer, and three difficulty tiers. Mini-bosses spawn 15 seconds apart and must be beaten within a time limit; every boss defeated raises the **tempo**, which narrows the hit window. Floating power-up orbs drift across the screen, every boss beaten offers a **perk draft** (pick 1 of 3 run modifiers), and three run objectives track your progress. The final score is efficiency-weighted, and the end screen shows it step by step.
 
-Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms) lasts a median of about **4 minutes on Normal** and **6 minutes on Easy**, and even a near-perfect player (SD 5 ms) about **10 minutes** (see [Tempo](#-tempo-escalation)).
-
-A roguelite **perk draft** between bosses is planned for Milestone 5c and is not in the game yet; the hit window (`getJourneyTolerance`), lives (`STARTING_LIVES` / `journeyMiss()`) and power-up effects (`POWERUPS`, `activatePowerUp()`) are the hooks it would modify.
+Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms, drafting perks at random) lasts a median of about **5½ minutes on Normal** and **6½ minutes on Easy**, and even a near-perfect player (SD 5 ms) about **11 minutes** (see [Tempo](#-tempo-escalation)).
 
 This document is the single source of truth for every Journey Mode constant, formula, and code path. All references point to the actual source files — search for the quoted strings or line ranges to jump straight into the code.
 
@@ -18,6 +16,7 @@ This document is the single source of truth for every Journey Mode constant, for
 - [Hitting the Timer](#-hitting-the-timer)
 - [Multiplier](#-multiplier)
 - [Floating Targets (Power-ups)](#-floating-targets-power-ups)
+- [Perk Draft](#-perk-draft)
 - [Boss System](#-boss-system)
 - [Run Objectives](#-run-objectives)
 - [Efficiency & Final Score](#-efficiency--final-score)
@@ -48,7 +47,7 @@ The difficulty picker UI lives in `src/components/JourneyMode/DifficultySelect.j
 | Property | Value |
 |---|---|
 | Starting lives | **5** |
-| Max lives | **5** (no way to gain extra) |
+| Max lives | **5**, plus one per Heart at a Price perk (the only way to gain a life) |
 
 **Life is lost when:**
 
@@ -64,6 +63,8 @@ On life loss, the multiplier resets to 1×, `perfectStreak`, `consecutivePerfect
 When lives reach **0**, the journey ends immediately via `endJourney()`.
 
 **Shield exception:** If a 🛡️ Shield the player has used is still running, one hit that would cost a life is absorbed instead. The shield is consumed and no life is lost. The shield absorbs any of the four causes above.
+
+**Second Chance exception (perk):** the first missed *press* in each mini-boss fight costs nothing (checked in `journeyPress()` before the Shield, which stays up). It is reported like a Shield block (blue flash and sound). It does not cover inactivity, escapes or reaper orbs, nor misses during the 2 s defeat animation.
 
 **Code ref:** `src/stores/useJourneyStore.js` → `journeyMiss()`
 
@@ -86,7 +87,7 @@ journeyMiss: () => {
 
 ## 🥁 Tempo Escalation
 
-Every **mini-boss defeated** raises `tempoLevel` by one (a boss that escapes does not). Each level narrows the hit window, read from one table:
+Every **mini-boss defeated** raises `tempoLevel` by one (a boss that escapes does not). Two perks touch it: **Slow Creep** holds it for the next defeat (`tempoHolds`), and **Heart at a Price** raises it one level when picked. **Steady Hand** widens the window on top of the tempo's (`perkToleranceCs()`) for a number of hits; the HUD's tempo readout shows the tempo's own window. Each level narrows the hit window, read from one table:
 
 ```js
 // src/game/judge.js
@@ -110,19 +111,18 @@ Normal goes 2 → 1.8 → … → 0.6 → 0.5 cs (level 23 is the floor, ±5 ms 
 
 The values are fractional centiseconds: `classifyPress()` works in milliseconds (a tolerance of N cs is the range `[-10N, 10N + 10)` ms around the target), which judges whole-cs tolerances exactly as before. With whole steps Normal would only have four real levels; with 0.2 cs steps, every boss is a real step.
 
-**Run length** (`src/stores/journeySim.test.js`: 41 seeded runs through the real store, a player pressing once a second with normally distributed timing error, clicking boss and power-up orbs, using stored power-ups at once, declining special bosses):
+**Run length** (`src/stores/journeySim.test.js`: 41 seeded runs through the real store, a player pressing once a second with normally distributed timing error, clicking boss and power-up orbs, using stored power-ups at once (all slots), declining special bosses, and taking a seeded random card from every perk draft):
 
-| Player timing SD | Normal median | Easy median |
-|---|---|---|
-| **5 ms (the "elite player")** | **581 s** (518–688) | **615 s** (557–737) |
-| 5 ms, without the post-cap ramp (5a) | never ends (30 min cap) | never ends |
-| 10 ms | 469 s | 501 s |
-| 15 ms | 352 s | 417 s |
-| **20 ms (the "steady average player")** | **246 s** (145–329) | **366 s** (312–421) |
-| 25 ms | 147 s | 316 s |
-| 30 ms | 83 s | 284 s |
+| Player timing SD | Normal median, with perks (5c) | Easy median, with perks (5c) | Normal / Easy before perks (5b) |
+|---|---|---|---|
+| **5 ms (the "elite player")** | **645 s** (557–773) | **683 s** (600–856) | 581 s (518–688) / 615 s (557–737) |
+| 10 ms | 510 s | 533 s | 469 s / 501 s |
+| 15 ms | 409 s | 446 s | 352 s / 417 s |
+| **20 ms (the "steady average player")** | **320 s** (183–407) | **392 s** (325–442) | 246 s (145–329) / 366 s (312–421) |
+| 25 ms | 214 s | 349 s | 147 s / 316 s |
+| 30 ms | 105 s | 325 s | 83 s / 284 s |
 
-The tests assert the steady Normal median is within 180–360 s, the elite Normal median within about 10 minutes (≤ 660 s), and that every run ends. (The steady numbers moved from 221 s / 362 s in 5a because power-ups are now stored and a 2× no longer cancels a running Shield.) Run `SIM_REPORT=1 CI=true npx react-scripts test src/stores/journeySim` to print the numbers.
+(5 ms without the 5b post-cap ramp never ended: the 30-minute cap.) The tests assert the steady Normal median is within 180–360 s, the elite Normal median within about 10 minutes (≤ 660 s), and that every run ends. Over a long run the sim player owns every perk (median 11 picks), so these are the most generous numbers perks give. Measured one perk at a time (Normal, steady / elite median): Slow Creep +19 s / +21 s, Second Chance +24 s / +19 s, Long Shield +10 s / +4 s, Heart at a Price −13 s / −19 s (the tempo level costs more than the life is worth to this player), the rest within ±1 s. Run `SIM_REPORT=1 CI=true npx react-scripts test src/stores/journeySim` to print the numbers.
 
 ---
 
@@ -208,12 +208,13 @@ Collecting no longer competes with hitting: before, the collect click was a sepa
 
 ### Inventory
 
-There are **2** slots (`POWERUP_SLOTS`), shown as buttons in the HUD with the emoji and key hint. **Tap a slot or press 1 / 2** to use it (`activatePowerUp(slot)`); Space / Enter stay HIT. Using a slot is not a press: the judge never sees it, so it is never a hit or a miss and doesn't use up the second's window.
+There are **2** slots (`POWERUP_SLOTS`; **3** with the Extra Pocket perk, which appends one to `powerUpSlots`), shown as buttons in the HUD with the emoji and key hint. **Tap a slot or press 1 / 2 (/ 3)** to use it (`activatePowerUp(slot)`); Space / Enter stay HIT. Using a slot is not a press: the judge never sees it, so it is never a hit or a miss and doesn't use up the second's window.
 
 - 2× and Shield are **independent** effects (`powerUpEndsAt[id]`): using one never cancels the other.
 - A 2× used while one is running restarts its 10 s (no stacking).
 - A Shield can't be used while one is up; the slot stays filled.
-- Slots can't be used while the run is frozen (paused / offer open), and effects don't run down then. Slots and effects are cleared when the run ends or resets.
+- Long Shield / Long Double add `LONG_SHIELD_BONUS_MS` / `LONG_DOUBLE_BONUS_MS` to the duration when the slot is used (`perkPowerUpDurationMs()`).
+- Slots can't be used while the run is frozen (paused / offer or perk draft open), and effects don't run down then. Slots and effects are cleared when the run ends or resets.
 
 Each collected orb (stored in a slot) increments `powerUpsCollected`, used by the Power-ups objective; using it does not.
 
@@ -225,6 +226,36 @@ const POWERUPS = [
   { id: 'shield',       name: 'Shield',    emoji: '🛡️', duration: 15000, color: '#3b82f6' },
 ];
 ```
+
+---
+
+## 🃏 Perk Draft
+
+After **every boss beaten**, mini-bosses and accepted special bosses alike, the run freezes and a draft of **3 perks** opens (`PERK_DRAFT_SIZE`). The player picks one; it lasts for the rest of the run. Escaped bosses give nothing.
+
+- **Why both kinds of boss:** mini-bosses are the backbone of the run, so each one is a regular step of build-up; a special boss is opt-in and costs a life if it escapes, so a perk is part of the reward for taking that risk.
+- **Draw:** `drawPerkDraft(owned, rand)` takes distinct perks the run can still take (owned perks only below their `maxStacks`; only Steady Hand stacks, up to 3 picks) in random order. Fewer than 3 left → it offers what's left; none left → no draft. `rand` defaults to `Math.random`, which the seeded sim stubs.
+- **Order with other modals:** the draft opens on the press that beat the boss (the press handler freezes the run at once; the game loop also freezes whenever `perkDraft` is set). No special-boss offer opens while a draft is open (`tryOfferSpecialBoss()`); one that is due comes on the first tick after the pick. If one press beats both a mini-boss and a special boss, the second draft opens right after the first pick (`queuedPerkDrafts`). If the tab is hidden while drafting, the run is paused too and the PAUSED screen shows after the pick.
+- **Frozen while open:** exactly like pause: the game clock stops and `settleWallClock()` shifts every wall-clock timer on the pick, so presses, slots, boss timers, inactivity and power-up effects stand still. Reading the cards never costs a life.
+- **Keys:** 1 / 2 / 3 pick that card; arrows move between cards; Enter / Space pick the focused card. Focus starts on the dialog, so Enter / Space mashed as HIT pick nothing. The keys are caught on `window` in the capture phase and stopped, so they never also use a slot or HIT. Escape and P do nothing. The dialog traps Tab (`useFocusTrap`) and is portalled to `<body>`, so it is centred on a phone. Its pop-in is skipped with reduced motion.
+- **HUD:** owned perks are small pills under the slots (×n when stacked; Steady Hand shows its hits left), with the name and effect in `title` / `aria-label`.
+- **Cleared** by `endJourney()`, `resetJourney()` and `startJourney()`.
+
+| Perk | Effect | Stacks | Where it applies |
+|---|---|---|---|
+| 🎯 Steady Hand | Window +`STEADY_HAND_BONUS_CS` (1 cs) each side for the next `STEADY_HAND_HITS` (20) hits | up to 3 picks (+20 hits each) | `journeyPress()` via `perkToleranceCs()` |
+| 🎒 Extra Pocket | +1 power-up slot (key 3) | no | `applyPerkPick()` appends to `powerUpSlots` |
+| 🛡️ Long Shield | Shield +`LONG_SHIELD_BONUS_MS` (5 s) | no | `activatePowerUp()` via `perkPowerUpDurationMs()` |
+| ⚡ Long Double | 2× Points +`LONG_DOUBLE_BONUS_MS` (5 s) | no | same |
+| 🔗 Perfect Chain | +`PERFECT_CHAIN_POINTS` (10) flat points on every `PERFECT_CHAIN_EVERY`th (5th) PERFECT in a row (not multiplied; counted in raw score) | no | `journeyPress()` via `perfectChainPoints()` |
+| 💫 Second Chance | First missed press per mini-boss fight costs no life | no | `journeyPress()`; reset by `spawnBoss()` |
+| 🐢 Slow Creep | Next `SLOW_CREEP_BOSSES` (1) boss defeat doesn't raise the tempo | no | `defeatBoss()` via `tempoHolds` |
+| 💔 Heart at a Price | +1 life now, tempo +`HEART_PRICE_TEMPO` (1) level | no | `applyPerkPick()` |
+| ⏳ Extra Time | Mini-bosses get +`EXTRA_TIME_MS` (5 s) | no | `spawnBoss()` via `perkBossTimeBonusMs()` |
+
+Scoring is otherwise unchanged: Perfect Chain's points are the only direct score change, and they land in `rawScore` (so in `journeyScore`, efficiency and the difficulty multiplier apply as usual).
+
+**Code ref:** `src/game/perks.js`; `src/stores/useJourneyStore.js` → `openPerkDraft()`, `pickPerk()`; `src/components/JourneyMode/PerkDraftModal.js`, `useJourneyPause.js` → `pickPerk`
 
 ---
 
@@ -300,7 +331,8 @@ When `progress >= requirement`:
 |---|---|
 | Boss bonus | **+50** (`BOSS_DEFEAT_POINTS`; added to `journeyScore` and tracked in `bossBonus` for the breakdown) |
 | Multiplier boost | `min(currentMultiplier + 1, 5)` |
-| Tempo | `tempoLevel + 1` (up to the table's last column) |
+| Tempo | `tempoLevel + 1` (up to the top level; held instead while Slow Creep has `tempoHolds`) |
+| Perk draft | `openPerkDraft()` (see [Perk Draft](#-perk-draft)) |
 
 `journeyPress()` returns the defeated boss synchronously, so the confetti and sound fire on the defeating input itself, whether that was HIT or an orb tap (`src/components/JourneyMode/JourneyBoss.test.js` checks it for consecutive bosses). The defeat animation then plays for **2 seconds**, after which the boss clears; the next spawn timer starts at the defeat.
 
@@ -366,7 +398,7 @@ The end screen shows exactly these rows (raw points, + boss bonus, + objective b
 
 | Term | Meaning |
 |---|---|
-| `rawScore` | Sum of all hit points (multiplier × 2× power-up × special ×3) |
+| `rawScore` | Sum of all hit points (multiplier × 2× power-up × special ×3), plus any Perfect Chain perk points |
 | `bossBonus` | +50 per mini-boss defeated |
 | `objectiveBonus` | Up to **150** bonus points for the 3 run objectives |
 | `efficiency` | Hits per second — rewards fast, consistent play (floor 0.01) |
@@ -404,7 +436,7 @@ When `ended` is true (the last life went), the hook ends the run. When an offer 
 
 ### Pause
 
-The run is **frozen** while the player has paused it (Pause button, **P**, or the tab was hidden) or the special-boss offer is open:
+The run is **frozen** while the player has paused it (Pause button, **P**, or the tab was hidden), the special-boss offer is open, or a perk draft is open:
 
 - the game clock stops (`useTimerStore.pauseClock()`), so hits, inactivity and life loss stop with it, and presses are ignored;
 - `pausedAt` records when; on resume `settleWallClock()` moves every `Date.now()` timestamp (boss spawn, boss deadline, next power-up spawn, each running power-up's end, special-boss end, orb spawn/expiry times, last special-boss time) forward by the time spent frozen, so they have exactly as long left as before.
@@ -474,6 +506,13 @@ Full initial state from `src/stores/useJourneyStore.js`:
   reaperOrbs: [],
   paused: false,
   pausedAt: null,
+  // Perks (src/game/perks.js)
+  perks: {},                 // perk id -> times picked this run
+  perkDraft: null,           // perk ids on offer, while a draft is open
+  queuedPerkDrafts: 0,       // drafts earned while one was open
+  steadyHandHits: 0,         // hits left with Steady Hand's wider window
+  tempoHolds: 0,             // boss defeats left that don't raise the tempo
+  secondChanceUsed: false,   // Second Chance used in this boss fight
 }
 ```
 
@@ -503,6 +542,8 @@ Full initial state from `src/stores/useJourneyStore.js`:
 | `advanceSpecialBoss()` | One step toward the special boss's goal; defeats it at the goal |
 | `clickReaperOrb(id)` | Destroy a reaper orb (counts toward the Soul Reaper's goal) |
 | `removeExpiredReaperOrbs()` | Drop expired reaper orbs; at most one `journeyMiss()` |
+| `openPerkDraft()` | Draw up to 3 perks the run can still take into `perkDraft` (queued if one is open; nothing if none are left). Called by `defeatBoss()` and `defeatSpecialBoss()` |
+| `pickPerk(id)` | Take a perk from the open draft (`applyPerkPick()`), close it, open a queued one |
 | `resetJourney()` | Full state reset |
 
 ---
@@ -518,7 +559,14 @@ Quick-reference for every constant you'd want to tweak:
 | Tolerance per tempo level | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` | Easy `10 → 2` (−0.5/boss), Normal `5 → 2` (−0.2/boss), Insanity `0` |
 | Post-cap narrowing | `src/game/judge.js` | `POST_CAP_STEP_CS` / `MIN_TOLERANCE_CS` | `−0.2` cs/boss down to `0.5` cs (Easy, Normal); Insanity `0` |
 | Hit tiers (cosmetic) | `src/game/judge.js` | `HIT_TIERS` / `HIT_TIER_GREAT_FRACTION` | GREAT within `0.5` of the window |
-| Power-up slots | `useJourneyStore.js` | `POWERUP_SLOTS` | `2` |
+| Power-up slots | `useJourneyStore.js` | `POWERUP_SLOTS` | `2` (+1 with Extra Pocket) |
+| Perk draft size | `src/game/perks.js` | `PERK_DRAFT_SIZE` | `3` |
+| Steady Hand | `src/game/perks.js` | `STEADY_HAND_BONUS_CS` / `STEADY_HAND_HITS` / `STEADY_HAND_MAX_STACKS` | `+1` cs for `20` hits, up to `3` picks |
+| Long Shield / Long Double | `src/game/perks.js` | `LONG_SHIELD_BONUS_MS` / `LONG_DOUBLE_BONUS_MS` | `+5000` / `+5000` ms |
+| Perfect Chain | `src/game/perks.js` | `PERFECT_CHAIN_EVERY` / `PERFECT_CHAIN_POINTS` | `+10` pts per `5` PERFECTs in a row |
+| Slow Creep | `src/game/perks.js` | `SLOW_CREEP_BOSSES` | `1` boss defeat without a tempo step |
+| Heart at a Price | `src/game/perks.js` | `HEART_PRICE_TEMPO` | `+1` life, `+1` tempo level |
+| Extra Time | `src/game/perks.js` | `EXTRA_TIME_MS` | `+5000` ms per mini-boss |
 | Starting tolerance | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` (column 0 of the table) | `10` / `5` / `0` cs |
 | Multiplier step | `src/game/judge.js` | `MULTIPLIER_STEP` | `+0.5` |
 | Multiplier cap | `src/game/judge.js` | `MAX_MULTIPLIER` | `5` |

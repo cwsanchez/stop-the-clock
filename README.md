@@ -57,9 +57,23 @@ The timer **never stops**. Keep hitting at `:00` to rack up points.
 
 ### Journey ⚔️
 
-A gauntlet with lives, difficulty tiers, timed mini-bosses, run objectives, floating power-up orbs, and an efficiency-weighted final score. Every boss you beat raises the **tempo**: the hit window narrows a little, so each run escalates and ends, and skill decides how long it lasts (a steady player's Normal run lasts about 3–6 minutes). Bosses that run out of time escape and cost a life. Power-ups go into two slots and are used when you choose (keys 1 / 2). Every hit is graded PERFECT / GREAT / GOOD (cosmetic). The end screen breaks the final score down step by step.
+A gauntlet with lives, difficulty tiers, timed mini-bosses, run objectives, floating power-up orbs, and an efficiency-weighted final score. Every boss you beat raises the **tempo**: the hit window narrows a little, so each run escalates and ends, and skill decides how long it lasts (a steady player's Normal run lasts about 3–6 minutes). Bosses that run out of time escape and cost a life. Power-ups go into two slots and are used when you choose (keys 1 / 2). After each boss you beat, you draft one of three perks (below). Every hit is graded PERFECT / GREAT / GOOD (cosmetic). The end screen breaks the final score down step by step.
 
-A roguelite perk draft between bosses is planned for Milestone 5c; it is not in the game yet.
+**Perk draft.** Every boss you beat (each mini-boss, and a special boss you accepted and beat) pauses the run and offers **3 random perks**; pick 1 and it lasts for the rest of the run. The clock and every timer stay frozen while you choose. A draft never repeats a card, never offers a perk you already own (Steady Hand can be taken up to 3 times), shows what's left when fewer than 3 remain, and is skipped once you own everything. Owned perks show as small pills under the power-up slots (hover one for its effect; the rules panel lists them all).
+
+| Perk | Effect | Stacks? |
+|---|---|---|
+| 🎯 **Steady Hand** | Hit window 1 cs (10 ms) wider each side for your next 20 hits | Yes, up to 3 picks (+20 hits each) |
+| 🎒 **Extra Pocket** | One more power-up slot (3 slots, key 3) | No |
+| 🛡️ **Long Shield** | Shield lasts 5 s longer (15 → 20 s) | No |
+| ⚡ **Long Double** | 2× Points lasts 5 s longer (10 → 15 s) | No |
+| 🔗 **Perfect Chain** | +10 flat points for every 5 PERFECTs in a row | No |
+| 💫 **Second Chance** | Your first missed press in each mini-boss fight costs no life | No |
+| 🐢 **Slow Creep** | Your next boss defeat doesn't raise the tempo | No |
+| 💔 **Heart at a Price** | +1 life now (can go past 5), but the tempo rises 1 level | No |
+| ⏳ **Extra Time** | 5 s more to beat each mini-boss | No |
+
+The numbers come from the constants in `src/game/perks.js`; the in-game rules panel reads them from there.
 
 👉 **[Full Journey Mode deep-dive →](src/docs/JourneyMode.md)**
 
@@ -73,7 +87,8 @@ A roguelite perk draft between bosses is planned for Milestone 5c; it is not in 
 | Running (Classic/Weenie) | **Stop** (Space / Enter) | Attempt to stop at `:00` |
 | Running (Fever) | **HIT!** (Space / Enter) | Register a hit |
 | Running (Journey) | **HIT!** (Space / Enter) | Register a hit |
-| Running (Journey) | **Power-up slots** (1 / 2) | Use the stored power-up in slot 1 or 2 (not a hit; does nothing while paused) |
+| Running (Journey) | **Power-up slots** (1 / 2, and 3 with Extra Pocket) | Use the stored power-up in that slot (not a hit; does nothing while paused) |
+| Perk draft (Journey) | **Perk cards** (1 / 2 / 3, or tap) | Pick that perk. Arrow keys move between cards and Enter / Space take the focused one. Enter / Space on their own do nothing (so a HIT mashed as the boss falls can't pick), and these keys never use a slot or HIT |
 | Running (Journey) | **Pause** (P) | Freeze the run; **Resume** (or P) carries on. Hiding the tab pauses too |
 | Running (Journey) | **End Run** | After a confirm, end the run with the score so far |
 | Success (Classic/Weenie) | **Chain** | Restart timer, keep streak |
@@ -104,7 +119,7 @@ finalScore  = rawPoints × efficiency
 ### Journey
 
 ```
-rawScore       = Σ (1 × multiplierAtHit × pointMultiplier)
+rawScore       = Σ (1 × multiplierAtHit × pointMultiplier) + Perfect Chain perk points
 bossBonus      = bossesDefeated × 50
 objectiveBonus = (powerUpPct + hitsPct + bossesPct) / 3 × 150
 efficiency     = totalHits / totalSeconds
@@ -381,6 +396,8 @@ All gameplay constants live in a handful of files — no hunting required.
 | Objective bonus | `getObjectiveBonus()` / `OBJECTIVE_BONUS_MAX` in `useJourneyStore.js` | up to `150` |
 | Special-boss goals | `PHANTOM_LORD_HITS` / `LICH_KING_STREAK` / `SOUL_REAPER_ORBS` in `useJourneyStore.js` | 8 hits on .50 / 10 in a row / 6 orbs |
 | Power-up durations | `POWERUPS` array in `useJourneyStore.js` | 10 s / 15 s, from the moment the slot is used |
+| Perk draft size | `PERK_DRAFT_SIZE` in `src/game/perks.js` | `3`, after every boss beaten (mini or special) |
+| Perk values | `src/game/perks.js` (`STEADY_HAND_*`, `LONG_SHIELD_BONUS_MS`, `LONG_DOUBLE_BONUS_MS`, `PERFECT_CHAIN_*`, `SLOW_CREEP_BOSSES`, `HEART_PRICE_TEMPO`, `EXTRA_TIME_MS`) | see the perks table above |
 
 ### Mini-Bosses
 
@@ -406,7 +423,7 @@ Edit the `POWERUPS` array in `src/stores/useJourneyStore.js`:
 { id: 'shield',       name: 'Shield',    emoji: '🛡️', duration: 15000, color: '#3b82f6' },
 ```
 
-Collected power-ups wait in `POWERUP_SLOTS` (2) slots and their `duration` starts when the player uses one (`activatePowerUp()`). Each running effect has its own end time in `powerUpEndsAt`, so 2× and Shield run side by side.
+Collected power-ups wait in `POWERUP_SLOTS` (2) slots (3 with the Extra Pocket perk) and their `duration` starts when the player uses one (`activatePowerUp()`). Each running effect has its own end time in `powerUpEndsAt`, so 2× and Shield run side by side.
 
 ### Leaderboard
 
