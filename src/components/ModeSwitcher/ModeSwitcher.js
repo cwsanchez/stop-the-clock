@@ -4,7 +4,9 @@ import { Flame, Baby, Zap, Swords } from 'lucide-react';
 import useGameStore from '../../stores/useGameStore';
 import useTimerStore from '../../stores/useTimerStore';
 import useJourneyStore from '../../stores/useJourneyStore';
+import useSettingsStore from '../../stores/useSettingsStore';
 import { blurAfterPointerClick } from '../../utils/motion';
+import { csToSeconds, getStopToleranceCs } from '../../utils/formatTime';
 
 const MODES = [
   { key: 'classic', label: 'Classic', icon: Flame, color: 'text-neon-cyan' },
@@ -37,6 +39,7 @@ export default function ModeSwitcher() {
   const { mode, setMode, feverRunActive } = useGameStore();
   const { phase } = useTimerStore();
   const { journeyActive } = useJourneyStore();
+  const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
   const disabled = phase === 'running' || feverRunActive || journeyActive;
 
   const handleSwitch = (newMode) => {
@@ -93,7 +96,7 @@ export default function ModeSwitcher() {
           animate={{ opacity: 1, y: 0 }}
           className="text-xs font-mono text-amber-400/70"
         >
-          ±0.05s forgiveness — you got this! 🧽
+          ±{csToSeconds(getStopToleranceCs('weenie', { extraEasy }))}s forgiveness{extraEasy ? ' (extra easy)' : ''} — you got this! 🧽
         </motion.p>
       )}
 

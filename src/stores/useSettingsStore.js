@@ -4,31 +4,72 @@ import { create } from 'zustand';
 // clearing one never touches the other.
 export const SETTINGS_KEY = 'stc:v1:settings';
 
-function readMuted() {
+// Weenie Hut Jr's lead-in before the clock starts: 0–5 s in 0.5 s steps.
+export const START_GAP_MAX_MS = 5000;
+export const START_GAP_STEP_MS = 500;
+
+export const DEFAULT_SETTINGS = Object.freeze({
+  muted: false,
+  weenieExtraEasy: false,
+  weenieStartGapMs: 0,
+});
+
+// A stored gap is used only if it is one of the slider's own values.
+export function normalizeStartGapMs(value) {
+  const n = Number(value);
+  if (typeof value !== 'number' || !Number.isFinite(n)) return DEFAULT_SETTINGS.weenieStartGapMs;
+  if (n < 0 || n > START_GAP_MAX_MS || n % START_GAP_STEP_MS !== 0) return DEFAULT_SETTINGS.weenieStartGapMs;
+  return n;
+}
+
+function readStored() {
   try {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
-    return Boolean(parsed && parsed.muted === true);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch (e) {
-    return false;
+    return {};
   }
 }
 
-function writeSettings(settings) {
+// Always a complete, valid settings object: anything missing or of the
+// wrong type falls back to its default.
+export function readSettings() {
+  const stored = readStored();
+  return {
+    muted: stored.muted === true,
+    weenieExtraEasy: stored.weenieExtraEasy === true,
+    weenieStartGapMs: normalizeStartGapMs(stored.weenieStartGapMs),
+  };
+}
+
+// Saves only the keys in `patch`, keeping whatever else is stored, so
+// changing one setting never drops the others.
+function writeSettings(patch) {
   try {
-    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...readStored(), ...patch }));
   } catch (e) {
     // storage unavailable: the setting still applies for this visit
   }
 }
 
 const useSettingsStore = create((set, get) => ({
-  muted: readMuted(),
+  ...readSettings(),
   setMuted: (muted) => {
     writeSettings({ muted });
     set({ muted });
   },
   toggleMuted: () => get().setMuted(!get().muted),
+  setWeenieExtraEasy: (on) => {
+    const weenieExtraEasy = on === true;
+    writeSettings({ weenieExtraEasy });
+    set({ weenieExtraEasy });
+  },
+  setWeenieStartGapMs: (ms) => {
+    const weenieStartGapMs = normalizeStartGapMs(ms);
+    writeSettings({ weenieStartGapMs });
+    set({ weenieStartGapMs });
+  },
 }));
 
 export default useSettingsStore;

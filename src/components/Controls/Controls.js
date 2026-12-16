@@ -4,6 +4,8 @@ import { Play, Square, RotateCcw, Trophy, Zap } from 'lucide-react';
 import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
 import useAuthStore from '../../stores/useAuthStore';
+import useSettingsStore from '../../stores/useSettingsStore';
+import { UNRANKED_NOTE } from '../WeenieOptions/WeenieOptions';
 import { pressHandlers } from '../../utils/pressHandlers';
 import { supabaseConfigured } from '../../lib/supabaseClient';
 
@@ -44,8 +46,17 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
   const { phase } = useTimerStore();
   const { score, mode, feverRunActive, feverEnded } = useGameStore();
   const { user } = useAuthStore();
+  const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
+  // Extra easy Weenie runs are unranked: no Submit, and say why.
+  const unranked = isWeenie && extraEasy;
+  const canSubmit = Boolean(user) && score > 0 && !unranked;
+  const unrankedNote = unranked && (phase === 'stopped-success' || phase === 'stopped-fail') && (
+    <p data-testid="unranked-note" className="w-full text-center text-xs text-amber-400/70 font-mono">
+      {UNRANKED_NOTE}
+    </p>
+  );
 
   if (isFever) {
     return (
@@ -133,7 +144,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
 
       {!isFever && phase === 'stopped-success' && (
         <>
-          {user && score > 0 && (
+          {canSubmit && (
             <ActionButton onClick={onSubmit} icon={Trophy} label="Submit" variant="submit" />
           )}
           <ActionButton
@@ -148,14 +159,16 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
 
       {!isFever && phase === 'stopped-fail' && (
         <>
-          {user && score > 0 && (
+          {canSubmit && (
             <ActionButton onClick={onSubmit} icon={Trophy} label="Submit" variant="submit" />
           )}
           <ActionButton onClick={onReset} icon={RotateCcw} label="Reset" variant="reset" />
         </>
       )}
 
-      {supabaseConfigured && !user && phase !== 'running' && !feverRunActive && (
+      {unrankedNote}
+
+      {supabaseConfigured && !user && phase !== 'running' && !feverRunActive && !unranked && (
         <p className="w-full text-center text-xs text-gray-600 font-mono mt-2">
           Sign in to save scores & compete on the leaderboard
         </p>

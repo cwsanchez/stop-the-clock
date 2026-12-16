@@ -13,11 +13,19 @@ export function formatTime(ms) {
 }
 
 // Hit window around :00 in centiseconds for the stop-the-clock modes.
-export const STOP_TOLERANCE_CS = { classic: 0, weenie: 5 };
+// `weenieExtraEasy` is Weenie Hut Jr with its "Extra easy" setting on:
+// double the normal window, the same ±0.1 s that Journey Easy starts at.
+export const STOP_TOLERANCE_CS = { classic: 0, weenie: 5, weenieExtraEasy: 10 };
 
-export function isStopSuccess(ms, mode) {
+// The window a stop is judged with. Extra easy only ever applies to Weenie.
+export function getStopToleranceCs(mode, { extraEasy = false } = {}) {
+  if (mode !== 'weenie') return STOP_TOLERANCE_CS.classic;
+  return extraEasy ? STOP_TOLERANCE_CS.weenieExtraEasy : STOP_TOLERANCE_CS.weenie;
+}
+
+export function isStopSuccess(ms, mode, options) {
   const cs = Math.floor(ms / 10) % 100;
-  const tolerance = mode === 'weenie' ? STOP_TOLERANCE_CS.weenie : STOP_TOLERANCE_CS.classic;
+  const tolerance = getStopToleranceCs(mode, options);
   return cs <= tolerance || cs >= (100 - tolerance);
 }
 

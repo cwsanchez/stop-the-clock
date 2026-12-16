@@ -1,4 +1,6 @@
-import { formatTime, isStopSuccess, isCentisecondsZero, csToSeconds } from './formatTime';
+import {
+  formatTime, isStopSuccess, isCentisecondsZero, csToSeconds, getStopToleranceCs, STOP_TOLERANCE_CS,
+} from './formatTime';
 import { TEMPO_TOLERANCE_CS } from '../game/judge';
 
 // ms value whose centiseconds digit is `cs` (inside a later second, so
@@ -66,6 +68,32 @@ describe('isStopSuccess — weenie (±5 cs)', () => {
     [50, false],
   ])('cs %i → %s', (cs, expected) => {
     expect(isStopSuccess(at(cs), 'weenie')).toBe(expected);
+  });
+});
+
+describe('isStopSuccess — weenie extra easy (±10 cs)', () => {
+  test('is double the normal Weenie window', () => {
+    expect(STOP_TOLERANCE_CS.weenieExtraEasy).toBe(2 * STOP_TOLERANCE_CS.weenie);
+  });
+
+  test.each([
+    [89, false],
+    [90, true],
+    [94, true],
+    [0, true],
+    [6, true],
+    [10, true],
+    [11, false],
+    [50, false],
+  ])('cs %i → %s', (cs, expected) => {
+    expect(isStopSuccess(at(cs), 'weenie', { extraEasy: true })).toBe(expected);
+  });
+
+  test('only Weenie gets it: Classic stays exact', () => {
+    expect(isStopSuccess(at(5), 'classic', { extraEasy: true })).toBe(false);
+    expect(getStopToleranceCs('classic', { extraEasy: true })).toBe(0);
+    expect(getStopToleranceCs('weenie', { extraEasy: true })).toBe(10);
+    expect(getStopToleranceCs('weenie')).toBe(5);
   });
 });
 

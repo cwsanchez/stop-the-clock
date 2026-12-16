@@ -80,8 +80,17 @@ test('the Weenie Hut Jr rules show its real hit window', () => {
   expect(text).toContain(`(:${100 - cs} to :${String(cs).padStart(2, '0')})`);
 });
 
+test('the Weenie Hut Jr rules show the Extra easy window and that it is unranked', () => {
+  render(<ClassicRulesPanel mode="weenie" />);
+  const text = panelText('How Weenie Hut Jr Works');
+  const cs = STOP_TOLERANCE_CS.weenieExtraEasy;
+  expect(text).toContain(`widens that to ${tol(cs)} (:${100 - cs} to :${cs})`);
+  expect(text).toContain("Extra easy runs aren't ranked");
+});
+
 test('the Classic rules say only an exact :00 hits', () => {
   render(<ClassicRulesPanel mode="classic" />);
   expect(STOP_TOLERANCE_CS.classic).toBe(0);
   expect(panelText('How Classic Works')).toContain('Only an exact :00 is a hit');
+  expect(panelText('How Classic Works')).not.toMatch(/extra easy/i);
 });
