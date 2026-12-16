@@ -796,3 +796,68 @@ describe('perk effects in play', () => {
     expect(store().bossDeadline - wallNow).toBe(b.timeLimitMs);
   });
 });
+
+describe('Weenie Hut Jr difficulty', () => {
+  const { BOSS_EASING, BOSS_MIN_REQUIREMENT, getBossEasing } = require('./useJourneyStore');
+  const { getJourneyTolerance } = require('../game/judge');
+
+  function startOn(difficulty) {
+    store().resetJourney();
+    store().setDifficulty(difficulty);
+    store().startJourney(0);
+  }
+
+  function spawnFirst(atMs) {
+    jest.spyOn(Math, 'random').mockReturnValue(0); // the first available boss
+    store().spawnBoss(atMs);
+    Math.random.mockRestore();
+    return store().currentBoss;
+  }
+
+  test('a run starts on it with the ±10 cs window and judges with it', () => {
+    startOn('weenieJr');
+    expect(store().difficulty).toBe('weenieJr');
+    expect(getJourneyTolerance('weenieJr', store().tempoLevel)).toBe(10);
+    expect(store().journeyPress(1090).outcome).toBe('hit'); // .09: a miss on Normal
+    expect(store().journeyPress(2120).outcome).toBe('miss');
+  });
+
+  test('mini-bosses need less and give more time', () => {
+    const easing = getBossEasing('weenieJr');
+    expect(easing).toBe(BOSS_EASING.weenieJr);
+    expect(easing.requirementCut).toBeGreaterThan(0);
+    expect(easing.extraTimeMs).toBeGreaterThan(0);
+
+    startOn('easy');
+    const easy = spawnFirst(20000);
+    startOn('weenieJr');
+    const weenie = spawnFirst(20000);
+    expect(weenie.id).toBe(easy.id);
+    expect(weenie.requirement).toBe(Math.max(BOSS_MIN_REQUIREMENT, easy.requirement - easing.requirementCut));
+    expect(weenie.timeLimitMs).toBe(getBossTimeLimitMs(weenie, weenie.requirement) + easing.extraTimeMs);
+    expect(store().bossDeadline - wallNow).toBe(weenie.timeLimitMs);
+  });
+
+  test('other difficulties get no boss easing', () => {
+    ['easy', 'normal', 'insanity', undefined].forEach((d) => {
+      expect(getBossEasing(d)).toEqual({ requirementCut: 0, extraTimeMs: 0 });
+    });
+    startOn('normal');
+    const b = spawnFirst(20000);
+    expect(b.requirement).toBe(sentinel.baseRequirement);
+    expect(b.timeLimitMs).toBe(getBossTimeLimitMs(b, b.requirement));
+  });
+
+  test('tempo rises with boss defeats, and perks work on it', () => {
+    startOn('weenieJr');
+    giveChainBoss(1);
+    store().journeyPress(1000);
+    expect(store().tempoLevel).toBe(1);
+    expect(store().perkDraft).not.toBeNull();
+    useJourneyStore.setState({ perkDraft: ['heartAtPrice'] });
+    store().pickPerk('heartAtPrice');
+    expect(store().lives).toBe(6);
+    expect(store().tempoLevel).toBe(2);
+    expect(getJourneyTolerance('weenieJr', 2)).toBe(TEMPO_TOLERANCE_CS.weenieJr[2]);
+  });
+});

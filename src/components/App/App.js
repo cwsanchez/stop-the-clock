@@ -16,16 +16,19 @@ import ClassicRulesPanel from '../ClassicRulesPanel/ClassicRulesPanel';
 import FeverEndScreen from '../FeverEndScreen/FeverEndScreen';
 import JourneyMode from '../JourneyMode/JourneyMode';
 import MuteToggle from '../MuteToggle/MuteToggle';
+import WeenieOptions from '../WeenieOptions/WeenieOptions';
 
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
 import useGameStore, { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
 import useLeaderboardStore from '../../stores/useLeaderboardStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useJourneyStore from '../../stores/useJourneyStore';
+import useSettingsStore from '../../stores/useSettingsStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
-import { isStopSuccess, csToSeconds, STOP_TOLERANCE_CS } from '../../utils/formatTime';
+import useStartCountdown from '../../hooks/useStartCountdown';
+import { isStopSuccess, csToSeconds, getStopToleranceCs } from '../../utils/formatTime';
 import { shouldDecay } from '../../game/judge';
 import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseClient';
 import { handlePrimaryActionKey, handlePrimaryActionKeyUp } from '../../utils/pressHandlers';
@@ -39,6 +42,18 @@ const STREAK_MODES = ['classic', 'weenie'];
 // Supabase isn't configured, or the player is a guest.
 function usesLocalProgress() {
   return !supabaseConfigured || !useAuthStore.getState().user;
+}
+
+// Weenie Hut Jr with Extra easy on: a wider window, so the run is unranked
+// (no leaderboard submit, no personal best, no saved streak).
+function isExtraEasyRun(mode) {
+  return mode === 'weenie' && useSettingsStore.getState().weenieExtraEasy;
+}
+
+// The streak shown when a mode is opened: a guest's saved Weenie / Classic
+// streak carries on, but an Extra easy run always starts from 0.
+function savedStreak(mode) {
+  return isExtraEasyRun(mode) ? 0 : getModeProgress(mode).streak;
 }
 
 // After a Classic / Weenie stop: how far the judged press was from :00.
@@ -66,9 +81,10 @@ function PressOffsetReadout() {
     </p>
   );
 }
-function GameMessage() {
+function GameMessage({ countingDown = false }) {
   const { phase } = useTimerStore();
   const { lastResult, mode, feverRunActive, feverEnded, currentMultiplier } = useGameStore();
+  const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
 
@@ -109,7 +125,7 @@ function GameMessage() {
     },
     running: {
       text: isWeenie
-        ? `Stop near :00 — you have ±${csToSeconds(STOP_TOLERANCE_CS.weenie)}s forgiveness!`
+        ? `Stop near :00 — you have ±${csToSeconds(getStopToleranceCs(mode, { extraEasy }))}s forgiveness!`
         : 'Stop when centiseconds hit 00!',
       color: isWeenie ? 'text-amber-400' : 'text-neon-cyan',
     },
@@ -120,12 +136,17 @@ function GameMessage() {
     'stopped-fail': { text: 'Missed! Submit your score or reset.', color: 'text-red-400' },
   };
 
-  const msg = messages[phase] || messages.idle;
+  const msg = countingDown
+    ? { text: 'Get ready… the clock starts at 0', color: 'text-amber-400' }
+    : messages[phase] || messages.idle;
 
+  // Weenie keeps its Start / Stop / Chain slot in one place: on a phone a
+  // message can wrap to two lines, so it always reserves two.
   return (
+    <div className={isWeenie ? 'min-h-[2.5rem] sm:min-h-0' : undefined}>
     <AnimatePresence mode="wait">
       <motion.p
-        key={phase + (lastResult || '') + mode}
+        key={phase + (lastResult || '') + mode + (countingDown ? '-countdown' : '')}
         initial={{ opacity: 0, y: 5 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -5 }}
@@ -134,6 +155,7 @@ function GameMessage() {
         {msg.text}
       </motion.p>
     </AnimatePresence>
+    </div>
   );
 }
 
@@ -155,6 +177,9 @@ export default function App() {
   } = useLeaderboardStore();
   const { user, profile, initialize } = useAuthStore();
   const { reset: resetTimerLoop } = useTimer();
+  // Weenie Hut Jr's optional start gap (see WeenieOptions).
+  const countdown = useStartCountdown();
+  const { start: startCountdown, cancel: cancelCountdown } = countdown;
   const {
     playSuccess, playFail, playNewBest,
     playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd,
@@ -168,10 +193,15 @@ export default function App() {
   const isFever = mode === 'fever';
   const isWeenie = mode === 'weenie';
   const isJourney = mode === 'journey';
+  const weenieExtraEasy = useSettingsStore((s) => s.weenieExtraEasy);
 
   useEffect(() => {
     initialize();
   }, [initialize]);
+
+  // Switching mode cancels a start-gap countdown (the cleanup runs on every
+  // mode change and on unmount).
+  useEffect(() => cancelCountdown, [mode, cancelCountdown]);
 
   useEffect(() => {
     if (!supabaseConfigured) return;
@@ -199,7 +229,7 @@ export default function App() {
       setPersonalBest(saved.best);
       setBestStreak(saved.bestStreak);
       if (STREAK_MODES.includes(mode)) {
-        useGameStore.setState({ score: saved.streak });
+        useGameStore.setState({ score: savedStreak(mode) });
       }
     }
   }, [user, mode, fetchUserScores, setPersonalBest, setBestStreak]);
@@ -391,21 +421,26 @@ export default function App() {
       }, 50);
     } else {
       clearResult();
-      startTimer();
+      const gapMs = isWeenie ? useSettingsStore.getState().weenieStartGapMs : 0;
+      // Presses during the gap do nothing: there is no Stop button (or
+      // primary action) until the clock is running.
+      if (gapMs > 0) startCountdown(gapMs, startTimer);
+      else startTimer();
     }
-  }, [isFever, clearResult, startTimer, resetFever, resetTimerLoop, resetTimer, startFeverRun]);
+  }, [isFever, isWeenie, startCountdown, clearResult, startTimer, resetFever, resetTimerLoop, resetTimer, startFeverRun]);
 
   const handleStop = useCallback(() => {
     if (!useTimerStore.getState().running) return;
     // Judge the exact moment of input, not the last painted frame, and
     // freeze the display on that same value.
     const judgedMs = getElapsedNow();
-    const success = isStopSuccess(judgedMs, mode);
+    const ranked = !isExtraEasyRun(mode);
+    const success = isStopSuccess(judgedMs, mode, { extraEasy: !ranked });
     stopTimer(success, judgedMs);
 
     if (success) {
-      incrementScore();
-      if (usesLocalProgress() && STREAK_MODES.includes(mode)) {
+      incrementScore({ ranked });
+      if (ranked && usesLocalProgress() && STREAK_MODES.includes(mode)) {
         recordStreak(mode, useGameStore.getState().score);
       }
       playSuccess();
@@ -422,7 +457,7 @@ export default function App() {
     } else {
       failAttempt();
       // A miss ends the streak (the score stays on screen until Reset).
-      if (usesLocalProgress() && STREAK_MODES.includes(mode)) {
+      if (ranked && usesLocalProgress() && STREAK_MODES.includes(mode)) {
         recordStreak(mode, 0);
       }
       playFail();
@@ -478,6 +513,7 @@ export default function App() {
 
   const handleSubmit = useCallback(() => {
     if (!user || score === 0) return;
+    if (isExtraEasyRun(mode)) return; // unranked: Controls hides Submit too
 
     const { lastSubmitTime } = useLeaderboardStore.getState();
     if (lastSubmitTime && Date.now() - lastSubmitTime < 5000) {
@@ -487,7 +523,7 @@ export default function App() {
     }
 
     setShowChallenge(true);
-  }, [user, score]);
+  }, [user, score, mode]);
 
   const handleChallengeSuccess = useCallback(async () => {
     setShowChallenge(false);
@@ -542,6 +578,7 @@ export default function App() {
   }, []);
 
   const handleReset = useCallback(() => {
+    cancelCountdown();
     if (isFever) {
       resetFever();
     }
@@ -549,11 +586,19 @@ export default function App() {
     resetTimer();
     resetGame();
     if (usesLocalProgress()) {
-      if (STREAK_MODES.includes(mode)) recordStreak(mode, 0);
+      if (STREAK_MODES.includes(mode) && !isExtraEasyRun(mode)) recordStreak(mode, 0);
       // The finished run was saved when it ended; show it as the new Best.
       setPersonalBest(getModeProgress(mode).best);
     }
-  }, [isFever, mode, resetFever, resetTimerLoop, resetTimer, resetGame, setPersonalBest]);
+  }, [isFever, mode, cancelCountdown, resetFever, resetTimerLoop, resetTimer, resetGame, setPersonalBest]);
+
+  // Only offered while idle. Ranked and Extra easy streaks never mix: the
+  // shown streak restarts from the saved one (ranked) or from 0.
+  const handleExtraEasyChange = useCallback((on) => {
+    useSettingsStore.getState().setWeenieExtraEasy(on);
+    resetGame();
+    if (usesLocalProgress()) useGameStore.setState({ score: savedStreak('weenie') });
+  }, [resetGame]);
 
   const feverBgIntensity = feverRunActive ? Math.min((currentMultiplier - 1) / 4, 1) : 0;
   const showScreenPulse = feverRunActive && currentMultiplier >= 3;
@@ -660,7 +705,7 @@ export default function App() {
                 />
 
                 <Timer />
-                <GameMessage />
+                <GameMessage countingDown={countdown.active} />
                 <PressOffsetReadout />
 
                 <AnimatePresence>
@@ -683,7 +728,11 @@ export default function App() {
                   onSubmit={handleSubmit}
                   onReset={handleReset}
                   onFeverHit={handleFeverHit}
+                  countdownMs={countdown.remainingMs}
                 />
+                {isWeenie && phase === 'idle' && !countdown.active && (
+                  <WeenieOptions onExtraEasyChange={handleExtraEasyChange} />
+                )}
                 {feverEnded ? <FeverEndScreen /> : <ScoreDisplay />}
               </motion.div>
 
@@ -711,7 +760,7 @@ export default function App() {
                 : mode === 'fever'
                   ? 'Fever Mode — nonstop timer + multiplier madness'
                   : mode === 'weenie'
-                    ? `Stop near :00 (±${csToSeconds(STOP_TOLERANCE_CS.weenie)}s)`
+                    ? `Stop near :00 (±${csToSeconds(getStopToleranceCs('weenie', { extraEasy: weenieExtraEasy }))}s)`
                     : 'Stop exactly on :00'
             } to score
           </div>

@@ -2,6 +2,7 @@ import React from 'react';
 import { Flame, Baby } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import { STOP_TOLERANCE_CS, csToSeconds } from '../../utils/formatTime';
+import { START_GAP_MAX_MS } from '../../stores/useSettingsStore';
 
 const THEMES = {
   classic: {
@@ -24,6 +25,9 @@ const THEMES = {
   },
 };
 
+// ":95 to :05" for a ±5 cs window.
+const windowRange = (cs) => `:${100 - cs} to :${String(cs).padStart(2, '0')}`;
+
 // Rules for the two stop-the-clock modes (Classic and Weenie Hut Jr). The
 // hit windows match isStopSuccess() in utils/formatTime.
 export default function ClassicRulesPanel({ mode = 'classic' }) {
@@ -38,11 +42,21 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
       </RuleRow>
       {isWeenie ? (
         <RuleRow icon="🧽" iconClass="text-amber-400">
-          Weenie Hut Jr is forgiving: anything within <strong className="text-amber-300">±{csToSeconds(STOP_TOLERANCE_CS.weenie)}s</strong> of :00 (:{100 - STOP_TOLERANCE_CS.weenie} to :{String(STOP_TOLERANCE_CS.weenie).padStart(2, '0')}) is a hit
+          Weenie Hut Jr is forgiving: anything within <strong className="text-amber-300">±{csToSeconds(STOP_TOLERANCE_CS.weenie)}s</strong> of :00 ({windowRange(STOP_TOLERANCE_CS.weenie)}) is a hit
         </RuleRow>
       ) : (
         <RuleRow icon="🎯" iconClass="text-neon-green">
           Only an <strong className="text-green-300">exact :00</strong> is a hit; :99 or :01 is a miss
+        </RuleRow>
+      )}
+      {isWeenie && (
+        <RuleRow icon="🍼" iconClass="text-amber-400">
+          <strong className="text-amber-300">Extra easy</strong> (tick it before you start) widens that to <strong className="text-amber-300">±{csToSeconds(STOP_TOLERANCE_CS.weenieExtraEasy)}s</strong> ({windowRange(STOP_TOLERANCE_CS.weenieExtraEasy)}). Extra easy runs aren't ranked: no leaderboard, no Best
+        </RuleRow>
+      )}
+      {isWeenie && (
+        <RuleRow icon="⏳" iconClass="text-amber-400">
+          <strong className="text-amber-300">Start gap</strong> (up to {START_GAP_MAX_MS / 1000}s) counts down before the clock starts. After a hit, <strong className="text-amber-300">Chain</strong> appears right where Stop was
         </RuleRow>
       )}
       <RuleRow icon="🔥" iconClass="text-orange-400">
@@ -55,7 +69,7 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
         <strong className="text-yellow-300">Best</strong> is your longest streak{isWeenie ? ', kept separately from Classic' : ''}
       </RuleRow>
       <RuleRow icon="⌨️" iconClass="text-gray-500" footer footerClass={theme.footer}>
-        Space or Enter works as Start / Stop
+        Space or Enter works as Start / Stop{isWeenie ? ' / Chain' : ''}
       </RuleRow>
     </RulesPanel>
   );

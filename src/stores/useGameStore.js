@@ -45,10 +45,12 @@ const useGameStore = create((set, get) => ({
     feverMultiplierResetNotified: false,
   }),
 
-  incrementScore: () => {
+  // An unranked hit (Weenie Hut Jr on Extra easy) grows the streak but
+  // never counts toward the personal best.
+  incrementScore: ({ ranked = true } = {}) => {
     const { score, personalBest } = get();
     const newScore = score + 1;
-    const isNewBest = newScore > personalBest;
+    const isNewBest = ranked && newScore > personalBest;
     set({
       score: newScore,
       lastResult: 'success',

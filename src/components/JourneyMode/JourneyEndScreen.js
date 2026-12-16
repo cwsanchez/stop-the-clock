@@ -5,7 +5,7 @@ import useJourneyStore, { OBJECTIVES, BOSS_DEFEAT_POINTS } from '../../stores/us
 import useAuthStore from '../../stores/useAuthStore';
 import useGameStore from '../../stores/useGameStore';
 import { supabaseConfigured } from '../../lib/supabaseClient';
-import { getDifficultyScoreMultiplier } from '../../game/judge';
+import { getDifficultyLabel, getDifficultyScoreMultiplier } from '../../game/judge';
 
 function StatCard({ icon: Icon, label, value, color, delay }) {
   return (
@@ -119,7 +119,7 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
 
   const efficiencyPct = (efficiency * 100).toFixed(1);
   const isHighEff = efficiency >= 0.8;
-  const diffLabel = difficulty === 'easy' ? 'Easy' : difficulty === 'insanity' ? 'Insanity' : 'Normal';
+  const diffLabel = getDifficultyLabel(difficulty);
   const diffMultiplier = getDifficultyScoreMultiplier(difficulty);
 
   return (
@@ -156,7 +156,9 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
             data-testid="journey-difficulty-multiplier"
             className="block text-xs text-gray-500 font-mono mt-1"
           >
-            Includes ×{diffMultiplier} {diffLabel} difficulty bonus
+            {diffMultiplier < 1
+              ? `Includes ×${diffMultiplier} ${diffLabel} difficulty (scores less than Easy)`
+              : `Includes ×${diffMultiplier} ${diffLabel} difficulty bonus`}
           </span>
         </motion.div>
       </div>

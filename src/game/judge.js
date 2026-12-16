@@ -26,9 +26,13 @@ export const FEVER_TOLERANCE_CS = 5;
 // near-perfect player's run ends.
 // Values are centiseconds and may be fractional (classifyPress works in
 // ms): Normal loses 0.2 cs (2 ms a side) per boss, Easy 0.5 cs, so every
-// defeat is a real step. Insanity is already exact-only: nothing to narrow.
+// defeat is a real step. Weenie Hut Jr (below Easy) starts as wide as Easy
+// but loses only 0.3 cs (3 ms a side) per boss, over the same 16 steps, so
+// its table stops at ±5.2 cs instead of ±2. Steps stay whole milliseconds.
+// Insanity is already exact-only: nothing to narrow.
 // Tuned with the seeded steady-player sim in src/stores/journeySim.test.js.
 export const TEMPO_TOLERANCE_CS = {
+  weenieJr: [10, 9.7, 9.4, 9.1, 8.8, 8.5, 8.2, 7.9, 7.6, 7.3, 7, 6.7, 6.4, 6.1, 5.8, 5.5, 5.2],
   easy: [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.5, 2],
   normal: [5, 4.8, 4.6, 4.4, 4.2, 4, 3.8, 3.6, 3.4, 3.2, 3, 2.8, 2.6, 2.4, 2.2, 2],
   insanity: [0],
@@ -36,17 +40,35 @@ export const TEMPO_TOLERANCE_CS = {
 
 // After the table: this much narrower per boss, never below the floor.
 export const POST_CAP_STEP_CS = 0.2;
-export const MIN_TOLERANCE_CS = { easy: 0.5, normal: 0.5, insanity: 0 };
+export const MIN_TOLERANCE_CS = { weenieJr: 0.5, easy: 0.5, normal: 0.5, insanity: 0 };
 
 // The level-0 window of each difficulty.
 export const JOURNEY_TOLERANCE_CS = {
+  weenieJr: TEMPO_TOLERANCE_CS.weenieJr[0],
   easy: TEMPO_TOLERANCE_CS.easy[0],
   normal: TEMPO_TOLERANCE_CS.normal[0],
   insanity: TEMPO_TOLERANCE_CS.insanity[0],
 };
 
+// Journey difficulties, easiest → hardest. `weenieJr` is Journey's
+// "Weenie Hut Jr" difficulty (a different thing from the Weenie Hut Jr game
+// mode, whose key is 'weenie').
+export const JOURNEY_DIFFICULTIES = [
+  { key: 'weenieJr', label: 'Weenie Hut Jr' },
+  { key: 'easy', label: 'Easy' },
+  { key: 'normal', label: 'Normal' },
+  { key: 'insanity', label: 'Insanity' },
+];
+export const DEFAULT_JOURNEY_DIFFICULTY = 'normal';
+
+export function getDifficultyLabel(difficulty) {
+  const found = JOURNEY_DIFFICULTIES.find((d) => d.key === difficulty);
+  return found ? found.label : 'Normal';
+}
+
 // Journey final-score multiplier per difficulty (easiest → hardest).
-export const DIFFICULTY_SCORE_MULTIPLIERS = { easy: 1, normal: 1.5, insanity: 2 };
+// Weenie Hut Jr scores half of Easy: it is the easiest way to play.
+export const DIFFICULTY_SCORE_MULTIPLIERS = { weenieJr: 0.5, easy: 1, normal: 1.5, insanity: 2 };
 
 export function getDifficultyScoreMultiplier(difficulty) {
   return DIFFICULTY_SCORE_MULTIPLIERS[difficulty] ?? 1;
