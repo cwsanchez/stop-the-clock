@@ -1,4 +1,4 @@
-import useJourneyStore, { POWERUP_SLOTS } from './useJourneyStore';
+import useJourneyStore from './useJourneyStore';
 
 // A seeded simulation of whole Journey runs, played through the real store:
 // tick() every 250 ms (as the game loop does) and journeyPress() for every
@@ -11,7 +11,8 @@ import useJourneyStore, { POWERUP_SLOTS } from './useJourneyStore';
 // - aims that press at a boss orb if one is on screen, else at a power-up
 //   orb if one is on screen (both count only on :00, like HIT);
 // - uses a stored power-up as soon as it can (a Shield waits while one is up);
-// - declines special-boss offers, never pauses, never mashes.
+// - declines special-boss offers, never pauses, never mashes;
+// - takes a random card (its own seeded choice) whenever a perk draft opens.
 // With SD 20 ms, a Normal player misses about 1 press in 130 at the start
 // of a run: without tempo escalation that is a 10+ minute run decided by
 // patience.
@@ -41,6 +42,7 @@ function gaussian(rand) {
 function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
   const gameRand = prng(seed);
   const playerRand = prng(seed * 7919 + 1);
+  const perkRand = prng(seed * 104729 + 3);
   let t = 0;
   const randomSpy = jest.spyOn(Math, 'random').mockImplementation(gameRand);
   const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => WALL_START + t);
@@ -73,7 +75,7 @@ function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
       if (runTo(pressAt)) break;
       const s = store();
       // Uses whatever is in the slots at once (a Shield waits while one is up).
-      for (let slot = 0; slot < POWERUP_SLOTS; slot++) s.activatePowerUp(slot);
+      for (let slot = 0; slot < s.powerUpSlots.length; slot++) s.activatePowerUp(slot);
       const orb = s.bossOrbs[0];
       const powerUp = s.floatingTargets[0];
       const aim = orb ? { type: 'bossOrb', id: orb.id }
@@ -81,8 +83,14 @@ function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
           : null;
       const r = s.journeyPress(t, aim);
       if (r.outcome === 'miss' && !r.shielded && r.livesRemaining <= 0) break;
+      // Drafting takes no game time (the run is frozen while it is open).
+      while (store().perkDraft) {
+        const { perkDraft } = store();
+        store().pickPerk(perkDraft[Math.floor(perkRand() * perkDraft.length)]);
+      }
     }
 
+    const perksPicked = Object.values(store().perks).reduce((a, b) => a + b, 0); // endJourney clears them
     store().endJourney(t);
     const s = store();
     return {
@@ -90,6 +98,7 @@ function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
       bossesDefeated: s.bossesDefeated,
       tempoLevel: s.tempoLevel,
       finalScore: s.finalScore,
+      perksPicked,
     };
   } finally {
     randomSpy.mockRestore();
@@ -116,6 +125,7 @@ function simulateMany(difficulty, sigmaMs) {
     maxSeconds: Math.max(...seconds),
     medianBosses: median(runs.map((r) => r.bossesDefeated)),
     medianTempo: median(runs.map((r) => r.tempoLevel)),
+    medianPerks: median(runs.map((r) => r.perksPicked)),
   };
 }
 
@@ -133,7 +143,7 @@ const report = (label, r) => {
   if (!process.env.SIM_REPORT) return;
   // eslint-disable-next-line no-console
   console.log(`${label}: median ${r.medianSeconds.toFixed(0)} s (min ${r.minSeconds.toFixed(0)}, max ${r.maxSeconds.toFixed(0)}), `
-    + `median bosses ${r.medianBosses}, median tempo ${r.medianTempo}`);
+    + `median bosses ${r.medianBosses}, median tempo ${r.medianTempo}, median perks ${r.medianPerks}`);
 };
 
 test('the same seed plays out the same run', () => {
@@ -149,6 +159,8 @@ test('a steady average player\'s median Normal run ends within 3–6 minutes', (
   expect(r.medianSeconds).toBeLessThanOrEqual(360);
   // Every run ends: the tempo, not patience, decides it.
   expect(r.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
+  // …with the perks it drafted along the way (before perks, 5c: median 246 s).
+  expect(r.medianPerks).toBeGreaterThan(5);
 });
 
 test('Easy runs end too, a little later than Normal', () => {
@@ -171,6 +183,8 @@ const ELITE_SIGMA_MS = 5;
 test('an elite player\'s Normal run ends too, within about 10 minutes', () => {
   const r = simulateMany('normal', ELITE_SIGMA_MS);
   report('normal, elite SD 5 ms', r);
+  // Perks included (before perks, 5c: median 581 s, max 688 s).
+  expect(r.medianPerks).toBeGreaterThan(5);
   expect(r.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
   expect(r.medianSeconds).toBeLessThanOrEqual(660);
 });

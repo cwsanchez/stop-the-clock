@@ -11,6 +11,7 @@ import {
   getJourneyTolerance, getMaxTempoLevel,
 } from '../../game/judge';
 import { csToSeconds } from '../../utils/formatTime';
+import { PERKS, PERK_DRAFT_SIZE } from '../../game/perks';
 
 const THEME = {
   button: 'bg-purple-950/40 border-purple-500/30 text-purple-400/60 hover:text-purple-400 hover:bg-purple-950/70',
@@ -64,7 +65,7 @@ export default function JourneyRulesPanel() {
         ))}
       </RuleRow>
       <RuleRow icon="🔮" iconClass="text-blue-400">
-        <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one on :00 to store its power-up in one of {POWERUP_SLOTS} slots ({powerUps}). That tap is also the second's hit. Tap a slot or press <strong className="text-blue-300">{slotKeys}</strong> to use it
+        <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one on :00 to store its power-up in one of {POWERUP_SLOTS} slots ({powerUps}). That tap is also the second's hit. Tap a slot or press <strong className="text-blue-300">{slotKeys}</strong> to use it (Extra Pocket adds slot {POWERUP_SLOTS + 1})
       </RuleRow>
       <RuleRow icon="👁️" iconClass="text-amber-400">
         <strong className="text-amber-300">Mini-bosses</strong> appear {secs(BOSS_SPAWN_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses count only orbs tapped on :00. Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life
@@ -74,6 +75,14 @@ export default function JourneyRulesPanel() {
       </RuleRow>
       <RuleRow icon="💀" iconClass="text-red-400">
         <strong className="text-red-300">Special bosses</strong> are offered for objectives: accept for ×{SPECIAL_BOSS_POINT_FACTOR} points for {secs(SPECIAL_BOSS_DURATION_MS)}s, but if you haven't beaten it by then it escapes and costs 1 life. Declining is free
+      </RuleRow>
+      <RuleRow icon="🃏" iconClass="text-amber-300">
+        <strong className="text-amber-300">Perks</strong>: after every boss you beat (mini or special) the run pauses and you pick 1 of {PERK_DRAFT_SIZE} — keys {Array.from({ length: PERK_DRAFT_SIZE }, (_, i) => i + 1).join(' / ')} or tap. It lasts the rest of the run:
+        {PERKS.map((p) => (
+          <span key={p.id} className="block mt-0.5">
+            {p.emoji} <strong className="text-amber-200">{p.name}</strong> — {p.description}{p.maxStacks > 1 ? ` (stacks ×${p.maxStacks})` : ''}
+          </span>
+        ))}
       </RuleRow>
       <RuleRow icon="🎯" iconClass="text-purple-300">
         <strong className="text-purple-300">Objectives</strong>: {objectives}

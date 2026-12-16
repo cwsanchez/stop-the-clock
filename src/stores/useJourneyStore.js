@@ -2,6 +2,9 @@ import { create } from 'zustand';
 import {
   judgePress, classifyPress, getJourneyTolerance, getMaxTempoLevel, journeyScoreBreakdown, shouldDecay,
 } from '../game/judge';
+import {
+  applyPerkPick, drawPerkDraft, perfectChainPoints, perkBossTimeBonusMs, perkCount, perkPowerUpDurationMs, perkToleranceCs,
+} from '../game/perks';
 
 // Journey tuning. The rules panel and in-game text read these, so the
 // numbers players see are the numbers the game uses.
@@ -166,6 +169,13 @@ const INITIAL_STATE = {
   reaperOrbIdCounter: 0,
   paused: false, // the player paused (button, P key, or the tab was hidden)
   pausedAt: null, // Date.now() when the run froze, while it is frozen
+  // Perks (src/game/perks.js)
+  perks: {}, // perk id -> times picked this run
+  perkDraft: null, // perk ids on offer after a beaten boss, while open
+  queuedPerkDrafts: 0, // drafts earned while one was open (two bosses on one press)
+  steadyHandHits: 0, // hits left with Steady Hand's wider window
+  tempoHolds: 0, // boss defeats left that don't raise the tempo (Slow Creep)
+  secondChanceUsed: false, // Second Chance already spared a life this boss
 };
 
 const useJourneyStore = create((set, get) => ({
@@ -207,7 +217,7 @@ const useJourneyStore = create((set, get) => ({
     const doubleActive = isEffectOn(state, 'doublePoints', now);
     const specialActive = now < state.specialBossMultiplierEndMs;
     const phantomActive = state.currentSpecialBoss?.id === 'phantomLord' && state.forceHalfSecond;
-    const toleranceCs = getJourneyTolerance(state.difficulty, state.tempoLevel);
+    const toleranceCs = perkToleranceCs(getJourneyTolerance(state.difficulty, state.tempoLevel), state);
     const targetCs = phantomActive ? 50 : 0;
     const none = { bossDefeated: null, specialBossDefeated: null, took: false, powerUp: null };
 
@@ -232,12 +242,21 @@ const useJourneyStore = create((set, get) => ({
 
     if (result.outcome === 'miss') {
       set({ lastJudgedWindow: result.windowId, lastJudgedHit: false });
+      // Second Chance: the first missed press of each mini-boss fight is
+      // free (checked before the Shield, which stays up). Reported like a
+      // Shield block: no life lost, multiplier kept.
+      if (perkCount(state.perks, 'secondChance') && state.currentBoss && !state.bossDefeatedAnimation
+        && !state.secondChanceUsed) {
+        set({ secondChanceUsed: true });
+        return { ...result, ...none, shielded: true, livesRemaining: state.lives };
+      }
       return { ...result, ...none, ...get().journeyMiss() };
     }
 
     const { isPerfect } = result;
     set({
-      journeyScore: state.journeyScore + result.points,
+      journeyScore: state.journeyScore + result.points + perfectChainPoints(state.perks, result.perfectStreak),
+      steadyHandHits: Math.max(state.steadyHandHits - 1, 0),
       totalHits: state.totalHits + 1,
       currentMultiplier: result.multiplier,
       perfectStreak: result.perfectStreak,
@@ -315,7 +334,7 @@ const useJourneyStore = create((set, get) => ({
     const powerUp = POWERUPS.find((p) => p.id === id);
     set({
       powerUpSlots: state.powerUpSlots.map((s, i) => (i === slot ? null : s)),
-      powerUpEndsAt: { ...state.powerUpEndsAt, [id]: now + powerUp.duration },
+      powerUpEndsAt: { ...state.powerUpEndsAt, [id]: now + perkPowerUpDurationMs(powerUp, state.perks) },
     });
     return powerUp;
   },
@@ -362,6 +381,11 @@ const useJourneyStore = create((set, get) => ({
       journeyEnded: true,
       powerUpSlots: EMPTY_SLOTS,
       powerUpEndsAt: NO_EFFECTS,
+      perks: {},
+      perkDraft: null,
+      queuedPerkDrafts: 0,
+      steadyHandHits: 0,
+      tempoHolds: 0,
       totalSeconds: totalSecs,
       finalScore: scoreBreakdown.final,
       scoreBreakdown,
@@ -381,7 +405,7 @@ const useJourneyStore = create((set, get) => ({
     const ramp = survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0;
     const requirement = boss.baseRequirement + ramp;
 
-    const timeLimitMs = getBossTimeLimitMs(boss, requirement);
+    const timeLimitMs = getBossTimeLimitMs(boss, requirement) + perkBossTimeBonusMs(get().perks);
     set({
       currentBoss: {
         ...boss,
@@ -397,6 +421,7 @@ const useJourneyStore = create((set, get) => ({
       hitsWithoutMiss: 0,
       bossOrbs: [],
       lastBossOrbSpawnTime: 0,
+      secondChanceUsed: false,
     });
   },
 
@@ -417,20 +442,22 @@ const useJourneyStore = create((set, get) => ({
     return null;
   },
 
-  // Defeats the current boss once: +BOSS_DEFEAT_POINTS, +1 multiplier, and the tempo
-  // rises one level (the hit window narrows). Hits during the 2 s defeat
-  // animation can't defeat it again. Returns the boss, or null if there was
-  // nothing to defeat.
+  // Defeats the current boss once: +BOSS_DEFEAT_POINTS, +1 multiplier, the tempo
+  // rises one level (the hit window narrows; Slow Creep may hold it) and a
+  // perk draft opens. Hits during the 2 s defeat animation can't defeat it
+  // again. Returns the boss, or null if there was nothing to defeat.
   defeatBoss: () => {
     const {
       currentBoss, bossesDefeated, currentMultiplier, journeyScore, bossBonus, bossDefeatedAnimation, tempoLevel, difficulty,
+      tempoHolds,
     } = get();
     if (!currentBoss || bossDefeatedAnimation) return null;
 
     const bonusMultiplier = Math.min(currentMultiplier + 1, 5);
 
     set({
-      tempoLevel: Math.min(tempoLevel + 1, getMaxTempoLevel(difficulty)),
+      tempoLevel: tempoHolds > 0 ? tempoLevel : Math.min(tempoLevel + 1, getMaxTempoLevel(difficulty)),
+      tempoHolds: Math.max(tempoHolds - 1, 0),
       bossDefeatedAnimation: true,
       currentMultiplier: bonusMultiplier,
       journeyScore: journeyScore + BOSS_DEFEAT_POINTS,
@@ -445,7 +472,33 @@ const useJourneyStore = create((set, get) => ({
     }, 2000);
 
     get().checkObjectiveCompletion('bosses');
+    get().openPerkDraft();
     return currentBoss;
+  },
+
+  // Offers PERK_DRAFT_SIZE perks the run can still take (fewer if fewer are
+  // left; nothing if none are). A draft earned while one is open waits its
+  // turn. The UI freezes the run while `perkDraft` is set.
+  openPerkDraft: () => {
+    const { perkDraft, queuedPerkDrafts, perks } = get();
+    if (perkDraft) {
+      set({ queuedPerkDrafts: queuedPerkDrafts + 1 });
+      return;
+    }
+    const draft = drawPerkDraft(perks);
+    if (draft.length > 0) set({ perkDraft: draft });
+  },
+
+  // Takes perk `id` from the open draft. Returns true if it was taken.
+  pickPerk: (id) => {
+    const state = get();
+    if (!state.perkDraft || !state.perkDraft.includes(id)) return false;
+    set({ ...applyPerkPick(state, id), perkDraft: null });
+    if (state.queuedPerkDrafts > 0) {
+      set({ queuedPerkDrafts: state.queuedPerkDrafts - 1 });
+      get().openPerkDraft();
+    }
+    return true;
   },
 
   spawnFloatingTarget: () => {
@@ -517,7 +570,8 @@ const useJourneyStore = create((set, get) => ({
 
   tryOfferSpecialBoss: (totalPlaytimeSecs) => {
     const state = get();
-    if (state.specialBossOffer || state.currentSpecialBoss) return;
+    // Never while a perk draft is open: the draft comes first, the offer after.
+    if (state.specialBossOffer || state.currentSpecialBoss || state.perkDraft) return;
     if (state.pendingSpecialBosses.length === 0) return;
     if (state.specialBossesAccepted >= 3) return;
     if (totalPlaytimeSecs <= 60) return;
@@ -585,6 +639,7 @@ const useJourneyStore = create((set, get) => ({
       specialBossProgress: 0,
       reaperOrbs: [],
     });
+    get().openPerkDraft();
   },
 
   spawnReaperOrbs: () => {
