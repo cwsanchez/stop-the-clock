@@ -12,7 +12,6 @@ function toleranceDesc(difficulty) {
 }
 
 const DIFFICULTY_STYLE = {
-  weenieJr: { color: '#fbbf24', icon: '🧽' },
   easy: { color: '#4ade80', icon: '🌿' },
   normal: { color: '#a855f7', icon: '⚔️' },
   insanity: { color: '#ef4444', icon: '💀' },

@@ -55,16 +55,15 @@ test('the Journey rules show the numbers the game uses', () => {
   expect(text).toContain('× difficulty');
 });
 
-test('the Journey rules list Weenie Hut Jr below Easy, with its real numbers', () => {
-  const { BOSS_EASING, BOSS_MIN_REQUIREMENT } = require('../../stores/useJourneyStore');
+test('the Journey rules list exactly Easy, Normal and Insanity', () => {
   render(<JourneyRulesPanel />);
   const text = panelText('How Journey Mode Works');
   const m = DIFFICULTY_SCORE_MULTIPLIERS;
-  expect(text).toContain(`Weenie Hut Jr ${tol(JOURNEY_TOLERANCE_CS.weenieJr)} (×${m.weenieJr} score) · Easy ${tol(JOURNEY_TOLERANCE_CS.easy)} (×${m.easy} score)`);
-  const { requirementCut, extraTimeMs } = BOSS_EASING.weenieJr;
-  expect(text).toContain(`every mini-boss ${requirementCut} less to do (at least ${BOSS_MIN_REQUIREMENT}) and ${s(extraTimeMs)} more time`);
+  const t = JOURNEY_TOLERANCE_CS;
+  expect(text).toContain(`Easy ${tol(t.easy)} (×${m.easy} score) · Normal ${tol(t.normal)} (×${m.normal} score) · Insanity exact only (×${m.insanity} score)`);
   const range = (d) => `${tol(getJourneyTolerance(d, 0))} → ${tol(getJourneyTolerance(d, getMaxTempoLevel(d)))}`;
-  expect(text).toContain(`(Weenie Hut Jr ${range('weenieJr')}, Easy ${range('easy')}, Normal ${range('normal')})`);
+  expect(text).toContain(`(Easy ${range('easy')}, Normal ${range('normal')})`);
+  expect(text).not.toMatch(/weenie/i);
 });
 
 test('the Journey objectives are the rebalanced targets (6 / 60 / 4)', () => {
