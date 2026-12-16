@@ -84,6 +84,28 @@ The numbers come from the constants in `src/game/perks.js`; the in-game rules pa
 
 👉 **[Full Journey Mode deep-dive →](src/docs/JourneyMode.md)**
 
+### Daily Challenge 📅
+
+One seeded Journey run per day, the same for everyone. Open it with the **Daily Challenge** button under the mode switcher (it shows today's date and your best today) or the card on Journey's start screen.
+
+- **Format:** a Journey run on **Normal**. During a daily run, every random draw Journey makes — which mini-boss appears, power-up timing / type / side / position, boss and reaper orb positions, and the perk draft — comes from a small seeded PRNG (mulberry32) instead of `Math.random`. The seed comes from your **local** date ("2026-12-16"), so everyone playing on that calendar day gets the same boss order, power-ups and perk offers. Each kind of draw has its own stream, so how many orbs you happened to see doesn't change which bosses or perks come next. Normal (non-daily) Journey runs still use `Math.random`, exactly as before.
+- **Attempts:** retry as often as you like; your **best score of the day** counts (shown on the card and the end screen with your number of tries). With only a local board, "first attempt only" would just punish a misclick, so best-of-day is friendlier.
+- **Kept apart:** daily scores are saved on this device only (`localStorage` key `stc:v1:daily`, the last 7 days, shown under "Recent days"). They are never sent to the leaderboards (no Submit button) and never change your normal Journey best.
+- A run counts for the day it started on; a new day starts with a new seed and an empty best.
+
+### Accuracy & sharing 📊
+
+- **Accuracy histogram.** Every judged press is recorded (how early or late it was, in the centiseconds the clock shows). After the miss that ends a Classic / Weenie Hut Jr streak, and on the Fever and Journey end screens, a small bar chart shows how your stops landed: early on the left, `:00` in the middle, late on the right, plus a line like "avg 18 ms late · 4 of 12 perfect". Recording never affects judging or scoring; the log starts fresh on Reset, a new run or a mode switch.
+- **Share.** The same screens have a **Share** button. It draws a result card (title, mode — with Extra easy / Daily when relevant — score or streak, histogram, accuracy and date) and shares it with your device's share sheet. Where image sharing isn't available it shares the text, then copies it ("Copied!"), then downloads the PNG ("Saved image"). Closing the share sheet does nothing. The text looks like:
+
+  ```
+  ⏱️ Stop the Clock! Classic — Streak 12
+  🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟥
+  avg 3 ms late · 12 of 13 perfect
+  ```
+
+  🟩 a perfect `:00`, 🟨 a hit off `:00`, 🟥 a miss (the last 30 presses).
+
 ---
 
 ## 🎯 Controls
@@ -104,6 +126,8 @@ The numbers come from the constants in `src/game/perks.js`; the in-game rules pa
 | Success (Weenie) | **Chain** (Space / Enter), where Stop was | Restart timer, keep streak. Ignores presses for 250 ms after it appears |
 | Any stopped state | **Submit** | Push score to leaderboard (not on Weenie Extra easy runs) |
 | Any stopped state | **Reset** | Clear score and restart |
+| After a streak ends / end screens | **Share** | Share the result card (or copy / download it) |
+| Journey start screen | **Play Daily** | Start today's Daily Challenge |
 
 Journey Mode also has **floating orbs** on the left/right edges. Tap one on `:00` to store its power-up in a free slot: that tap is also the second's hit. With both slots full the orb stays put. Orb bosses' orbs work the same way. A tap off `:00` is a miss.
 
@@ -152,6 +176,9 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 - **Precision Timer** — `requestAnimationFrame` display + inputs judged on exact `performance.now()` at the moment of input
 - **Offline Play** — no backend required; Supabase only adds accounts + leaderboards
 - **Local Progress** — offline / guest best score and current + best streak per mode saved on the device (`localStorage` key `stc:v1:progress`)
+- **Daily Challenge** — one seeded Journey (Normal) run per local day, the same for everyone; best of the day kept locally (`stc:v1:daily`), separate from leaderboards and personal bests
+- **Accuracy Histogram** — how early / late your stops were, after a streak ends and on the Fever / Journey end screens
+- **Share Card** — a canvas-drawn PNG result card, shared via the Web Share API, with text / clipboard / download fallbacks; works offline
 - **Press Readout** — after a Classic / Weenie stop, shows how far off :00 you were ("Early by 0.03s", "Late by 0.02s", "Perfect"); in Journey every hit shows its tier and offset ("GREAT · 12ms early")
 - **Dark Neon Theme** — Glowing timer, neon accents, parallax backgrounds
 - **Sound Effects** — Oscillator-based chimes for success, fail, new-best, multiplier bumps; in Journey a tone per hit tier (PERFECT climbs with the streak), power-up store / use stings and a thud when a boss escapes; mute toggle in the header (remembered)
@@ -199,6 +226,7 @@ useLeaderboardStore ◄─► Supabase Postgres (scores, profiles)
 | `useGameStore` | Mode, score, personal best, Fever multiplier / total / efficiency |
 | `useJourneyStore` | Lives, mini-bosses, objectives, power-ups, floating targets, difficulty, Journey scoring |
 | `useLeaderboardStore` | Leaderboard fetch/submit, rate limiting, retries |
+| `useRunStatsStore` | Each mode's judged press offsets for the current run / streak (accuracy histogram, share card) |
 | `useAuthStore` | Supabase auth state, user profile, sign-in / sign-up / sign-out |
 
 ### Supabase Tables
@@ -318,19 +346,28 @@ CI=true npm test   # Run tests (non-interactive)
 ```
 src/
 ├── lib/
-│   └── supabaseClient.js          # Supabase client singleton + reconnect helper (`supabaseConfigured` flag)
+│   ├── supabaseClient.js          # Supabase client singleton + reconnect helper (`supabaseConfigured` flag)
+│   └── dailyBest.js               # Daily Challenge bests per local date (localStorage, last 7 days)
+├── game/
+│   ├── judge.js                   # Pure scoring rules for Fever / Journey
+│   ├── accuracy.js                # Press offsets → histogram bins, summary, emoji grid
+│   ├── shareText.js               # Share result + text
+│   └── daily.js                   # Local date key, seed, mulberry32, seeded run description
 ├── stores/
 │   ├── useTimerStore.js            # Timer elapsed time & phase (Zustand)
 │   ├── useGameStore.js             # Game mode, score, Fever state (Zustand)
 │   ├── useJourneyStore.js          # Journey mode state — lives, mini-bosses, objectives, power-ups
 │   ├── useLeaderboardStore.js      # Leaderboard CRUD + rate limiting (Zustand)
+│   ├── useRunStatsStore.js         # Press offsets per mode for the current run (Zustand)
 │   └── useAuthStore.js             # Supabase Auth wrapper (Zustand)
 ├── hooks/
 │   ├── useTimer.js                 # requestAnimationFrame timer loop
 │   └── useSound.js                 # Web Audio API oscillator-based SFX
 ├── utils/
 │   ├── formatTime.js               # Time formatting + success-check with mode tolerance
-│   └── pressHandlers.js            # Press-on-pointerdown + Space/Enter primary-action helpers
+│   ├── pressHandlers.js            # Press-on-pointerdown + Space/Enter primary-action helpers
+│   ├── shareCard.js                # Draws the PNG result card on an offscreen canvas
+│   └── shareResult.js              # Web Share (files → text) → clipboard → download
 ├── components/
 │   ├── App/App.js                  # Root layout, game orchestration, mode router
 │   ├── Timer/Timer.js              # Large animated timer display
@@ -344,6 +381,8 @@ src/
 │   ├── FeverRulesPanel/FeverRulesPanel.js
 │   ├── FeverEndScreen/FeverEndScreen.js
 │   ├── FeverParticles/FeverParticles.js
+│   ├── RunSummary/                 # AccuracyHistogram, ShareButton, RunSummary (both together)
+│   ├── DailyChallenge/DailyChallengeCard.js # Daily Challenge entry on Journey's start screen
 │   └── JourneyMode/
 │       ├── JourneyMode.js          # Journey layout (composes the pieces below)
 │       ├── useJourneyGame.js       # Runs the store's tick() every 250 ms; HIT / orb / End Run handlers

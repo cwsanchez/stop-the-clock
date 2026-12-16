@@ -190,3 +190,5 @@ Goal: daily habit and sharing, on top of boards you can trust.
 - Then achievements/XP (idea #6). Weekly leagues (idea #10) only after validation has run for a while.
 
 **Exit criteria:** daily challenge playable offline (local board) and online (shared board); a tampered submission is rejected server-side.
+
+**Status (Milestone 6, offline part):** done — the seeded run description (`getDailyRun()` in `src/game/daily.js` → `{ mode: 'journey', seed, date, mutators: { difficulty: 'normal' } }`), the Daily Challenge with a local best-of-day board (retries allowed rather than first-attempt-only, since the board is local), the share card (idea #1, emoji grid + canvas PNG, no URL yet) and the accuracy histogram (the stats half of idea #3). Deferred: challenge links (idea #8), the shared daily board, server-validated submissions / `runs` table (§4.1, §4.2), achievements / XP (idea #6), weekly leagues (idea #10) and practice mode.

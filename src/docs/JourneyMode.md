@@ -449,6 +449,19 @@ A hidden tab leaves the run paused until the player presses Resume or P. **End R
 
 ---
 
+## 📅 Daily Challenge (seeded runs)
+
+`startJourney(elapsedMs, { daily })` with `daily = getDailyRun()` (`src/game/daily.js`) starts a Daily Challenge run: difficulty comes from `daily.mutators.difficulty` (Normal), and every random draw goes through `rand(stream)` in `useJourneyStore.js`, which reads a seeded mulberry32 stream instead of `Math.random`:
+
+| Stream | Draws |
+|---|---|
+| `bosses` | which available mini-boss spawns |
+| `powerUps` | next power-up delay, power-up type, side, Y |
+| `orbs` | boss-orb and reaper-orb positions, reaper-orb count |
+| `perks` | the perk draft order (`drawPerkDraft(owned, rand)`) |
+
+Each stream is seeded from the day's seed plus its name, so draws in one never shift another. The seed is `seedFromString("stop-the-clock:daily:YYYY-MM-DD")` for the player's local date. `startJourney` without `daily` and `resetJourney()` switch back to `Math.random`, so normal runs (and the seeded sim, which stubs `Math.random`) behave exactly as before. When a daily run ends, `useJourneyGame` saves it with `recordDailyScore()` (`src/lib/dailyBest.js`) and stores the result in `dailyResult`; it is never written to `localProgress` or submitted. Spawn *timing* still follows each player's own play (pauses, boss kill speed), so two players' runs match draw-for-draw, not second-for-second.
+
 ## 🗃️ State Shape (useJourneyStore)
 
 Full initial state from `src/stores/useJourneyStore.js`:
