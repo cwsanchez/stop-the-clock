@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   weenieStartGapMs: 0,
 });
 
-// A stored gap is used only if it is one of the slider's own values.
+// A stored countdown is used only if it is one of the slider's own values.
 export function normalizeStartGapMs(value) {
   const n = Number(value);
   if (typeof value !== 'number' || !Number.isFinite(n)) return DEFAULT_SETTINGS.weenieStartGapMs;
