@@ -140,7 +140,10 @@ function GameMessage({ countingDown = false }) {
     ? { text: 'Get ready… the clock starts at 0', color: 'text-amber-400' }
     : messages[phase] || messages.idle;
 
+  // Weenie keeps its Start / Stop / Chain slot in one place: on a phone a
+  // message can wrap to two lines, so it always reserves two.
   return (
+    <div className={isWeenie ? 'min-h-[2.5rem] sm:min-h-0' : undefined}>
     <AnimatePresence mode="wait">
       <motion.p
         key={phase + (lastResult || '') + mode + (countingDown ? '-countdown' : '')}
@@ -152,6 +155,7 @@ function GameMessage({ countingDown = false }) {
         {msg.text}
       </motion.p>
     </AnimatePresence>
+    </div>
   );
 }
 

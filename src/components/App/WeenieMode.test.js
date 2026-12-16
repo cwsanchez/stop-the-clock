@@ -153,8 +153,10 @@ describe('Extra easy', () => {
     expect(streak()).toBe(0); // …but not into an Extra easy run
 
     playOneStop(2000);
-    fireEvent.click(screen.getByRole('button', { name: /chain/i }));
     advance(400);
+    fireEvent.click(screen.getByRole('button', { name: /chain/i }));
+    advance(50); // the clock restarts…
+    advance(400); // …and Stop arms
     now += 1000;
     fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
     advance(400);
@@ -294,6 +296,125 @@ describe('Start gap', () => {
     render(<App />);
     fireEvent.click(modeTab('Classic'));
     fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    expect(phase()).toBe('running');
+  });
+});
+
+describe('Chain sits where Stop was', () => {
+  const { SLOT_ARM_DELAY_MS } = require('../Controls/Controls');
+  const phase = () => useTimerStore.getState().phase;
+  const slot = () => screen.getByTestId('weenie-main-slot');
+  const chainBtn = () => screen.queryByRole('button', { name: /chain/i });
+  const stopBtn = () => screen.queryByRole('button', { name: /^stop$/i });
+  const space = () => {
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyUp(window, { key: ' ' });
+  };
+
+  // Start and land a hit at 01.00, pressing Stop once it is armed.
+  function hit() {
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    advance(SLOT_ARM_DELAY_MS);
+    now += 1000;
+    fireEvent.click(stopBtn());
+    expect(phase()).toBe('stopped-success');
+  }
+
+  test('after a hit, Chain replaces Stop in the same slot, at the same size; Submit / Reset go below', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    const stop = stopBtn();
+    expect(slot()).toContainElement(stop);
+    const stopClasses = stop.className;
+    advance(SLOT_ARM_DELAY_MS);
+    now += 1000;
+    fireEvent.click(stop);
+
+    const chain = chainBtn();
+    expect(slot()).toContainElement(chain);
+    expect(stopBtn()).not.toBeInTheDocument();
+    // Same size classes as Stop had; only the colours differ.
+    const size = (cls) => cls.split(/\s+/).filter((c) => /^(w-|h-|px-|py-|text-sm|rounded-)/.test(c)).sort();
+    expect(size(chain.className)).toEqual(size(stopClasses));
+    expect(size(chain.className)).toEqual(expect.arrayContaining(['w-36', 'h-[46px]']));
+    // Chain is the primary action (Space / Enter), and alone in the slot.
+    expect(chain).toHaveAttribute('data-primary-action');
+    expect(slot().querySelectorAll('button')).toHaveLength(1);
+    const reset = screen.getByRole('button', { name: /reset/i });
+    expect(slot()).not.toContainElement(reset);
+  });
+
+  test('a quick second press after Stop does not chain; a later one does', () => {
+    render(<App />);
+    hit();
+    fireEvent.click(chainBtn()); // the double click's second press
+    advance(SLOT_ARM_DELAY_MS - 1);
+    fireEvent.click(chainBtn());
+    expect(phase()).toBe('stopped-success');
+    advance(1);
+    fireEvent.click(chainBtn());
+    advance(50); // Chain restarts the clock after 50 ms
+    expect(phase()).toBe('running');
+  });
+
+  test('a quick second press after Chain does not stop the restarted clock', () => {
+    render(<App />);
+    hit();
+    advance(SLOT_ARM_DELAY_MS);
+    fireEvent.click(chainBtn());
+    advance(50);
+    expect(phase()).toBe('running');
+    fireEvent.click(stopBtn()); // too soon: ignored, not a miss
+    expect(phase()).toBe('running');
+    expect(sounds.playFail).not.toHaveBeenCalled();
+    advance(SLOT_ARM_DELAY_MS);
+    now += 1000;
+    fireEvent.click(stopBtn());
+    expect(phase()).toBe('stopped-success');
+    expect(useGameStore.getState().score).toBe(2);
+  });
+
+  test('Space chains after a hit, but not as an instant second press', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    advance(SLOT_ARM_DELAY_MS);
+    now += 1000;
+    space(); // Stop
+    expect(phase()).toBe('stopped-success');
+    space(); // straight away: ignored
+    expect(phase()).toBe('stopped-success');
+    advance(SLOT_ARM_DELAY_MS);
+    space(); // Chain
+    advance(50);
+    expect(phase()).toBe('running');
+    space(); // straight away: ignored
+    expect(phase()).toBe('running');
+  });
+
+  test('after a miss the slot is empty and Reset is below', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    advance(SLOT_ARM_DELAY_MS);
+    now += 500;
+    fireEvent.click(stopBtn());
+    expect(phase()).toBe('stopped-fail');
+    expect(slot().querySelectorAll('button')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /reset/i })).toBeInTheDocument();
+  });
+
+  test('Classic keeps its row: Chain beside Reset, no slot, no arming delay', () => {
+    render(<App />);
+    fireEvent.click(modeTab('Classic'));
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    now += 1000;
+    fireEvent.click(stopBtn()); // at once: Classic has no delay
+    expect(phase()).toBe('stopped-success');
+    expect(screen.queryByTestId('weenie-main-slot')).not.toBeInTheDocument();
+    const chain = chainBtn();
+    expect(chain).not.toHaveAttribute('data-primary-action');
+    expect(chain.parentElement).toContainElement(screen.getByRole('button', { name: /reset/i }));
+    fireEvent.click(chain);
+    advance(50);
     expect(phase()).toBe('running');
   });
 });
