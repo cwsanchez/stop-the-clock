@@ -27,7 +27,7 @@ A precision-timing game where milliseconds decide everything. Built with **React
 | Mode | Icon | Tolerance | Core Mechanic | Scoring |
 |---|---|---|---|---|
 | **Classic** | 🔥 | Exact `:00` only | Stop → Chain → Build streak | Streak count |
-| **Weenie Hut Jr** | 👶 | ±0.05 s (±0.1 s on Extra easy) | Same as Classic, with forgiveness; optional start gap | Streak count (Extra easy: unranked) |
+| **Weenie Hut Jr** | 👶 | ±0.05 s (±0.1 s on Extra easy) | Same as Classic, with forgiveness; optional countdown | Streak count (Extra easy: unranked) |
 | **Fever** | ⚡ | ±0.05 s (near) / exact (perfect) | Nonstop timer, multiplier ramp | `rawPoints × efficiency` |
 | **Journey** | ⚔️ | Varies by difficulty, narrows with every boss | 5 lives, timed mini-bosses, rising tempo, objectives, power-ups | `(raw + bonuses) × efficiency × difficulty` |
 
@@ -44,7 +44,7 @@ Same rules, but with **±0.05 s forgiveness** (centiseconds 0–5 or 95–99 cou
 Two options under the Start button, shown only before a game starts and saved on this device (`stc:v1:settings`):
 
 - **Extra easy** doubles the window to **±0.1 s** (centiseconds 0–10 or 90–99), the same window Journey's Easy starts with. Extra easy runs are **unranked**: there is no Submit button ("Extra easy runs aren't ranked"), they never raise your Weenie Hut Jr best, and a guest's saved streak is left alone (ticking the box starts a fresh streak from 0; unticking it brings the saved one back).
-- **Start gap** (0–5 s in 0.5 s steps, default 0) adds a lead-in: Start shows a 3… 2… 1… countdown and the clock starts when it reaches 0. Presses, Space and Enter during the countdown do nothing; Reset or switching mode cancels it. It applies to Start only; Chain restarts the clock straight away as before.
+- **Countdown** (0–5 s in 0.5 s steps, default 0) gives you seconds to get ready: Start shows a 3… 2… 1… countdown and the clock starts when it reaches 0. Presses, Space and Enter during the countdown do nothing; Reset or switching mode cancels it. It applies to Start only; Chain restarts the clock straight away as before.
 
 After a hit, **Chain** appears exactly where Stop was (same size, same spot) so a mouse player can keep clicking in rhythm; Submit and Reset sit below it. Stop and Chain each ignore presses for 250 ms after they appear (`SLOT_ARM_DELAY_MS` in `Controls.js`), so a double click or double tap of Space can't stop and then instantly chain, or chain and then instantly stop.
 
@@ -98,7 +98,7 @@ The numbers come from the constants in `src/game/perks.js`; the in-game rules pa
 | Perk draft (Journey) | **Perk cards** (1 / 2 / 3, or tap) | Pick that perk. Arrow keys move between cards and Enter / Space take the focused one. Enter / Space on their own do nothing (so a HIT mashed as the boss falls can't pick), and these keys never use a slot or HIT |
 | Running (Journey) | **Pause** (P) | Freeze the run; **Resume** (or P) carries on. Hiding the tab pauses too |
 | Running (Journey) | **End Run** | After a confirm, end the run with the score so far |
-| Idle (Weenie) | **Extra easy** checkbox, **Start gap** slider (arrow keys) | Wider window (unranked) / lead-in countdown before the clock starts |
+| Idle (Weenie) | **Extra easy** checkbox, **Countdown** slider (arrow keys) | Wider window (unranked) / seconds to get ready before the clock starts |
 | Countdown (Weenie) | **Reset** | Cancel the countdown. Space / Enter and presses do nothing until the clock starts |
 | Success (Classic) | **Chain** | Restart timer, keep streak |
 | Success (Weenie) | **Chain** (Space / Enter), where Stop was | Restart timer, keep streak. Ignores presses for 250 ms after it appears |
@@ -137,7 +137,7 @@ efficiency     = totalHits / totalSeconds
 finalScore     = (rawScore + bossBonus + objectiveBonus) × max(efficiency, 0.01) × difficultyMultiplier
 ```
 
-*`pointMultiplier` is 2 while a used ⚡ 2× Points is running (×3 more during a special boss's bonus), otherwise 1. `difficultyMultiplier` is 0.5 / 1 / 1.5 / 2 for Weenie Hut Jr / Easy / Normal / Insanity (`DIFFICULTY_SCORE_MULTIPLIERS` in `src/game/judge.js`). `journeyScoreBreakdown()` computes every step; the end screen shows those same numbers and the final score is its `final`.*
+*`pointMultiplier` is 2 while a used ⚡ 2× Points is running (×3 more during a special boss's bonus), otherwise 1. `difficultyMultiplier` is 1 / 1.5 / 2 for Easy / Normal / Insanity (`DIFFICULTY_SCORE_MULTIPLIERS` in `src/game/judge.js`). `journeyScoreBreakdown()` computes every step; the end screen shows those same numbers and the final score is its `final`.*
 
 In Fever and Journey only the first press in each `:00` window is judged; extra presses in the same window are ignored. The multiplier resets on a hit that comes 1.5 s or more after the previous hit (i.e. you skipped a second). Both rules live in `judgePress()` in `src/game/judge.js`.
 
@@ -371,10 +371,10 @@ All gameplay constants live in a handful of files — no hunting required.
 | What | File | Detail |
 |---|---|---|
 | Hit tolerance (Classic/Weenie) | `src/utils/formatTime.js` | `STOP_TOLERANCE_CS` / `getStopToleranceCs()` / `isStopSuccess()` — Weenie 5 cs (Extra easy 10 cs), Classic 0 |
-| Weenie start gap | `START_GAP_MAX_MS` / `START_GAP_STEP_MS` in `src/stores/useSettingsStore.js`; steps in `src/game/countdown.js` | 0–5 000 ms in 500 ms steps, default 0 |
-| Journey tolerance (start of run) | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` — Weenie Hut Jr 10, Easy 10, Normal 5, Insanity 0 (column 0 of the tempo table) |
-| Journey tempo table | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` — window per tempo level: Weenie Hut Jr 10 → 5.2 cs in 0.3 steps, Easy 10 → 2 cs in 0.5 steps, Normal 5 → 2 cs in 0.2 steps, Insanity 0 |
-| Journey post-cap tempo | `src/game/judge.js` | `POST_CAP_STEP_CS` / `MIN_TOLERANCE_CS` — after the table, −0.2 cs per boss down to 0.5 cs (Weenie Hut Jr, Easy and Normal; Insanity stays exact). Max level: Normal 23, Easy 24, Weenie Hut Jr 40 |
+| Weenie countdown | `START_GAP_MAX_MS` / `START_GAP_STEP_MS` in `src/stores/useSettingsStore.js`; steps in `src/game/countdown.js` | 0–5 000 ms in 500 ms steps, default 0; saved as `weenieStartGapMs` |
+| Journey tolerance (start of run) | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` — Easy 10, Normal 5, Insanity 0 (column 0 of the tempo table) |
+| Journey tempo table | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` — window per tempo level: Easy 10 → 2 cs in 0.5 steps, Normal 5 → 2 cs in 0.2 steps, Insanity 0 |
+| Journey post-cap tempo | `src/game/judge.js` | `POST_CAP_STEP_CS` / `MIN_TOLERANCE_CS` — after the table, −0.2 cs per boss down to 0.5 cs (Easy and Normal; Insanity stays exact). Max level: Normal 23, Easy 24 |
 | Hit tiers (cosmetic) | `src/game/judge.js` | `HIT_TIERS` / `HIT_TIER_GREAT_FRACTION` — PERFECT = the target centisecond, GREAT = within half the window's reach, GOOD = the rest |
 | Power-up / boss orb window | — | The current Journey hit window: an orb tap is a HIT press |
 
@@ -394,9 +394,8 @@ All gameplay constants live in a handful of files — no hunting required.
 | Boss spawn delay | `BOSS_SPAWN_DELAY_MS` in `useJourneyStore.js` | `15 000 ms` |
 | Boss difficulty ramp | `spawnBoss()` in `useJourneyStore.js` | `+1` every 90 s after 150 s: `survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0` |
 | Boss time limit | `getBossTimeLimitMs()` / `BOSS_TIME_SLACK_MS` in `useJourneyStore.js` | requirement × (1 s per chain hit, or the orb spawn interval) + `10 000 ms` |
-| Weenie Hut Jr boss easing | `BOSS_EASING` / `BOSS_MIN_REQUIREMENT` / `getBossEasing()` in `useJourneyStore.js` | Weenie Hut Jr difficulty only: requirement −1 (never below 2), time limit +10 000 ms |
-| Difficulty list / labels | `JOURNEY_DIFFICULTIES` / `getDifficultyLabel()` in `src/game/judge.js` | Weenie Hut Jr (`weenieJr`), Easy, Normal (default), Insanity; picker, rules panel and end screen read it |
-| Tempo escalation | `TEMPO_TOLERANCE_CS`, `POST_CAP_STEP_CS`, `MIN_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated; an SD 5 ms player's Normal run now ends in a median ~10 min; a weak SD 45 ms player's Weenie Hut Jr run lasts a median ~4½ min |
+| Difficulty list / labels | `JOURNEY_DIFFICULTIES` / `getDifficultyLabel()` in `src/game/judge.js` | Easy, Normal (default), Insanity; picker, rules panel and end screen read it. An unknown key (e.g. the removed `weenieJr`) falls back to Normal |
+| Tempo escalation | `TEMPO_TOLERANCE_CS`, `POST_CAP_STEP_CS`, `MIN_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated; an SD 5 ms player's Normal run now ends in a median ~10 min |
 | Power-up slots | `POWERUP_SLOTS`, `activatePowerUp()` in `useJourneyStore.js` | `2`; keys 1 / 2 |
 | Special boss risk | `tick()` in `useJourneyStore.js` | not beaten within `SPECIAL_BOSS_DURATION_MS` (60 s) → escapes, −1 life (Shield blocks) |
 | Floating target spawn interval | `POWERUP_SPAWN_MIN_MS` / `POWERUP_SPAWN_JITTER_MS` in `useJourneyStore.js` (spawned by `tick()`) | `8 000 – 12 000 ms` |

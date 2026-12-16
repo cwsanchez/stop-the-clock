@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   judgePress, classifyPress, getJourneyTolerance, getMaxTempoLevel, journeyScoreBreakdown, shouldDecay,
+  JOURNEY_DIFFICULTIES, DEFAULT_JOURNEY_DIFFICULTY,
 } from '../game/judge';
 import {
   applyPerkPick, drawPerkDraft, perfectChainPoints, perkBossTimeBonusMs, perkCount, perkPowerUpDurationMs, perkToleranceCs,
@@ -27,16 +28,6 @@ export const REAPER_ORB_LIFESPAN_MS = 8000;
 // (a shield blocks it). The limit is the boss's work plus this much slack:
 // one second per hit for chain bosses, one orb spawn per orb for orb bosses.
 export const BOSS_TIME_SLACK_MS = 10000;
-// The Weenie Hut Jr difficulty eases every mini-boss: this much less work
-// (hits or orbs, never below BOSS_MIN_REQUIREMENT) and this much more time.
-// Other difficulties get no easing.
-export const BOSS_EASING = { weenieJr: { requirementCut: 1, extraTimeMs: 10000 } };
-export const BOSS_MIN_REQUIREMENT = 2;
-const NO_EASING = Object.freeze({ requirementCut: 0, extraTimeMs: 0 });
-
-export function getBossEasing(difficulty) {
-  return BOSS_EASING[difficulty] || NO_EASING;
-}
 
 const MINI_BOSSES = [
   {
@@ -191,7 +182,10 @@ const INITIAL_STATE = {
 const useJourneyStore = create((set, get) => ({
   ...INITIAL_STATE,
 
-  setDifficulty: (difficulty) => set({ difficulty }),
+  // An unknown key (e.g. 'weenieJr', removed in 5e) falls back to the default.
+  setDifficulty: (difficulty) => set({
+    difficulty: JOURNEY_DIFFICULTIES.some((d) => d.key === difficulty) ? difficulty : DEFAULT_JOURNEY_DIFFICULTY,
+  }),
 
   startJourney: (elapsedMs) => set({
     ...INITIAL_STATE,
@@ -413,10 +407,9 @@ const useJourneyStore = create((set, get) => ({
     const boss = available[Math.floor(Math.random() * available.length)];
 
     const ramp = survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0;
-    const easing = getBossEasing(get().difficulty);
-    const requirement = Math.max(BOSS_MIN_REQUIREMENT, boss.baseRequirement + ramp - easing.requirementCut);
+    const requirement = boss.baseRequirement + ramp;
 
-    const timeLimitMs = getBossTimeLimitMs(boss, requirement) + easing.extraTimeMs + perkBossTimeBonusMs(get().perks);
+    const timeLimitMs = getBossTimeLimitMs(boss, requirement) + perkBossTimeBonusMs(get().perks);
     set({
       currentBoss: {
         ...boss,

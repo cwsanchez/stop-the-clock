@@ -4,7 +4,9 @@ import { create } from 'zustand';
 // clearing one never touches the other.
 export const SETTINGS_KEY = 'stc:v1:settings';
 
-// Weenie Hut Jr's lead-in before the clock starts: 0–5 s in 0.5 s steps.
+// Weenie Hut Jr's Countdown before the clock starts: 0–5 s in 0.5 s steps.
+// Stored as `weenieStartGapMs` (its pre-5e name); keep that field so saved
+// values survive.
 export const START_GAP_MAX_MS = 5000;
 export const START_GAP_STEP_MS = 500;
 
@@ -14,7 +16,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   weenieStartGapMs: 0,
 });
 
-// A stored gap is used only if it is one of the slider's own values.
+// A stored countdown is used only if it is one of the slider's own values.
 export function normalizeStartGapMs(value) {
   const n = Number(value);
   if (typeof value !== 'number' || !Number.isFinite(n)) return DEFAULT_SETTINGS.weenieStartGapMs;

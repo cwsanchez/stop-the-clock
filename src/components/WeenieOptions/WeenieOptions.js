@@ -36,7 +36,7 @@ export default function WeenieOptions({ onExtraEasyChange }) {
       </label>
       <div className="flex flex-col gap-1">
         <label htmlFor="weenie-start-gap" className="flex justify-between">
-          <span className="text-amber-300 uppercase tracking-wider">Start gap: {gapText}</span>
+          <span className="text-amber-300 uppercase tracking-wider">Countdown: {gapText}</span>
         </label>
         <input
           id="weenie-start-gap"
@@ -53,7 +53,7 @@ export default function WeenieOptions({ onExtraEasyChange }) {
           className="w-full accent-amber-400 cursor-pointer"
         />
         <span className="text-[11px] text-amber-200/60">
-          {gapMs > 0 ? 'A countdown before the clock starts' : 'The clock starts as soon as you press Start'}
+          {gapMs > 0 ? 'Seconds to get ready before the clock starts' : 'The clock starts as soon as you press Start'}
         </span>
       </div>
     </div>

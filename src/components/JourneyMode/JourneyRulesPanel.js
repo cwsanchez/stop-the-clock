@@ -4,7 +4,7 @@ import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import {
   OBJECTIVES, POWERUPS, MINI_BOSSES, POWERUP_SLOTS,
   STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
-  SPECIAL_BOSS_DURATION_MS, SPECIAL_BOSS_POINT_FACTOR, BOSS_EASING, BOSS_MIN_REQUIREMENT,
+  SPECIAL_BOSS_DURATION_MS, SPECIAL_BOSS_POINT_FACTOR,
 } from '../../stores/useJourneyStore';
 import {
   JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS,
@@ -33,7 +33,6 @@ function tempoRange(key) {
 }
 
 const DIFFICULTY_CLASS = {
-  weenieJr: 'text-amber-300',
   easy: 'text-green-300',
   normal: 'text-purple-300',
   insanity: 'text-red-300',
@@ -41,7 +40,6 @@ const DIFFICULTY_CLASS = {
 const DIFFICULTIES = JOURNEY_DIFFICULTIES.map((d) => ({ ...d, className: DIFFICULTY_CLASS[d.key] }));
 // Difficulties whose window narrows with tempo (Insanity is exact-only).
 const TEMPO_KEYS = JOURNEY_DIFFICULTIES.map((d) => d.key).filter((k) => getMaxTempoLevel(k) > 0);
-const weenieEasing = BOSS_EASING.weenieJr;
 
 // Every number here comes from the constants the game itself uses.
 export default function JourneyRulesPanel() {
@@ -66,7 +64,7 @@ export default function JourneyRulesPanel() {
             {i > 0 && ' · '}
             <strong className={d.className}>{d.label}</strong> {toleranceText(JOURNEY_TOLERANCE_CS[d.key])} (×{DIFFICULTY_SCORE_MULTIPLIERS[d.key]} score)
           </React.Fragment>
-        ))}. {getDifficultyLabel('weenieJr')} also gives every mini-boss {weenieEasing.requirementCut} less to do (at least {BOSS_MIN_REQUIREMENT}) and {secs(weenieEasing.extraTimeMs)}s more time
+        ))}
       </RuleRow>
       <RuleRow icon="🔮" iconClass="text-blue-400">
         <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one on :00 to store its power-up in one of {POWERUP_SLOTS} slots ({powerUps}). That tap is also the second's hit. Tap a slot or press <strong className="text-blue-300">{slotKeys}</strong> to use it (Extra Pocket adds slot {POWERUP_SLOTS + 1})

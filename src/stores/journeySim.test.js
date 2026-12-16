@@ -194,37 +194,3 @@ test('an elite player\'s Easy run ends too', () => {
   report('easy, elite SD 5 ms', r);
   expect(r.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
 });
-
-// A weak player (SD 45 ms, inside the 40–50 ms "rusty" range) on Weenie Hut
-// Jr, the difficulty below Easy: their median run should last a few
-// minutes, not seconds, and still end on its own.
-const WEAK_SIGMA_MS = 45;
-
-test('a weak player\'s Weenie Hut Jr run lasts a few minutes', () => {
-  const r = simulateMany('weenieJr', WEAK_SIGMA_MS);
-  report('weenieJr, weak SD 45 ms', r);
-  expect(r.medianSeconds).toBeGreaterThanOrEqual(120);
-  expect(r.medianSeconds).toBeLessThanOrEqual(360);
-  expect(r.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
-});
-
-test('Weenie Hut Jr outlasts Easy for the same weak player', () => {
-  const weenie = simulateMany('weenieJr', WEAK_SIGMA_MS);
-  const easy = simulateMany('easy', WEAK_SIGMA_MS);
-  report('easy, weak SD 45 ms', easy);
-  expect(weenie.medianSeconds).toBeGreaterThan(easy.medianSeconds);
-});
-
-test('report: Weenie Hut Jr for steady and elite players', () => {
-  const steady = simulateMany('weenieJr');
-  report('weenieJr, steady SD 20 ms', steady);
-  expect(steady.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
-  const elite = simulateMany('weenieJr', ELITE_SIGMA_MS);
-  report('weenieJr, elite SD 5 ms', elite);
-  expect(elite.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
-});
-
-test('report: weak players at SD 40 and 50 ms', () => {
-  report('weenieJr, weak SD 40 ms', simulateMany('weenieJr', 40));
-  report('weenieJr, weak SD 50 ms', simulateMany('weenieJr', 50));
-});

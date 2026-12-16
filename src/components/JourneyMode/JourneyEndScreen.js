@@ -156,9 +156,7 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
             data-testid="journey-difficulty-multiplier"
             className="block text-xs text-gray-500 font-mono mt-1"
           >
-            {diffMultiplier < 1
-              ? `Includes ×${diffMultiplier} ${diffLabel} difficulty (scores less than Easy)`
-              : `Includes ×${diffMultiplier} ${diffLabel} difficulty bonus`}
+            Includes ×{diffMultiplier} {diffLabel} difficulty bonus
           </span>
         </motion.div>
       </div>

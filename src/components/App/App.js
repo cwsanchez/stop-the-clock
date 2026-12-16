@@ -177,7 +177,7 @@ export default function App() {
   } = useLeaderboardStore();
   const { user, profile, initialize } = useAuthStore();
   const { reset: resetTimerLoop } = useTimer();
-  // Weenie Hut Jr's optional start gap (see WeenieOptions).
+  // Weenie Hut Jr's optional countdown (see WeenieOptions).
   const countdown = useStartCountdown();
   const { start: startCountdown, cancel: cancelCountdown } = countdown;
   const {
@@ -199,7 +199,7 @@ export default function App() {
     initialize();
   }, [initialize]);
 
-  // Switching mode cancels a start-gap countdown (the cleanup runs on every
+  // Switching mode cancels a Weenie Hut Jr countdown (the cleanup runs on every
   // mode change and on unmount).
   useEffect(() => cancelCountdown, [mode, cancelCountdown]);
 
@@ -422,7 +422,7 @@ export default function App() {
     } else {
       clearResult();
       const gapMs = isWeenie ? useSettingsStore.getState().weenieStartGapMs : 0;
-      // Presses during the gap do nothing: there is no Stop button (or
+      // Presses during the countdown do nothing: there is no Stop button (or
       // primary action) until the clock is running.
       if (gapMs > 0) startCountdown(gapMs, startTimer);
       else startTimer();
