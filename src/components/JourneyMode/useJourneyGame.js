@@ -7,6 +7,10 @@ import useSound from '../../hooks/useSound';
 import { fireBossDefeatConfetti } from './BossVisuals';
 import { prefersReducedMotion } from '../../utils/motion';
 import useJourneyPause, { freezeJourney, isJourneyFrozen, TYPING } from './useJourneyPause';
+import useRunStatsStore from '../../stores/useRunStatsStore';
+import { offsetEntry } from '../../game/accuracy';
+import { getDailyRun } from '../../game/daily';
+import { recordDailyScore } from '../../lib/dailyBest';
 
 // Journey's timers and input wiring: the 250 ms game loop (the store's
 // tick(), which also spawns bosses and power-ups), the handlers for HIT,
@@ -68,6 +72,10 @@ export default function useJourneyGame({ resetTimerLoop }) {
 
   const handleJourneyEnd = useCallback((ms) => {
     endJourney(ms);
+    // A Daily Challenge run saves only to the daily bests (src/lib/dailyBest),
+    // never to the normal Journey best or the leaderboards.
+    const { daily, finalScore } = useJourneyStore.getState();
+    if (daily) useJourneyStore.setState({ dailyResult: recordDailyScore(daily.date, finalScore) });
     stopTimer(false, ms);
     playFeverEnd();
   }, [endJourney, stopTimer, playFeverEnd]);
@@ -115,18 +123,25 @@ export default function useJourneyGame({ resetTimerLoop }) {
     };
   }, [journeyActive, handleJourneyEnd, flashShieldBreak, flashLifeLost, playBossEscape]);
 
-  const handleStart = useCallback(() => {
+  // `daily`: a run description from getDailyRun() for a Daily Challenge run.
+  const startRun = useCallback((daily = null) => {
     // The rules panel is modal: nothing starts until it's closed.
     if (isRulesPanelOpen()) return;
     setHitFeedback(null);
+    useRunStatsStore.getState().clear('journey');
     resetTimerLoop();
     resetTimer();
     setTimeout(() => {
       startTimer();
       const ms = useTimerStore.getState().elapsedMs;
-      startJourney(ms);
+      startJourney(ms, { daily });
     }, 50);
   }, [resetTimerLoop, resetTimer, startTimer, startJourney]);
+
+  const handleStart = useCallback(() => startRun(null), [startRun]);
+  // Today's run, fixed when it starts (a run begun before midnight counts
+  // for the day it began).
+  const handleStartDaily = useCallback(() => startRun(getDailyRun()), [startRun]);
 
   // Every timed press: HIT, or a click on a boss orb (`aim`).
   const press = useCallback((aim = null) => {
@@ -148,6 +163,8 @@ export default function useJourneyGame({ resetTimerLoop }) {
     // A second press in the same window is not judged again: no hit, no
     // miss (an aimed one may still have taken its orb, above).
     if (result.outcome === 'ignored') return result;
+    // Accuracy stats only: recorded after judging, never read by it.
+    useRunStatsStore.getState().record('journey', offsetEntry(result.offsetMs, result.outcome === 'hit'));
 
     if (result.outcome === 'miss') {
       if (result.shielded) {
@@ -252,6 +269,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
     hitFeedback,
     multiplierBumps,
     handleStart,
+    handleStartDaily,
     handleHit,
     handleCollectTarget,
     handleUsePowerUp,

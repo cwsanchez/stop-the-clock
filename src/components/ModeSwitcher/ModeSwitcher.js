@@ -1,12 +1,14 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Flame, Baby, Zap, Swords } from 'lucide-react';
+import { Flame, Baby, Zap, Swords, CalendarDays } from 'lucide-react';
 import useGameStore from '../../stores/useGameStore';
 import useTimerStore from '../../stores/useTimerStore';
 import useJourneyStore from '../../stores/useJourneyStore';
 import useSettingsStore from '../../stores/useSettingsStore';
 import { blurAfterPointerClick } from '../../utils/motion';
 import { csToSeconds, getStopToleranceCs } from '../../utils/formatTime';
+import { formatDateKey, localDateKey } from '../../game/daily';
+import { getDailyRecord } from '../../lib/dailyBest';
 
 const MODES = [
   { key: 'classic', label: 'Classic', icon: Flame, color: 'text-neon-cyan' },
@@ -33,6 +35,29 @@ function getSliderStyle(mode) {
     width: 'calc(25% - 3px)',
     left: '4px',
   };
+}
+
+// A shortcut to today's Daily Challenge (on Journey's start screen), with
+// the date and today's local best.
+function DailyChallengeLink({ disabled, onOpen }) {
+  const today = localDateKey();
+  const { best } = getDailyRecord(today);
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        blurAfterPointerClick(e);
+        onOpen();
+      }}
+      disabled={disabled}
+      data-testid="daily-link"
+      className="flex flex-wrap justify-center max-w-full items-center gap-x-2 gap-y-0.5 px-3 py-1.5 rounded-2xl border border-amber-400/30 bg-amber-400/5 text-amber-300 font-mono text-xs hover:bg-amber-400/15 transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+    >
+      <CalendarDays size={14} aria-hidden="true" />
+      <span className="uppercase tracking-wider">Daily Challenge</span>
+      <span className="text-amber-200/70 whitespace-nowrap">{formatDateKey(today)} · best {best.toFixed(1)}</span>
+    </button>
+  );
 }
 
 export default function ModeSwitcher() {
@@ -89,6 +114,10 @@ export default function ModeSwitcher() {
           </button>
         ))}
       </div>
+
+      {mode !== 'journey' && (
+        <DailyChallengeLink disabled={disabled} onOpen={() => handleSwitch('journey')} />
+      )}
 
       {mode === 'weenie' && (
         <motion.p

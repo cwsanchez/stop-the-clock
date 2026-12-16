@@ -2,6 +2,8 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Flame, Target, Clock, Zap, TrendingUp } from 'lucide-react';
 import useGameStore from '../../stores/useGameStore';
+import useRunStatsStore from '../../stores/useRunStatsStore';
+import RunSummary from '../RunSummary/RunSummary';
 
 export default function FeverEndScreen() {
   const {
@@ -12,6 +14,7 @@ export default function FeverEndScreen() {
     feverEfficiency,
     personalBest,
   } = useGameStore();
+  const entries = useRunStatsStore((s) => s.offsets.fever);
 
   const efficiencyPct = (feverEfficiency * 100).toFixed(1);
   const isHighEff = feverEfficiency >= 0.8;
@@ -91,6 +94,8 @@ export default function FeverEndScreen() {
           ★ New Personal Best! ★
         </motion.p>
       )}
+
+      <RunSummary className="mt-5" mode="fever" score={feverFinalScore} entries={entries} />
     </motion.div>
   );
 }

@@ -35,6 +35,9 @@ import { handlePrimaryActionKey, handlePrimaryActionKeyUp } from '../../utils/pr
 import { fireConfetti as launchConfetti } from '../../utils/motion';
 import { formatPressOffset, getPressOffset } from '../../utils/pressOffset';
 import { getModeProgress, recordStreak, recordScore } from '../../lib/localProgress';
+import useRunStatsStore from '../../stores/useRunStatsStore';
+import { offsetEntry, pressEntry } from '../../game/accuracy';
+import RunSummary from '../RunSummary/RunSummary';
 
 const STREAK_MODES = ['classic', 'weenie'];
 
@@ -81,6 +84,24 @@ function PressOffsetReadout() {
     </p>
   );
 }
+// Classic / Weenie: after the miss that ends a streak, how the streak's
+// stops landed and a Share button.
+// Takes the phase / mode / score App already reads, so it adds no store
+// subscriptions of its own beyond the press log.
+function StreakSummary({ phase, mode, score, extraEasy }) {
+  const entries = useRunStatsStore((s) => s.offsets[mode]);
+  if (phase !== 'stopped-fail' || !STREAK_MODES.includes(mode) || !entries || entries.length === 0) return null;
+  return (
+    <RunSummary
+      className="mt-6"
+      mode={mode}
+      score={score}
+      entries={entries}
+      extraEasy={mode === 'weenie' && extraEasy}
+    />
+  );
+}
+
 function GameMessage({ countingDown = false }) {
   const { phase } = useTimerStore();
   const { lastResult, mode, feverRunActive, feverEnded, currentMultiplier } = useGameStore();
@@ -203,6 +224,12 @@ export default function App() {
   // mode change and on unmount).
   useEffect(() => cancelCountdown, [mode, cancelCountdown]);
 
+  // Accuracy stats describe the run / streak on screen: a new mode starts
+  // a fresh log.
+  useEffect(() => {
+    useRunStatsStore.getState().clearAll();
+  }, [mode]);
+
   useEffect(() => {
     if (!supabaseConfigured) return;
     fetchAllLeaderboards();
@@ -242,6 +269,7 @@ export default function App() {
   }, [feverEnded]);
   useEffect(() => {
     if (!journeyEnded || !usesLocalProgress()) return;
+    if (useJourneyStore.getState().daily) return; // daily bests are kept apart
     const saved = recordScore('journey', Math.round(useJourneyStore.getState().finalScore));
     // Journey has no App-level Reset, so show the new Best right away.
     if (useGameStore.getState().mode === 'journey') setPersonalBest(saved.best);
@@ -412,6 +440,7 @@ export default function App() {
     if (isRulesPanelOpen()) return;
     if (isFever) {
       resetFever();
+      useRunStatsStore.getState().clear('fever');
       resetTimerLoop();
       resetTimer();
       setTimeout(() => {
@@ -437,6 +466,8 @@ export default function App() {
     const ranked = !isExtraEasyRun(mode);
     const success = isStopSuccess(judgedMs, mode, { extraEasy: !ranked });
     stopTimer(success, judgedMs);
+    // Accuracy stats only: recorded after judging, never read by it.
+    useRunStatsStore.getState().record(mode, pressEntry(judgedMs, { hit: success }));
 
     if (success) {
       incrementScore({ ranked });
@@ -472,6 +503,7 @@ export default function App() {
 
     // A second press in the same :00 window is ignored: no hit, no miss.
     if (result.outcome === 'ignored') return;
+    useRunStatsStore.getState().record('fever', offsetEntry(result.offsetMs, result.outcome === 'hit'));
 
     if (result.outcome === 'miss') {
       endFeverRun(currentMs);
@@ -514,6 +546,8 @@ export default function App() {
   const handleSubmit = useCallback(() => {
     if (!user || score === 0) return;
     if (isExtraEasyRun(mode)) return; // unranked: Controls hides Submit too
+    // Daily Challenge runs are local only: the end screen hides Submit too.
+    if (mode === 'journey' && useJourneyStore.getState().daily) return;
 
     const { lastSubmitTime } = useLeaderboardStore.getState();
     if (lastSubmitTime && Date.now() - lastSubmitTime < 5000) {
@@ -585,6 +619,7 @@ export default function App() {
     resetTimerLoop();
     resetTimer();
     resetGame();
+    useRunStatsStore.getState().clear(mode);
     if (usesLocalProgress()) {
       if (STREAK_MODES.includes(mode) && !isExtraEasyRun(mode)) recordStreak(mode, 0);
       // The finished run was saved when it ended; show it as the new Best.
@@ -597,6 +632,7 @@ export default function App() {
   const handleExtraEasyChange = useCallback((on) => {
     useSettingsStore.getState().setWeenieExtraEasy(on);
     resetGame();
+    useRunStatsStore.getState().clear('weenie');
     if (usesLocalProgress()) useGameStore.setState({ score: savedStreak('weenie') });
   }, [resetGame]);
 
@@ -730,6 +766,7 @@ export default function App() {
                   onFeverHit={handleFeverHit}
                   countdownMs={countdown.remainingMs}
                 />
+                <StreakSummary phase={phase} mode={mode} score={score} extraEasy={weenieExtraEasy} />
                 {isWeenie && phase === 'idle' && !countdown.active && (
                   <WeenieOptions onExtraEasyChange={handleExtraEasyChange} />
                 )}

@@ -40,7 +40,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   const personalBest = useGameStore((s) => s.personalBest);
   const {
     shieldFlash, lifeLostFlash, escapedBoss, hitFeedback, multiplierBumps,
-    handleStart, handleHit, handleCollectTarget, handleUsePowerUp, handleClickBossOrb, handleClickReaperOrb, handleReset,
+    handleStart, handleStartDaily, handleHit, handleCollectTarget, handleUsePowerUp, handleClickBossOrb, handleClickReaperOrb, handleReset,
     frozen, paused, confirmingEnd, pause, resume, requestEndRun, cancelEndRun, confirmEndRun,
     acceptOffer, declineOffer, pickPerk,
   } = useJourneyGame({ resetTimerLoop });
@@ -49,7 +49,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     return (
       <div className="relative w-full border rounded-3xl p-6 sm:p-10 backdrop-blur-sm bg-purple-950/10 border-purple-500/10">
         <JourneyRulesPanel />
-        <DifficultySelect onStart={handleStart} />
+        <DifficultySelect onStart={handleStart} onStartDaily={handleStartDaily} />
       </div>
     );
   }
