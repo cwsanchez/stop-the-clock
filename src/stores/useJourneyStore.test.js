@@ -620,3 +620,179 @@ describe('power-up spawning', () => {
     expect(store().nextPowerUpAt).toBeGreaterThan(wallNow);
   });
 });
+
+describe('perk draft', () => {
+  const perks = require('../game/perks');
+
+  test('a beaten mini-boss opens a draft of 3 distinct perks', () => {
+    giveChainBoss(2);
+    expect(store().perkDraft).toBeNull();
+    hitEverySecond(1, 2);
+    const draft = store().perkDraft;
+    expect(draft).toHaveLength(perks.PERK_DRAFT_SIZE);
+    expect(new Set(draft).size).toBe(perks.PERK_DRAFT_SIZE);
+  });
+
+  test('a beaten special boss opens a draft too; one that escapes does not', () => {
+    useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.hits, objectiveId: 'hits' } });
+    store().acceptSpecialBoss();
+    hitEverySecond(1, LICH_KING_STREAK);
+    expect(store().currentSpecialBoss).toBeNull();
+    expect(store().perkDraft).toHaveLength(3);
+
+    useJourneyStore.setState({ perkDraft: null, specialBossOffer: { ...SPECIAL_BOSSES.powerUps, objectiveId: 'powerUps' } });
+    store().acceptSpecialBoss();
+    wallNow += SPECIAL_BOSS_DURATION_MS;
+    store().tick(LICH_KING_STREAK * 1000 + 100);
+    expect(store().currentSpecialBoss).toBeNull();
+    expect(store().perkDraft).toBeNull();
+  });
+
+  test('picking adds the perk and closes the draft; only offered perks can be picked', () => {
+    useJourneyStore.setState({ perkDraft: ['longShield', 'extraTime', 'steadyHand'] });
+    expect(store().pickPerk('slowCreep')).toBe(false);
+    expect(store().pickPerk('longShield')).toBe(true);
+    expect(store().perks).toEqual({ longShield: 1 });
+    expect(store().perkDraft).toBeNull();
+    expect(store().pickPerk('extraTime')).toBe(false);
+  });
+
+  test('the draft is drawn from Math.random (seedable) and skips owned perks', () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    useJourneyStore.setState({ perks: { steadyHand: perks.STEADY_HAND_MAX_STACKS, extraPocket: 1 } });
+    store().openPerkDraft();
+    expect(store().perkDraft).toEqual(['longShield', 'longDouble', 'perfectChain']);
+  });
+
+  test('with every perk owned there is no draft', () => {
+    useJourneyStore.setState({ perks: Object.fromEntries(perks.PERKS.map((p) => [p.id, p.maxStacks])) });
+    giveChainBoss(1);
+    store().journeyPress(1000);
+    expect(store().bossesDefeated).toBe(1);
+    expect(store().perkDraft).toBeNull();
+  });
+
+  test('two bosses beaten on one press give two drafts, one after the other', () => {
+    useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.hits, objectiveId: 'hits' } });
+    store().acceptSpecialBoss();
+    useJourneyStore.setState({ specialBossProgress: LICH_KING_STREAK - 1 });
+    giveChainBoss(1);
+    const r = store().journeyPress(1000);
+    expect(r.bossDefeated).not.toBeNull();
+    expect(r.specialBossDefeated).not.toBeNull();
+    const first = store().perkDraft;
+    store().pickPerk(first[0]);
+    expect(store().perkDraft).toHaveLength(3);
+    expect(store().perkDraft).not.toContain(first[0]);
+    store().pickPerk(store().perkDraft[0]);
+    expect(store().perkDraft).toBeNull();
+  });
+
+  test('no special-boss offer while a draft is open', () => {
+    useJourneyStore.setState({ pendingSpecialBosses: ['hits'], perkDraft: ['extraTime'] });
+    store().tryOfferSpecialBoss(120);
+    expect(store().specialBossOffer).toBeNull();
+    useJourneyStore.setState({ perkDraft: null });
+    store().tryOfferSpecialBoss(120);
+    expect(store().specialBossOffer).not.toBeNull();
+  });
+
+  test('perks and the draft are cleared when the run ends, resets or starts again', () => {
+    const owned = () => ({
+      perks: { longShield: 1, steadyHand: 1 }, perkDraft: ['extraTime'], steadyHandHits: 5, tempoHolds: 1,
+    });
+    const cleared = { perks: {}, perkDraft: null, steadyHandHits: 0, tempoHolds: 0 };
+    useJourneyStore.setState(owned());
+    store().endJourney(5000);
+    expect(store()).toMatchObject(cleared);
+    useJourneyStore.setState(owned());
+    store().resetJourney();
+    expect(store()).toMatchObject(cleared);
+    useJourneyStore.setState(owned());
+    store().startJourney(0);
+    expect(store()).toMatchObject(cleared);
+  });
+});
+
+describe('perk effects in play', () => {
+  const perks = require('../game/perks');
+
+  test('Steady Hand widens the window for its hits, then stops', () => {
+    // Normal tempo 0 is ±5 cs: 0.94 (60 ms early) is a miss without it.
+    useJourneyStore.setState({ perks: { steadyHand: 1 }, steadyHandHits: 2 });
+    expect(store().journeyPress(940).outcome).toBe('hit');
+    expect(store().journeyPress(1940).outcome).toBe('hit');
+    expect(store().steadyHandHits).toBe(0);
+    expect(store().journeyPress(2940).outcome).toBe('miss');
+    expect(perks.STEADY_HAND_BONUS_CS).toBe(1);
+  });
+
+  test('Extra Pocket: a third slot that fills and can be used', () => {
+    useJourneyStore.setState({ perkDraft: ['extraPocket'] });
+    store().pickPerk('extraPocket');
+    expect(store().powerUpSlots).toEqual([null, null, null]);
+    expect(POWERUP_SLOTS).toBe(2); // the base count is unchanged
+    useJourneyStore.setState({ powerUpSlots: [null, null, 'shield'] });
+    expect(store().activatePowerUp(2)).toMatchObject({ id: 'shield' });
+  });
+
+  test('Long Shield and Long Double lengthen the effect when the slot is used', () => {
+    useJourneyStore.setState({ perks: { longShield: 1, longDouble: 1 }, powerUpSlots: ['shield', 'doublePoints'] });
+    store().activatePowerUp(0);
+    store().activatePowerUp(1);
+    expect(store().powerUpEndsAt.shield - wallNow).toBe(15000 + perks.LONG_SHIELD_BONUS_MS);
+    expect(store().powerUpEndsAt.doublePoints - wallNow).toBe(10000 + perks.LONG_DOUBLE_BONUS_MS);
+  });
+
+  test('Perfect Chain adds flat points on the 5th perfect in a row', () => {
+    useJourneyStore.setState({ perks: { perfectChain: 1 } });
+    hitEverySecond(1, perks.PERFECT_CHAIN_EVERY);
+    // 1 + 1.5 + 2 + 2.5 + 3 = 10 from the hits, plus the chain bonus.
+    expect(store().journeyScore).toBe(10 + perks.PERFECT_CHAIN_POINTS);
+  });
+
+  test('Second Chance: the first missed press of each boss fight is free', () => {
+    useJourneyStore.setState({ perks: { secondChance: 1 } });
+    store().journeyPress(1400); // no boss: costs a life
+    expect(store().lives).toBe(4);
+    giveChainBoss(5);
+    expect(store().journeyPress(2400)).toMatchObject({ outcome: 'miss', shielded: true, livesRemaining: 4 });
+    expect(store().lives).toBe(4);
+    expect(store().journeyPress(3400)).toMatchObject({ outcome: 'miss', shielded: false });
+    expect(store().lives).toBe(3);
+    store().spawnBoss(60000); // a new boss: a new free miss
+    expect(store().secondChanceUsed).toBe(false);
+    store().journeyPress(4400);
+    expect(store().lives).toBe(3);
+  });
+
+  test('Slow Creep: the next boss defeat leaves the tempo where it is', () => {
+    useJourneyStore.setState({ perkDraft: ['slowCreep'] });
+    store().pickPerk('slowCreep');
+    giveChainBoss(1);
+    store().journeyPress(1000);
+    expect(store().bossesDefeated).toBe(1);
+    expect(store().tempoLevel).toBe(0);
+    jest.advanceTimersByTime(2000);
+    useJourneyStore.setState({ perkDraft: null });
+    giveChainBoss(1);
+    store().journeyPress(2000);
+    expect(store().tempoLevel).toBe(1);
+    expect(perks.SLOW_CREEP_BOSSES).toBe(1);
+  });
+
+  test('Heart at a Price: +1 life (past the starting 5) and one tempo level', () => {
+    useJourneyStore.setState({ perkDraft: ['heartAtPrice'] });
+    store().pickPerk('heartAtPrice');
+    expect(store().lives).toBe(6);
+    expect(store().tempoLevel).toBe(perks.HEART_PRICE_TEMPO);
+  });
+
+  test('Extra Time: mini-bosses spawn with more time', () => {
+    useJourneyStore.setState({ perks: { extraTime: 1 } });
+    store().spawnBoss(20000); // only the 15 s bosses are up yet
+    const b = store().currentBoss;
+    expect(b.timeLimitMs).toBe(getBossTimeLimitMs(b, b.requirement) + perks.EXTRA_TIME_MS);
+    expect(store().bossDeadline - wallNow).toBe(b.timeLimitMs);
+  });
+});
