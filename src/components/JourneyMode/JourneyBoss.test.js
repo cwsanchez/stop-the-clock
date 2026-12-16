@@ -89,9 +89,13 @@ function setBoss(b, requirement, extra = {}) {
 
 const hitButton = () => screen.getByRole('button', { name: /hit!/i });
 
-// A beaten boss opens the perk draft (5c), which freezes the run: take the
-// first card so play carries on.
-function pickFirstPerk() {
+// A beaten boss opens the perk draft (5c), which freezes the run: take a
+// card so play carries on. The draw is random, so the cards are pinned to
+// perks that can't change what these tests check (Heart at a Price's extra
+// life would, for one); key 1 takes Extra Time.
+function pickNeutralPerk() {
+  expect(journey().perkDraft).not.toBeNull();
+  act(() => useJourneyStore.setState({ perkDraft: ['extraTime', 'longDouble', 'perfectChain'] }));
   fireEvent.keyDown(document.activeElement, { key: '1' });
   expect(journey().perkDraft).toBeNull();
 }
@@ -112,7 +116,7 @@ test('a chain boss celebrates on the defeating HIT, every time', () => {
     expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(round + 1);
     expect(confetti.mock.calls.length).toBeGreaterThan(confettiBefore);
     expect(journey().bossesDefeated).toBe(round + 1);
-    pickFirstPerk();
+    pickNeutralPerk();
 
     advance(2500); // the defeat animation clears the boss
     expect(journey().currentBoss).toBeNull();
@@ -239,7 +243,7 @@ test('the end screen shows the breakdown the final score was computed from', () 
   fireEvent.click(hitButton());
   advanceClockTo(2000);
   fireEvent.click(hitButton()); // defeats the boss
-  pickFirstPerk();
+  pickNeutralPerk();
   advanceClockTo(3300);
   fireEvent.click(hitButton()); // a miss
   advanceClockTo(4000);
@@ -354,7 +358,7 @@ describe('hit feedback (juice)', () => {
     expect(mockSounds.playHitTier).toHaveBeenCalledWith('perfect', 1);
     expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
     expect(confetti).not.toHaveBeenCalled();
-    pickFirstPerk();
+    pickNeutralPerk();
 
     advanceClockTo(2400);
     fireEvent.click(hitButton());

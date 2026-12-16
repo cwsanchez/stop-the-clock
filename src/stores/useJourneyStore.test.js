@@ -680,10 +680,10 @@ describe('perk draft', () => {
     const r = store().journeyPress(1000);
     expect(r.bossDefeated).not.toBeNull();
     expect(r.specialBossDefeated).not.toBeNull();
-    const first = store().perkDraft;
-    store().pickPerk(first[0]);
+    const taken = store().perkDraft.find((id) => id !== 'steadyHand'); // one that doesn't stack
+    store().pickPerk(taken);
     expect(store().perkDraft).toHaveLength(3);
-    expect(store().perkDraft).not.toContain(first[0]);
+    expect(store().perkDraft).not.toContain(taken);
     store().pickPerk(store().perkDraft[0]);
     expect(store().perkDraft).toBeNull();
   });
