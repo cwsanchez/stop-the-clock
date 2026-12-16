@@ -92,13 +92,13 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         <div className="flex flex-col gap-2 min-w-0">
           <LivesDisplay lives={lives} />
           {journeyActive && <PauseControls onPause={pause} onEndRun={requestEndRun} />}
-          {journeyActive && <PerkBadges owned={perks} steadyHandHits={steadyHandHits} />}
         </div>
         {/* pr-5 on phones keeps clear of the rules (i) button in the corner */}
         <div className="flex flex-col items-end gap-2 min-w-0 pr-5 sm:pr-0">
           <MultiplierHUD multiplier={currentMultiplier} bumps={multiplierBumps} />
           <TempoHUD difficulty={difficulty} level={tempoLevel} />
           {journeyActive && <PowerUpSlots slots={powerUpSlots} onUse={handleUsePowerUp} />}
+          {journeyActive && <PerkBadges owned={perks} steadyHandHits={steadyHandHits} />}
           {POWERUPS.map((p) => (
             <PowerUpIndicator key={p.id} powerUpId={p.id} endMs={powerUpEndsAt[p.id]} frozen={frozen} />
           ))}

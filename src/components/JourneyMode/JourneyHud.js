@@ -124,12 +124,13 @@ export function TempoHUD({ difficulty, level }) {
 /* ─── Perks ─── */
 // One small emoji pill per owned perk (×n when stacked, and Steady Hand's
 // hits left); the name and effect are in the title and the accessible
-// name. Wraps, so it fits beside the lives on a 360px phone.
+// name. Sits under the slots and wraps within their width (three slots
+// with Extra Pocket), so it fits a 360px phone.
 export function PerkBadges({ owned, steadyHandHits = 0 }) {
   const list = PERKS.filter((p) => owned[p.id]);
   if (list.length === 0) return null;
   return (
-    <ul data-testid="journey-perks" aria-label="Perks" className="flex flex-wrap gap-1 max-w-[9.5rem] sm:max-w-xs">
+    <ul data-testid="journey-perks" aria-label="Perks" className="flex flex-wrap justify-end gap-1 max-w-[9rem] sm:max-w-xs">
       {list.map((p) => {
         const count = owned[p.id];
         const left = p.id === 'steadyHand' ? steadyHandHits : null;

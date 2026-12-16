@@ -222,9 +222,9 @@ test('the HUD shows owned perks as small pills with their effect in the title', 
   const [pill] = within(list).getAllByRole('listitem');
   expect(pill).toHaveAttribute('title', expect.stringMatching(/^Steady Hand: .*\(20 hits left\)$/));
   expect(pill.textContent).toBe(`🎯${perks.STEADY_HAND_HITS}`);
-  // Wraps within a narrow column, so it fits beside the lives at 360px.
+  // Wraps within the slots' width (3 × 44px + gaps), so it fits at 360px.
   expect(list.className).toMatch(/flex-wrap/);
-  expect(list.className).toMatch(/max-w-\[9\.5rem\]/);
+  expect(list.className).toMatch(/max-w-\[9rem\]/);
 
   act(() => useJourneyStore.setState({ perks: { steadyHand: 2, heartAtPrice: 1 }, lives: 6 }));
   expect(within(list).getAllByRole('listitem')).toHaveLength(2);
