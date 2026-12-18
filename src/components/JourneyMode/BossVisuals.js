@@ -40,35 +40,44 @@ export function BossOrb({ orb, bossColor, lifespan, onClick }) {
   const startOpacity = elapsed > fadeStart ? Math.max(1 - (elapsed - fadeStart) / (lifespan - fadeStart), 0.2) : 1;
 
   return (
-    <motion.button
-      initial={{ opacity: 0, scale: 0 }}
-      animate={{ opacity: startOpacity, scale: 1 }}
-      exit={{ opacity: 0, scale: 0 }}
-      transition={{ duration: 0.25 }}
-      {...pressHandlers(() => onClick(orb.id))}
+    <button
+      type="button"
+      {...pressHandlers((e) => {
+        e?.stopPropagation?.();
+        onClick(orb.id);
+      })}
       aria-label="Boss orb"
-      className="absolute z-30 cursor-pointer"
+      className="absolute z-30 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full flex items-center justify-center cursor-pointer group select-none"
       style={{
         left: `${orb.x}%`,
         top: `${orb.y}%`,
-        transform: 'translate(-50%, -50%)',
       }}
     >
-      <div
-        className="w-11 h-11 rounded-full flex items-center justify-center border-2 hover:scale-125 transition-transform"
-        style={{
-          background: `radial-gradient(circle, ${bossColor}50, ${bossColor}15)`,
-          borderColor: `${bossColor}90`,
-          boxShadow: `0 0 18px ${bossColor}60, 0 0 36px ${bossColor}30`,
-          animation: 'journey-target-glow 1.5s ease-in-out infinite',
-        }}
+      <motion.div
+        initial={{ opacity: 0, scale: 0 }}
+        animate={{ opacity: startOpacity, scale: 1 }}
+        exit={{ opacity: 0, scale: 0 }}
+        transition={{ duration: 0.25 }}
+        className="pointer-events-none"
       >
-        <div
-          className="w-4 h-4 rounded-full"
-          style={{ background: bossColor, boxShadow: `0 0 10px ${bossColor}` }}
-        />
-      </div>
-    </motion.button>
+        <div className="pointer-events-none transition-transform group-hover:scale-125">
+          <div
+            className="w-11 h-11 rounded-full flex items-center justify-center border-2 pointer-events-none"
+            style={{
+              background: `radial-gradient(circle, ${bossColor}50, ${bossColor}15)`,
+              borderColor: `${bossColor}90`,
+              boxShadow: `0 0 18px ${bossColor}60, 0 0 36px ${bossColor}30`,
+              animation: 'journey-target-glow 1.5s ease-in-out infinite',
+            }}
+          >
+            <div
+              className="w-4 h-4 rounded-full pointer-events-none"
+              style={{ background: bossColor, boxShadow: `0 0 10px ${bossColor}` }}
+            />
+          </div>
+        </div>
+      </motion.div>
+    </button>
   );
 }
 
@@ -261,7 +270,7 @@ export function SpecialMultiplierBanner({ boss, endMs, frozen = false }) {
       initial={{ opacity: 0, y: -20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
-      className="absolute top-2 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full border"
+      className="absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-1.5 rounded-full border"
       style={{
         background: `${boss.color}15`,
         borderColor: `${boss.color}40`,
@@ -287,7 +296,7 @@ export function SpecialBossGoal({ boss, progress }) {
   return (
     <div
       data-testid="special-boss-goal"
-      className="absolute top-[5.5rem] left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full border text-[10px] font-mono"
+      className="absolute top-[5.5rem] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3 py-1 rounded-full border text-[10px] font-mono"
       style={{ borderColor: `${boss.color}40`, background: `${boss.color}10`, color: boss.color }}
     >
       {boss.emoji} {boss.name}: {Math.min(progress, boss.goal)}/{boss.goal} {boss.goalLabel}
@@ -299,7 +308,7 @@ export function SpecialBossGoal({ boss, progress }) {
 export function PhantomTargetBanner() {
   return (
     <div
-      className="absolute top-12 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full border"
+      className="absolute top-12 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-1.5 rounded-full border"
       style={{
         background: 'rgba(232,121,249,0.15)',
         borderColor: 'rgba(232,121,249,0.4)',
@@ -316,28 +325,37 @@ export function PhantomTargetBanner() {
 /* ─── Reaper Orb (Soul Reaper special boss) ─── */
 export function ReaperOrb({ orb: o, onClick: handleClickReaperOrb }) {
   return (
-    <motion.button
-      initial={{ opacity: 0, scale: 0 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0 }}
-      transition={{ duration: 0.25 }}
-      onClick={() => handleClickReaperOrb(o.id)}
-      className="reaper-orb absolute z-30 cursor-pointer"
+    <button
+      type="button"
+      {...pressHandlers((e) => {
+        e?.stopPropagation?.();
+        handleClickReaperOrb(o.id);
+      })}
+      aria-label="Reaper orb"
+      className="reaper-orb absolute z-30 -ml-8 -mt-8 w-16 h-16 rounded-full flex items-center justify-center cursor-pointer group select-none"
       style={{
         left: `${o.x}%`,
         top: `${o.y}%`,
       }}
     >
-      <div
-        className="w-12 h-12 rounded-full flex items-center justify-center border-2 hover:scale-125 transition-transform"
-        style={{
-          background: 'radial-gradient(circle, rgba(248,113,113,0.5), rgba(248,113,113,0.15))',
-          borderColor: 'rgba(248,113,113,0.9)',
-          boxShadow: '0 0 18px rgba(248,113,113,0.6), 0 0 36px rgba(248,113,113,0.3)',
-        }}
+      <motion.div
+        initial={{ opacity: 0, scale: 0 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0 }}
+        transition={{ duration: 0.25 }}
+        className="pointer-events-none"
       >
-        <span className="text-xl">☠️</span>
-      </div>
-    </motion.button>
+        <div
+          className="w-12 h-12 rounded-full flex items-center justify-center border-2 group-hover:scale-125 transition-transform pointer-events-none"
+          style={{
+            background: 'radial-gradient(circle, rgba(248,113,113,0.5), rgba(248,113,113,0.15))',
+            borderColor: 'rgba(248,113,113,0.9)',
+            boxShadow: '0 0 18px rgba(248,113,113,0.6), 0 0 36px rgba(248,113,113,0.3)',
+          }}
+        >
+          <span className="text-xl pointer-events-none">☠️</span>
+        </div>
+      </motion.div>
+    </button>
   );
 }

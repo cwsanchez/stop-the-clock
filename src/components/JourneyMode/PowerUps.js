@@ -77,27 +77,36 @@ export function PowerUpIndicator({ powerUpId, endMs, frozen = false }) {
 export function FloatingTarget({ target, onCollect }) {
   return (
     <button
-      {...pressHandlers(() => onCollect(target.id))}
+      type="button"
+      {...pressHandlers((e) => {
+        e?.stopPropagation?.();
+        onCollect(target.id);
+      })}
       aria-label={`${target.powerUp.name} orb`}
-      className="absolute z-30 flex flex-col items-center cursor-pointer group"
+      className="absolute z-30 w-[72px] h-[72px] rounded-full flex items-center justify-center cursor-pointer group select-none"
       style={{
         [target.side]: '4%',
         top: `${target.y}%`,
         animation: 'journey-target-float 3s ease-in-out infinite',
       }}
     >
-      <div
-        className="w-14 h-14 rounded-full flex items-center justify-center border-2 transition-transform group-hover:scale-110"
-        style={{
-          background: `radial-gradient(circle, ${target.powerUp.color}30, ${target.powerUp.color}10)`,
-          borderColor: `${target.powerUp.color}60`,
-          boxShadow: `0 0 20px ${target.powerUp.color}40, 0 0 40px ${target.powerUp.color}20`,
-          animation: 'journey-target-glow 2s ease-in-out infinite',
-        }}
-      >
-        <span className="text-2xl">{target.powerUp.emoji}</span>
+      <div className="pointer-events-none transition-transform group-hover:scale-110">
+        <div
+          className="w-14 h-14 rounded-full flex items-center justify-center border-2 pointer-events-none"
+          style={{
+            background: `radial-gradient(circle, ${target.powerUp.color}30, ${target.powerUp.color}10)`,
+            borderColor: `${target.powerUp.color}60`,
+            boxShadow: `0 0 20px ${target.powerUp.color}40, 0 0 40px ${target.powerUp.color}20`,
+            animation: 'journey-target-glow 2s ease-in-out infinite',
+          }}
+        >
+          <span className="text-2xl pointer-events-none">{target.powerUp.emoji}</span>
+        </div>
       </div>
-      <span className="text-[9px] font-mono mt-1 opacity-60" style={{ color: target.powerUp.color }}>
+      <span
+        className="pointer-events-none absolute top-full -mt-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-mono opacity-60"
+        style={{ color: target.powerUp.color }}
+      >
         {target.powerUp.name}
       </span>
     </button>

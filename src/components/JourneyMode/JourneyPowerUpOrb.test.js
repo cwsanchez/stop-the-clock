@@ -22,6 +22,10 @@ let getElapsedNow;
 let useJourneyStore;
 let POWERUPS;
 let MINI_BOSSES;
+let SPECIAL_BOSSES;
+let FloatingTarget;
+let BossOrb;
+let ReaperOrb;
 let mockSounds;
 let RULES_SEEN_KEY;
 
@@ -40,7 +44,9 @@ beforeAll(() => {
   App = require('../App/App').default;
   useGameStore = require('../../stores/useGameStore').default;
   ({ default: useTimerStore, timerClock, getElapsedNow } = require('../../stores/useTimerStore'));
-  ({ default: useJourneyStore, POWERUPS, MINI_BOSSES } = require('../../stores/useJourneyStore'));
+  ({ default: useJourneyStore, POWERUPS, MINI_BOSSES, SPECIAL_BOSSES } = require('../../stores/useJourneyStore'));
+  ({ FloatingTarget } = require('./PowerUps'));
+  ({ BossOrb, ReaperOrb } = require('./BossVisuals'));
   ({ mockSounds } = require('../../hooks/useSound'));
   ({ RULES_SEEN_KEY } = require('../../lib/rulesSeen'));
 });
@@ -248,4 +254,180 @@ test('orb clicks do nothing while the run is paused', () => {
   expect(journey().powerUpSlots).toEqual([null, null]);
   expect(journey().floatingTargets).toHaveLength(1);
   expect(journey().lives).toBe(5);
+});
+
+test('power-up and Bucky boss orbs collect anytime off :00 without stopping the clock or costing a life', () => {
+  beginJourney();
+  advanceClockTo(1350);
+  const powerUpOrb = spawnOrb(10, 'shield');
+  const bucky = MINI_BOSSES.find((b) => b.id === 'bucky');
+  act(() => useJourneyStore.setState({
+    currentBoss: { ...bucky, requirement: 4, objectiveDesc: '', timeLimitMs: 60000 },
+    bossDeadline: Date.now() + 60000,
+    bossProgress: 0,
+    bossOrbs: [{ id: 11, x: 50, y: 50, spawnTime: Date.now(), expiresAt: Date.now() + 3000 }],
+    lastBossOrbSpawnTime: Date.now(),
+  }));
+  const bossOrb = screen.getByRole('button', { name: /boss orb/i });
+
+  mousePress(powerUpOrb);
+  expect(journey().powerUpSlots[0]).toBe('shield');
+  expect(useTimerStore.getState().running).toBe(true);
+
+  advanceClockTo(1650);
+  mousePress(bossOrb);
+  expect(journey().bossProgress).toBe(1);
+  expect(journey().lives).toBe(5);
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
+  expect(useTimerStore.getState().running).toBe(true);
+  advance(350);
+  expect(getElapsedNow()).toBe(2000);
+});
+
+test('pressing inner child elements of power-up, boss, and reaper orbs registers the press and never bubbles', () => {
+  const parentPointerDown = jest.fn();
+  const parentClick = jest.fn();
+  const onCollect = jest.fn();
+  const onBossOrb = jest.fn();
+  const onReaperOrb = jest.fn();
+  const now = Date.now();
+
+  render(
+    <div onPointerDown={parentPointerDown} onClick={parentClick}>
+      <FloatingTarget
+        target={{ id: 1, powerUp: powerUp('doublePoints'), side: 'left', y: 35, spawnTime: now, expiresAt: now + 6000 }}
+        onCollect={onCollect}
+      />
+      <BossOrb
+        orb={{ id: 2, x: 50, y: 50, spawnTime: now, expiresAt: now + 3000 }}
+        bossColor="#10b981"
+        lifespan={3000}
+        onClick={onBossOrb}
+      />
+      <ReaperOrb
+        orb={{ id: 3, x: 40, y: 40, spawnTime: now, expiresAt: now + 8000 }}
+        onClick={onReaperOrb}
+      />
+    </div>,
+  );
+
+  const powerUpBtn = screen.getByRole('button', { name: /2× points orb/i });
+  const bossBtn = screen.getByRole('button', { name: /boss orb/i });
+  const reaperBtn = screen.getByRole('button', { name: /reaper orb/i });
+
+  // Full-circle hit-area sizing, stacking above center column (z-30), and
+  // pointer-events-none on every inner child so the entire circle hits the button.
+  expect(powerUpBtn).toHaveClass('rounded-full', 'w-[72px]', 'h-[72px]', 'z-30');
+  expect(bossBtn).toHaveClass('rounded-full', 'w-16', 'h-16', '-translate-x-1/2', '-translate-y-1/2', 'z-30');
+  expect(reaperBtn).toHaveClass('rounded-full', 'w-16', 'h-16', '-ml-8', '-mt-8', 'z-30');
+
+  for (const btn of [powerUpBtn, bossBtn, reaperBtn]) {
+    const descendants = Array.from(btn.querySelectorAll('*'));
+    expect(descendants.length).toBeGreaterThan(0);
+    for (const child of descendants) {
+      expect(child).toHaveClass('pointer-events-none');
+    }
+  }
+
+  // Pressing inner emoji span and inner circle div triggers each orb without bubbling.
+  const powerUpEmoji = powerUpBtn.querySelector('span');
+  const powerUpCircle = powerUpBtn.querySelector('.w-14.h-14');
+  mousePress(powerUpEmoji);
+  mousePress(powerUpCircle);
+  expect(onCollect).toHaveBeenCalledTimes(2);
+  expect(onCollect).toHaveBeenCalledWith(1);
+
+  const bossCircle = bossBtn.querySelector('.w-11.h-11');
+  const bossCore = bossBtn.querySelector('.w-4.h-4');
+  mousePress(bossCircle);
+  mousePress(bossCore);
+  expect(onBossOrb).toHaveBeenCalledTimes(2);
+  expect(onBossOrb).toHaveBeenCalledWith(2);
+
+  const reaperEmoji = reaperBtn.querySelector('span');
+  mousePress(reaperEmoji);
+  expect(onReaperOrb).toHaveBeenCalledTimes(1);
+  expect(onReaperOrb).toHaveBeenCalledWith(3);
+
+  expect(parentPointerDown).not.toHaveBeenCalled();
+  expect(parentClick).not.toHaveBeenCalled();
+});
+
+test('reaper orb collects on real pointerdown without taking focus or losing a life', () => {
+  beginJourney();
+  advanceClockTo(1400);
+  const now = Date.now();
+  act(() => {
+    useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.bosses, objectiveId: 'bosses' } });
+    journey().acceptSpecialBoss();
+    useJourneyStore.setState({
+      reaperOrbs: [{ id: 20, x: 40, y: 40, spawnTime: now, expiresAt: now + 8000 }],
+    });
+  });
+
+  const reaperBtn = screen.getByRole('button', { name: /reaper orb/i });
+  mousePress(reaperBtn.querySelector('span'));
+
+  expect(journey().specialBossProgress).toBe(1);
+  expect(journey().lives).toBe(5);
+  expect(document.activeElement).not.toBe(reaperBtn);
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
+});
+
+test('clicking empty background or outside buttons in Journey mode does not trigger a miss or lose a life', () => {
+  const useRunStatsStore = require('../../stores/useRunStatsStore').default;
+  beginJourney();
+  advanceClockTo(1400);
+
+  const hitBtn = screen.getByRole('button', { name: /hit!/i });
+  const centerColumn = hitBtn.parentElement.parentElement;
+  const playCard = centerColumn.parentElement;
+  const clock = screen.getByTestId('journey-clock');
+
+  // Verify the center column sits below orbs (z-10 vs z-30).
+  expect(centerColumn.className).toMatch(/\bz-10\b/);
+
+  mousePress(playCard);
+  mousePress(centerColumn);
+  mousePress(hitBtn.parentElement); // wrapper beside HIT!
+  mousePress(clock);
+  mousePress(document.body);
+
+  expect(journey().lives).toBe(5);
+  expect(journey().totalHits).toBe(0);
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
+  expect(useRunStatsStore.getState().offsets.journey).toEqual([]);
+});
+
+test('a press starting on an orb and released over HIT! off :00 does not trigger HIT!', () => {
+  beginJourney();
+  advanceClockTo(1400);
+  const orb = spawnOrb(30, 'doublePoints');
+  const hitBtn = screen.getByRole('button', { name: /hit!/i });
+
+  trusted(orb, new window.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 7 }));
+  // Orb is collected immediately; user releases pointer over HIT! button.
+  expect(journey().powerUpSlots[0]).toBe('doublePoints');
+  trusted(hitBtn, new window.PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, pointerId: 7 }));
+  fireEvent.mouseUp(hitBtn);
+  fireEvent.click(hitBtn, { detail: 1 });
+
+  expect(journey().lives).toBe(5);
+  expect(journey().totalHits).toBe(0);
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
+});
+
+test('clicking the HIT! button off :00 is still a miss, and Space on :00 still hits normally', () => {
+  beginJourney();
+  const hitBtn = screen.getByRole('button', { name: /hit!/i });
+
+  advanceClockTo(1400);
+  mousePress(hitBtn);
+  expect(journey().lives).toBe(4);
+  expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
+
+  advanceClockTo(2000);
+  pressSpace(90);
+  expect(journey().totalHits).toBe(1);
+  expect(journey().lives).toBe(4);
 });
