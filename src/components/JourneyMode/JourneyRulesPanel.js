@@ -67,10 +67,10 @@ export default function JourneyRulesPanel() {
         ))}
       </RuleRow>
       <RuleRow icon="🔮" iconClass="text-blue-400">
-        <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one on :00 to store its power-up in one of {POWERUP_SLOTS} slots ({powerUps}). That tap is also the second's hit. Tap a slot or press <strong className="text-blue-300">{slotKeys}</strong> to use it (Extra Pocket adds slot {POWERUP_SLOTS + 1})
+        <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one anytime to store its power-up in one of {POWERUP_SLOTS} slots ({powerUps}). Tapping on :00 also counts as the second's hit. Tap a slot or press <strong className="text-blue-300">{slotKeys}</strong> to use it (Extra Pocket adds slot {POWERUP_SLOTS + 1})
       </RuleRow>
       <RuleRow icon="👁️" iconClass="text-amber-400">
-        <strong className="text-amber-300">Mini-bosses</strong> appear {secs(BOSS_SPAWN_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses count only orbs tapped on :00. Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life
+        <strong className="text-amber-300">Mini-bosses</strong> appear {secs(BOSS_SPAWN_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses' orbs can be tapped anytime (tapping on :00 also counts as a hit). Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life
       </RuleRow>
       <RuleRow icon="🥁" iconClass="text-amber-400">
         <strong className="text-amber-300">Tempo</strong> rises with every boss you defeat: the hit window narrows a little each time ({TEMPO_KEYS.map(tempoRange).join(', ')})

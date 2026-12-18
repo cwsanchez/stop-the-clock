@@ -21,7 +21,7 @@ export function PowerUpSlots({ slots, onUse }) {
             disabled={!p}
             onClick={(e) => { blurAfterPointerClick(e); onUse(i); }}
             aria-label={p ? `Use ${p.name} (key ${key})` : `Power-up slot ${key} (empty)`}
-            title={p ? `${p.name}: press ${key}` : 'Collect an orb on :00 to fill'}
+            title={p ? `${p.name}: press ${key}` : 'Tap an orb anytime to fill'}
             className="relative flex items-center justify-center w-11 h-11 rounded-xl border text-xl whitespace-nowrap transition-colors disabled:cursor-default"
             style={p
               ? { background: `${p.color}20`, borderColor: `${p.color}70` }
@@ -72,32 +72,41 @@ export function PowerUpIndicator({ powerUpId, endMs, frozen = false }) {
 }
 
 /* ─── Floating Target ─── */
-// Collected only by a press on :00 (the store removes it then); a press off
-// :00 is a miss and leaves it where it is.
+// Collected anytime into a free slot (tapping on :00 also counts as that
+// second's hit). With all slots full it stays put and is never a miss.
 export function FloatingTarget({ target, onCollect }) {
   return (
     <button
-      {...pressHandlers(() => onCollect(target.id))}
+      type="button"
+      {...pressHandlers((e) => {
+        e?.stopPropagation?.();
+        onCollect(target.id);
+      })}
       aria-label={`${target.powerUp.name} orb`}
-      className="absolute z-30 flex flex-col items-center cursor-pointer group"
+      className="absolute z-30 w-[72px] h-[72px] rounded-full flex items-center justify-center cursor-pointer group select-none"
       style={{
         [target.side]: '4%',
         top: `${target.y}%`,
         animation: 'journey-target-float 3s ease-in-out infinite',
       }}
     >
-      <div
-        className="w-14 h-14 rounded-full flex items-center justify-center border-2 transition-transform group-hover:scale-110"
-        style={{
-          background: `radial-gradient(circle, ${target.powerUp.color}30, ${target.powerUp.color}10)`,
-          borderColor: `${target.powerUp.color}60`,
-          boxShadow: `0 0 20px ${target.powerUp.color}40, 0 0 40px ${target.powerUp.color}20`,
-          animation: 'journey-target-glow 2s ease-in-out infinite',
-        }}
-      >
-        <span className="text-2xl">{target.powerUp.emoji}</span>
+      <div className="pointer-events-none transition-transform group-hover:scale-110">
+        <div
+          className="w-14 h-14 rounded-full flex items-center justify-center border-2 pointer-events-none"
+          style={{
+            background: `radial-gradient(circle, ${target.powerUp.color}30, ${target.powerUp.color}10)`,
+            borderColor: `${target.powerUp.color}60`,
+            boxShadow: `0 0 20px ${target.powerUp.color}40, 0 0 40px ${target.powerUp.color}20`,
+            animation: 'journey-target-glow 2s ease-in-out infinite',
+          }}
+        >
+          <span className="text-2xl pointer-events-none">{target.powerUp.emoji}</span>
+        </div>
       </div>
-      <span className="text-[9px] font-mono mt-1 opacity-60" style={{ color: target.powerUp.color }}>
+      <span
+        className="pointer-events-none absolute top-full -mt-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-mono opacity-60"
+        style={{ color: target.powerUp.color }}
+      >
         {target.powerUp.name}
       </span>
     </button>

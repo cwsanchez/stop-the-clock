@@ -53,7 +53,7 @@ The difficulty picker UI lives in `src/components/JourneyMode/DifficultySelect.j
 
 **Life is lost when:**
 
-1. **Hard miss** — player taps HIT (or a power-up / boss orb) outside the current hit window.
+1. **Hard miss** — player taps HIT outside the current hit window.
 2. **Inactivity** — 5 seconds of game time pass without any hit (time paused doesn't count; switching tabs pauses the run).
 3. **A boss escapes** — a mini-boss's time limit runs out before it is beaten, or an accepted special boss's 60 s run out before it is beaten.
 4. **Reaper orbs slip away** — during the Soul Reaper, any number of reaper orbs expiring in the same tick cost one life.
@@ -130,7 +130,7 @@ The values are fractional centiseconds: `classifyPress()` works in milliseconds 
 
 ## 🎯 Hitting the Timer
 
-Every timed press goes through `journeyPress(ms, aim)`: the **HIT!** button (`aim` = null) and taps on power-up orbs and boss orbs (`aim` = `{ type: 'powerUp' | 'bossOrb', id }`). An orb tap is a HIT press aimed at the orb. The press is judged by `judgePress()` at the exact moment of input (`getElapsedNow()`), with the current tempo's window:
+Every press goes through `journeyPress(ms, aim)`: the **HIT!** button (`aim` = null) and taps on power-up orbs and boss orbs (`aim` = `{ type: 'powerUp' | 'bossOrb', id }`). Power-up and boss orbs can be tapped **anytime** (never a miss); if the tap happens to land inside the current hit window, it is also judged as that second's hit. The press is judged by `judgePress()` at the exact moment of input (`getElapsedNow()`), with the current tempo's window:
 
 Each hit also gets a cosmetic **tier**, shown under the clock with its offset (`GREAT · 12ms early`) and its own sound: **PERFECT** is the target centisecond, **GREAT** is within `HIT_TIER_GREAT_FRACTION` (half) of the window's reach, **GOOD** is the rest of the window (`getHitTier()` in `src/game/judge.js`). Tiers never change the score. PERFECT's tone climbs a semitone per perfect in a row (capped at `HIT_PITCH_STREAK_CAP` = 8 in `useSound.js`).
 
@@ -138,10 +138,10 @@ Each hit also gets a cosmetic **tier**, shown under the clock with its offset (`
 |---|---|---|
 | **Perfect** | in the target centisecond (`[0, 10)` ms from `:00`) | hit — points + multiplier bump; the aimed orb (if any) is taken |
 | **Near hit** | inside the window (`[-10N, 10N + 10)` ms) | hit — points, no multiplier bump; the aimed orb is taken |
-| **Hard miss** | otherwise | `journeyMiss()` — lose life or shield; the orb stays |
-| **Ignored** | same `:00` window as the last judged press | nothing; but an aimed press still inside the window takes its orb if that window was a hit |
+| **Hard miss** | plain HIT outside the window | `journeyMiss()` — lose life or shield |
+| **Ignored** | same `:00` window as the last judged press, or an orb tap outside the window | no hit, no miss, not recorded in accuracy stats; an aimed press still takes its orb (and off-window orb taps leave window bookkeeping untouched for the next HIT) |
 
-So "HIT then tap the orb" and "tap the orb as the hit" both work, and a second never counts twice.
+So "HIT then tap the orb", "tap the orb anytime", and "tap the orb on `:00` as the hit" all work, and a second never counts twice.
 
 **Code ref:** `src/stores/useJourneyStore.js` → `journeyPress()`, `takeAim()`; `src/game/judge.js` → `judgePress()`, `classifyPress()`; `src/components/JourneyMode/useJourneyGame.js` → `press()`
 
@@ -192,10 +192,10 @@ Glowing orbs drift on the left or right edge of the screen. Tap one to attempt c
 
 ### Collection
 
-Tapping an orb is a HIT press aimed at it (see [Hitting the Timer](#-hitting-the-timer)), judged with the current hit window:
+Tapping a power-up orb goes through `journeyPress(ms, { type: 'powerUp', id })` and collects it **anytime** (never a miss):
 
-- **On `:00`** → the power-up goes into the first free **slot** (it does not fire yet), the orb disappears, and the tap is that second's hit (points, multiplier, boss progress, Hits objective). With both slots full the orb is not collected and stays; the tap is still the hit.
-- **Off `:00`** → a miss (life or shield); the orb stays until it expires.
+- **On `:00`** → the power-up goes into the first free **slot** (it does not fire yet), the orb disappears, and the tap is also that second's hit (points, multiplier, boss progress, Hits objective). With all slots full the orb is not collected and stays; the tap is still the hit.
+- **Off `:00`** → the power-up still goes into the first free **slot** and the orb disappears (no hit, no miss, no life lost, not recorded in accuracy stats). With all slots full the orb stays put and nothing else happens.
 
 Collecting no longer competes with hitting: before, the collect click was a separate ±0.1 s check that was not a hit.
 
@@ -285,8 +285,8 @@ Sentinel (3): 13 s · Bucky (4): 18 s · Stone Golem (6): 16 s · Chrono Dragon 
 |---|---|---|---|---|
 | **The Sentinel** | 👁️ | `chainHit` — 3 consecutive ANY successful hits (uses current mode tolerance) | **3** | 15 s |
 | **Stone Golem** | 🗿 | `chainHit` — 6 consecutive ANY successful hits | **6** | 60 s |
-| **Bucky** | 🦌 | `orbCollect` — Tap 4 spawning orbs on `:00` | **4** | 15 s |
-| **Chrono Dragon** | 🐉 | `orbCollect` — Tap 8 spawning orbs on `:00` (spawn/fade 30% faster) | **8** | 60 s |
+| **Bucky** | 🦌 | `orbCollect` — Tap 4 spawning orbs | **4** | 15 s |
+| **Chrono Dragon** | 🐉 | `orbCollect` — Tap 8 spawning orbs (spawn/fade 30% faster) | **8** | 60 s |
 
 Sentinel & Bucky available from t=15s. Stone Golem & Chrono Dragon unlock at t=60s. Requirements ramp +1 every 90s after 150s.
 
@@ -314,11 +314,11 @@ Example for Sentinel (base 3): 0–149 s → 3, 150–239 s → 4, 240–329 s �
 | Objective | Tracked by | Reset behaviour |
 |---|---|---|
 | `chainHit` | `hitsWithoutMiss` | Resets to 0 on any miss; resets on boss spawn |
-| `orbCollect` | `bossProgress` (orbs tapped on `:00`) | Resets on boss spawn; each orb taken increments by 1 |
+| `orbCollect` | `bossProgress` (orbs tapped) | Resets on boss spawn; each orb taken increments by 1 |
 
 ### Orb-Click Bosses (Bucky & Chrono Dragon)
 
-When an `orbCollect` boss is active, glowing orbs spawn at random positions on the play area. Tap an orb **on `:00`** to score one point of boss progress; the tap is also that second's hit. A tap off `:00` is a miss and the orb stays.
+When an `orbCollect` boss is active, glowing orbs spawn at random positions on the play area. Tap an orb **anytime** to score one point of boss progress (never a miss); if the tap lands on `:00`, it is also that second's hit.
 
 | Property | Bucky | Chrono Dragon |
 |---|---|---|
@@ -537,8 +537,8 @@ Full initial state from `src/stores/useJourneyStore.js`:
 |---|---|
 | `setDifficulty(d)` | Set difficulty before starting |
 | `startJourney(ms)` | Reset state, mark active, set first boss spawn (15 s) |
-| `journeyPress(ms, aim)` | Judge a press (one per window), HIT or aimed at an orb, and apply it: points, multiplier/streak, boss / special-boss progress, orb taken, lives on a miss. Returns any boss defeated by this press |
-| `takeAim(aim)` | Take the aimed boss orb, or store the aimed power-up orb in a free slot (called by `journeyPress` once the press is inside the window) |
+| `journeyPress(ms, aim)` | Judge a press (one per window) for HIT or an orb click: on-window orb clicks also count as that second's hit; off-window orb clicks take the orb with outcome `'ignored'` (never a miss). Returns any boss defeated by this press |
+| `takeAim(aim)` | Take the aimed boss orb, or store the aimed power-up orb in a free slot (called by `journeyPress` for aimed clicks) |
 | `activatePowerUp(slot)` | Use the power-up in a slot (not a press); refused while frozen, or for a Shield while one is up |
 | `tick(ms)` | One game-loop step (see [Game Loop Internals](#️-game-loop-internals)) |
 | `journeyMiss()` | Handle miss — shield check, life deduction |
@@ -607,7 +607,7 @@ Quick-reference for every constant you'd want to tweak:
 | Target spawn interval | `useJourneyStore.js` | `POWERUP_SPAWN_MIN_MS` / `POWERUP_SPAWN_JITTER_MS` | `8 000 – 12 000` ms |
 | Max floating targets | `useJourneyStore.js` | `spawnFloatingTarget()` | `2` |
 | Target expiry | `useJourneyStore.js` | `spawnFloatingTarget()` | `6000` ms |
-| Target collect window | — | the current hit window (a tap is a HIT press) | — |
+| Target collect window | — | Clickable anytime (on `:00` also counts as a HIT press) | — |
 | 2× Points duration | `useJourneyStore.js` | `POWERUPS[0].duration` | `10 000` ms |
 | Shield duration | `useJourneyStore.js` | `POWERUPS[1].duration` | `15 000` ms |
 | Special boss ×3 / duration | `useJourneyStore.js` | `SPECIAL_BOSS_POINT_FACTOR` / `SPECIAL_BOSS_DURATION_MS` | `3` / `60 000` ms |

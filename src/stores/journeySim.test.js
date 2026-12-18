@@ -6,10 +6,9 @@ import useJourneyStore from './useJourneyStore';
 // always plays out the same way.
 //
 // The "steady average player":
-// - presses once every second, aiming at :00, with a timing error drawn
-//   from a normal distribution (mean 0, SD `sigmaMs`);
-// - aims that press at a boss orb if one is on screen, else at a power-up
-//   orb if one is on screen (both count only on :00, like HIT);
+// - presses HIT once every second, aiming at :00, with a timing error drawn
+//   from a normal distribution (mean 0, SD `sigmaMs`), and taps any boss orb
+//   or power-up orb on screen (orbs are clickable anytime);
 // - uses a stored power-up as soon as it can (a Shield waits while one is up);
 // - declines special-boss offers, never pauses, never mashes;
 // - takes a random card (its own seeded choice) whenever a perk draft opens.
@@ -76,13 +75,11 @@ function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
       const s = store();
       // Uses whatever is in the slots at once (a Shield waits while one is up).
       for (let slot = 0; slot < s.powerUpSlots.length; slot++) s.activatePowerUp(slot);
-      const orb = s.bossOrbs[0];
-      const powerUp = s.floatingTargets[0];
-      const aim = orb ? { type: 'bossOrb', id: orb.id }
-        : powerUp ? { type: 'powerUp', id: powerUp.id }
-          : null;
-      const r = s.journeyPress(t, aim);
+      const r = s.journeyPress(t);
       if (r.outcome === 'miss' && !r.shielded && r.livesRemaining <= 0) break;
+      const after = store();
+      if (after.bossOrbs[0]) after.journeyPress(t, { type: 'bossOrb', id: after.bossOrbs[0].id });
+      if (after.floatingTargets[0]) after.journeyPress(t, { type: 'powerUp', id: after.floatingTargets[0].id });
       // Drafting takes no game time (the run is frozen while it is open).
       while (store().perkDraft) {
         const { perkDraft } = store();

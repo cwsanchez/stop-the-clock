@@ -44,6 +44,14 @@ export function pressHandlers(onPress) {
       swallowTrailingClick(e.pointerId);
       onPress(e);
     },
+    // Don't take focus on a mouse/touch press. A focused button owns Space,
+    // which the browser fires as a click on keyup: a press that stayed (a
+    // power-up orb that missed or found the slots full) would then turn the
+    // player's next Space presses into late orb presses (misses) instead of
+    // HIT. Same reason as blurAfterPointerClick, which can't run here because
+    // the trailing click is swallowed. Tab focus and keyboard presses are
+    // unaffected.
+    onMouseDown: (e) => e.preventDefault(),
     onClick: (e) => {
       if (e.detail === 0) onPress(e);
     },
