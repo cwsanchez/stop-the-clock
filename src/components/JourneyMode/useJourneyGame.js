@@ -143,7 +143,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   // for the day it began).
   const handleStartDaily = useCallback(() => startRun(getDailyRun()), [startRun]);
 
-  // Every timed press: HIT, or a click on a boss orb (`aim`).
+  // Every press: HIT, or a click on a power-up / boss orb (`aim`).
   const press = useCallback((aim = null) => {
     if (!useJourneyStore.getState().journeyActive || isJourneyFrozen()) return null;
 
@@ -160,8 +160,9 @@ export default function useJourneyGame({ resetTimerLoop }) {
       playBossDefeat();
     }
 
-    // A second press in the same window is not judged again: no hit, no
-    // miss (an aimed one may still have taken its orb, above).
+    // Ignored press (same window, or an off-window orb click): no hit, no
+    // miss, and not recorded in accuracy stats (an aimed one may still have
+    // taken its orb, above).
     if (result.outcome === 'ignored') return result;
     // Accuracy stats only: recorded after judging, never read by it.
     useRunStatsStore.getState().record('journey', offsetEntry(result.offsetMs, result.outcome === 'hit'));
@@ -199,8 +200,8 @@ export default function useJourneyGame({ resetTimerLoop }) {
     press();
   }, [journeyActive, press]);
 
-  // A power-up orb is collected (into a free slot) by a press on :00, which
-  // is also that second's hit.
+  // A power-up orb can be collected into a free slot anytime; if tapped on
+  // :00 it is also that second's hit.
   const handleCollectTarget = useCallback((targetId) => {
     const result = press({ type: 'powerUp', id: targetId });
     if (result?.powerUp) playPowerUp();

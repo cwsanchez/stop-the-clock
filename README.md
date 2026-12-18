@@ -129,7 +129,7 @@ One seeded Journey run per day, the same for everyone. Open it with the **Daily 
 | After a streak ends / end screens | **Share** | Share the result card (or copy / download it) |
 | Journey start screen | **Play Daily** | Start today's Daily Challenge |
 
-Journey Mode also has **floating orbs** on the left/right edges. Tap one on `:00` to store its power-up in a free slot: that tap is also the second's hit. With both slots full the orb stays put. Orb bosses' orbs work the same way. A tap off `:00` is a miss.
+Journey Mode also has **floating orbs** on the left/right edges. Tap one anytime to store its power-up in a free slot (tapping on `:00` also counts as the second's hit; off `:00` is never a miss). With all slots full the orb stays put. Orb bosses' orbs work the same way — tap them anytime.
 
 ---
 
@@ -415,7 +415,7 @@ All gameplay constants live in a handful of files — no hunting required.
 | Journey tempo table | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` — window per tempo level: Easy 10 → 2 cs in 0.5 steps, Normal 5 → 2 cs in 0.2 steps, Insanity 0 |
 | Journey post-cap tempo | `src/game/judge.js` | `POST_CAP_STEP_CS` / `MIN_TOLERANCE_CS` — after the table, −0.2 cs per boss down to 0.5 cs (Easy and Normal; Insanity stays exact). Max level: Normal 23, Easy 24 |
 | Hit tiers (cosmetic) | `src/game/judge.js` | `HIT_TIERS` / `HIT_TIER_GREAT_FRACTION` — PERFECT = the target centisecond, GREAT = within half the window's reach, GOOD = the rest |
-| Power-up / boss orb window | — | The current Journey hit window: an orb tap is a HIT press |
+| Power-up / boss orb window | — | Clickable anytime (never a miss); tapping inside the hit window also counts as that second's hit |
 
 ### Multipliers & Scoring
 

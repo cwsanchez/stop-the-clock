@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import {
-  judgePress, classifyPress, getJourneyTolerance, getMaxTempoLevel, journeyScoreBreakdown, shouldDecay,
+  judgePress, getJourneyTolerance, getMaxTempoLevel, journeyScoreBreakdown, shouldDecay,
   JOURNEY_DIFFICULTIES, DEFAULT_JOURNEY_DIFFICULTY,
 } from '../game/judge';
 import {
@@ -119,7 +119,7 @@ export function getObjectiveBonus(progress) {
 function getBossObjectiveDesc(boss, requirement) {
   switch (boss.objective) {
     case 'chainHit': return `Chain ${requirement} hits!`;
-    case 'orbCollect': return `Click ${requirement} orbs on :00!`;
+    case 'orbCollect': return `Click ${requirement} orbs!`;
     default: return '';
   }
 }
@@ -219,16 +219,19 @@ const useJourneyStore = create((set, get) => ({
   },
 
   // Judges a press at game-clock time `pressMs` and applies it. Every press
-  // goes through here: the HIT button, and clicks on boss orbs and power-up
-  // orbs, which are HIT presses aimed at something. `aim` is null for HIT,
-  // { type: 'bossOrb', id } or { type: 'powerUp', id }.
+  // goes through here: the HIT button (`aim` = null), and clicks on boss orbs
+  // (`{ type: 'bossOrb', id }`) and power-up orbs (`{ type: 'powerUp', id }`).
   //
-  // An aimed press is judged like HIT and, if it lands in the window, also
-  // takes the orb. If this second's window was already a hit, an aimed press
-  // that is still inside the window takes the orb without a second hit.
+  // An aimed press (orb click) can take its orb at any clock time and is
+  // never a miss:
+  // - If it lands inside the hit window (and that window hasn't been judged
+  //   yet), it is also judged as that second's hit.
+  // - If the window was already judged, or the press is outside the window,
+  //   it still takes the orb with outcome 'ignored' (no hit, no miss, and
+  //   window bookkeeping is left untouched for the next HIT press).
   //
   // Returns the judgement plus what happened:
-  //   'ignored'  same window as the last judged press; no hit, no miss
+  //   'ignored'  not judged as a hit or miss (same window, or off-window orb)
   //   'miss'     also { shielded, livesRemaining } from journeyMiss()
   //   'hit'      a hit
   // and, for every outcome, { bossDefeated, specialBossDefeated } (the boss
@@ -256,14 +259,23 @@ const useJourneyStore = create((set, get) => ({
     });
 
     if (result.outcome === 'ignored') {
-      const inWindow = classifyPress(pressMs, toleranceCs, targetCs) !== 'miss';
-      if (aim && state.lastJudgedHit && inWindow) {
-        return { ...result, ...none, ...get().takeAim(aim) };
-      }
+      if (aim) return { ...result, ...none, ...get().takeAim(aim) };
       return { ...result, ...none };
     }
 
     if (result.outcome === 'miss') {
+      if (aim) {
+        const aimed = get().takeAim(aim);
+        return {
+          ...result,
+          outcome: 'ignored',
+          windowId: state.lastJudgedWindow,
+          multiplier: get().currentMultiplier,
+          perfectStreak: state.perfectStreak,
+          ...none,
+          ...aimed,
+        };
+      }
       set({ lastJudgedWindow: result.windowId, lastJudgedHit: false });
       // Second Chance: the first missed press of each mini-boss fight is
       // free (checked before the Shield, which stays up). Reported like a
@@ -312,8 +324,7 @@ const useJourneyStore = create((set, get) => ({
     return { ...result, bossDefeated, specialBossDefeated, took: aimed.took, powerUp: aimed.powerUp };
   },
 
-  // Applies an aimed press that was judged inside the window. Returns
-  // { took, bossDefeated, powerUp }.
+  // Applies an aimed press (orb click). Returns { took, bossDefeated, powerUp }.
   takeAim: (aim) => {
     const missed = { took: false, bossDefeated: null, powerUp: null };
     if (aim.type === 'bossOrb') {
@@ -325,8 +336,7 @@ const useJourneyStore = create((set, get) => ({
       return { ...missed, took: true, bossDefeated };
     }
     if (aim.type === 'powerUp') {
-      // Stored in the first free slot. With both slots full the orb stays
-      // put (the press is still that second's hit).
+      // Stored in the first free slot. With all slots full the orb stays put.
       const { floatingTargets, powerUpsCollected, bossPowerUpsCollected, powerUpSlots } = get();
       const target = floatingTargets.find((t) => t.id === aim.id);
       const slot = powerUpSlots.indexOf(null);

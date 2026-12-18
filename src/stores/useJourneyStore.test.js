@@ -153,21 +153,56 @@ describe('mini-boss defeat', () => {
 });
 
 const bucky = MINI_BOSSES.find((b) => b.id === 'bucky');
-function giveOrbBoss(requirement, orbIds) {
+const dragon = MINI_BOSSES.find((b) => b.id === 'dragon');
+function giveOrbBoss(requirement, orbIds, bossDef = bucky) {
   useJourneyStore.setState({
-    currentBoss: { ...bucky, requirement, objectiveDesc: '' },
+    currentBoss: { ...bossDef, requirement, objectiveDesc: '' },
     bossProgress: 0,
     bossOrbs: orbIds.map((id) => ({ id, x: 0, y: 0, spawnTime: wallNow, expiresAt: wallNow + 3000 })),
   });
 }
 
-describe('orb bosses need :00-timed clicks', () => {
-  test('an orb clicked off the window is a miss and stays on screen', () => {
+describe('orb bosses are clickable anytime (and on :00 also count as a hit)', () => {
+  test('an orb clicked off the window advances Bucky with no life lost and leaves HIT bookkeeping intact', () => {
+    store().journeyPress(1000); // perfect hit: multiplier 1.5, score 1, streak 1
     giveOrbBoss(4, [1]);
-    const r = store().journeyPress(1300, { type: 'bossOrb', id: 1 });
-    expect(r).toMatchObject({ outcome: 'miss', took: false });
+    const r = store().journeyPress(1600, { type: 'bossOrb', id: 1 });
+    expect(r).toMatchObject({ outcome: 'ignored', took: true, bossDefeated: null });
+    expect(store()).toMatchObject({
+      lives: 5,
+      bossProgress: 1,
+      totalHits: 1,
+      journeyScore: 1,
+      currentMultiplier: 1.5,
+      perfectStreak: 1,
+      hitsWithoutMiss: 1,
+      lastJudgedWindow: 2,
+      lastJudgedHit: true,
+    });
+    expect(store().bossOrbs).toHaveLength(0);
+    // Next real HIT on :00 (same window 4 as 1600) is still judged normally.
+    expect(store().journeyPress(2000).outcome).toBe('hit');
+    expect(store().totalHits).toBe(2);
+    // Plain HIT off :00 is still a miss.
+    expect(store().journeyPress(3400).outcome).toBe('miss');
     expect(store().lives).toBe(4);
-    expect(store().bossProgress).toBe(0);
+  });
+
+  test('an off-window orb click can defeat Bucky and Chrono Dragon and open a perk draft', () => {
+    giveOrbBoss(1, [7], dragon);
+    const r = store().journeyPress(1400, { type: 'bossOrb', id: 7 });
+    expect(r).toMatchObject({ outcome: 'ignored', took: true, bossDefeated: { id: 'dragon' } });
+    expect(store().bossesDefeated).toBe(1);
+    expect(store().lives).toBe(5);
+    expect(store().totalHits).toBe(0);
+    expect(store().perkDraft).not.toBeNull();
+  });
+
+  test('an off-window click on a missing boss orb does nothing', () => {
+    giveOrbBoss(4, [1]);
+    const r = store().journeyPress(1400, { type: 'bossOrb', id: 999 });
+    expect(r).toMatchObject({ outcome: 'ignored', took: false, bossDefeated: null });
+    expect(store()).toMatchObject({ lives: 5, bossProgress: 0, lastJudgedWindow: null });
     expect(store().bossOrbs).toHaveLength(1);
   });
 
@@ -186,16 +221,30 @@ describe('orb bosses need :00-timed clicks', () => {
     expect(r).toMatchObject({ outcome: 'ignored', took: true });
     expect(store().totalHits).toBe(1);
     expect(store().bossProgress).toBe(1);
-    // Later in that window but outside the hit window: nothing.
-    expect(store().journeyPress(3300, { type: 'bossOrb', id: 2 })).toMatchObject({ outcome: 'ignored', took: false });
-    expect(store().bossProgress).toBe(1);
+    // Later in that window and outside the hit window: still takes the orb, no miss, no second hit.
+    expect(store().journeyPress(3300, { type: 'bossOrb', id: 2 })).toMatchObject({ outcome: 'ignored', took: true });
+    expect(store().totalHits).toBe(1);
+    expect(store().bossProgress).toBe(2);
     expect(store().lives).toBe(5);
   });
 
-  test('after a miss, an orb in the same window cannot be taken', () => {
+  test('after a HIT miss, an orb in the same window can still be taken with no extra life lost', () => {
     giveOrbBoss(4, [1]);
     store().journeyPress(3300);
-    expect(store().journeyPress(3400, { type: 'bossOrb', id: 1 }).took).toBe(false);
+    expect(store().lives).toBe(4);
+    expect(store().journeyPress(3400, { type: 'bossOrb', id: 1 })).toMatchObject({ outcome: 'ignored', took: true });
+    expect(store().bossProgress).toBe(1);
+    expect(store().lives).toBe(4);
+  });
+
+  test('Second Chance perk is not spent by an off-window orb click', () => {
+    useJourneyStore.setState({ perks: { secondChance: 1 } });
+    giveOrbBoss(4, [1]);
+    expect(store().journeyPress(1400, { type: 'bossOrb', id: 1 })).toMatchObject({ outcome: 'ignored', took: true });
+    expect(store().secondChanceUsed).toBe(false);
+    // A real HIT miss still gets Second Chance.
+    expect(store().journeyPress(2400)).toMatchObject({ outcome: 'miss', shielded: true });
+    expect(store().secondChanceUsed).toBe(true);
   });
 });
 
@@ -267,7 +316,7 @@ describe('boss time limits', () => {
   });
 });
 
-describe('power-ups are collected by that second\'s hit', () => {
+describe('power-ups are collected anytime (and on :00 also count as a hit)', () => {
   const shieldOrb = (id) => ({
     id, powerUp: POWERUPS.find((p) => p.id === 'shield'), side: 'left', y: 30,
     spawnTime: wallNow, expiresAt: wallNow + 6000,
@@ -284,12 +333,39 @@ describe('power-ups are collected by that second\'s hit', () => {
     expect(store().floatingTargets).toHaveLength(0);
   });
 
-  test('a tap off :00 is a miss and leaves the orb', () => {
+  test('a tap off :00 collects the orb with no life lost and leaves HIT bookkeeping intact', () => {
+    store().journeyPress(1000); // perfect hit: multiplier 1.5, score 1, streak 1
     useJourneyStore.setState({ floatingTargets: [shieldOrb(1)] });
-    const r = store().journeyPress(1400, { type: 'powerUp', id: 1 });
-    expect(r).toMatchObject({ outcome: 'miss', took: false, powerUp: null });
+    const r = store().journeyPress(1600, { type: 'powerUp', id: 1 });
+    expect(r).toMatchObject({ outcome: 'ignored', took: true, powerUp: { id: 'shield' } });
+    expect(store()).toMatchObject({
+      lives: 5,
+      totalHits: 1,
+      journeyScore: 1,
+      currentMultiplier: 1.5,
+      perfectStreak: 1,
+      hitsWithoutMiss: 1,
+      powerUpsCollected: 1,
+      powerUpSlots: ['shield', null],
+      lastJudgedWindow: 2,
+      lastJudgedHit: true,
+    });
+    expect(store().floatingTargets).toHaveLength(0);
+    // Next real HIT on :00 (same window 4 as 1600) is still judged normally.
+    expect(store().journeyPress(2000).outcome).toBe('hit');
+    expect(store().totalHits).toBe(2);
+    // And a plain HIT off :00 after an off-window orb click is still a miss.
+    useJourneyStore.setState({ floatingTargets: [shieldOrb(2)] });
+    expect(store().journeyPress(2600, { type: 'powerUp', id: 2 })).toMatchObject({ outcome: 'ignored', took: true });
+    expect(store().journeyPress(2700).outcome).toBe('miss');
     expect(store().lives).toBe(4);
-    expect(store().floatingTargets).toHaveLength(1);
+  });
+
+  test('a tap off :00 on a nonexistent power-up orb does nothing', () => {
+    useJourneyStore.setState({ floatingTargets: [] });
+    const r = store().journeyPress(1400, { type: 'powerUp', id: 99 });
+    expect(r).toMatchObject({ outcome: 'ignored', took: false, powerUp: null });
+    expect(store()).toMatchObject({ lives: 5, totalHits: 0, powerUpsCollected: 0, lastJudgedWindow: null });
   });
 
   test('HIT then the orb in the same window: one hit, orb collected', () => {
@@ -300,12 +376,13 @@ describe('power-ups are collected by that second\'s hit', () => {
     expect(store().powerUpsCollected).toBe(1);
   });
 
-  test('collecting the target number of power-ups unlocks Phantom Lord', () => {
+  test('collecting the target number of power-ups (even off :00) unlocks Phantom Lord', () => {
     const target = OBJECTIVES.find((o) => o.id === 'powerUps').target;
     for (let i = 1; i <= target; i++) {
       useJourneyStore.setState({ floatingTargets: [shieldOrb(i)], powerUpSlots: [null, null] });
-      store().journeyPress(i * 1000, { type: 'powerUp', id: i });
+      store().journeyPress(i * 1000 + 400, { type: 'powerUp', id: i });
     }
+    expect(store().lives).toBe(5);
     expect(store().completedObjectives.powerUps).toBe(true);
     expect(store().pendingSpecialBosses).toContain('powerUps');
   });
@@ -323,6 +400,14 @@ describe('power-up inventory', () => {
     expect(r).toMatchObject({ outcome: 'hit', took: false, powerUp: null });
     expect(store().totalHits).toBe(1);
     expect(store().powerUpsCollected).toBe(0);
+    expect(store().floatingTargets).toHaveLength(1);
+  });
+
+  test(`with all ${POWERUP_SLOTS} slots full, an off-:00 tap leaves the orb and costs no life`, () => {
+    useJourneyStore.setState({ powerUpSlots: ['shield', 'doublePoints'], floatingTargets: [orb(1)] });
+    const r = store().journeyPress(1400, { type: 'powerUp', id: 1 });
+    expect(r).toMatchObject({ outcome: 'ignored', took: false, powerUp: null });
+    expect(store()).toMatchObject({ lives: 5, totalHits: 0, powerUpsCollected: 0, lastJudgedWindow: null });
     expect(store().floatingTargets).toHaveLength(1);
   });
 
@@ -585,6 +670,22 @@ describe('special bosses', () => {
     expect(r.specialBossDefeated).toMatchObject({ id: 'phantomLord' });
     expect(store().forceHalfSecond).toBe(false);
     expect(store().journeyPress(20000).outcome).toBe('hit');
+  });
+
+  test('during Phantom Lord, an orb click on .50 counts as a hit; off .50 still takes the orb with no miss', () => {
+    accept('powerUps');
+    useJourneyStore.setState({
+      floatingTargets: [
+        { id: 1, powerUp: POWERUPS[0], side: 'left', y: 30, spawnTime: wallNow, expiresAt: wallNow + 6000 },
+        { id: 2, powerUp: POWERUPS[1], side: 'right', y: 40, spawnTime: wallNow, expiresAt: wallNow + 6000 },
+      ],
+    });
+    // Off .50 (:00): takes the orb without a miss or advancing Phantom Lord.
+    expect(store().journeyPress(1000, { type: 'powerUp', id: 1 })).toMatchObject({ outcome: 'ignored', took: true });
+    expect(store()).toMatchObject({ lives: 5, specialBossProgress: 0, totalHits: 0 });
+    // On .50: takes the orb AND counts as that second's hit for Phantom Lord.
+    expect(store().journeyPress(1500, { type: 'powerUp', id: 2 })).toMatchObject({ outcome: 'hit', took: true });
+    expect(store()).toMatchObject({ lives: 5, specialBossProgress: 1, totalHits: 1 });
   });
 
   test('every special boss shows a goal from the constants', () => {

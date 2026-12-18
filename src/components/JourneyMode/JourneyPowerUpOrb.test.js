@@ -147,38 +147,69 @@ test('a mouse press on the 2× orb on :00 collects it: a hit, no miss, the clock
   expect(getElapsedNow()).toBe(1500);
 });
 
-test.each([
-  ['a missed press', { pressAt: 1400, livesAfter: 4 }],
-  ['a press with both slots full', { pressAt: 1000, livesAfter: 5, slots: ['shield', 'shield'] }],
-])('after %s on an orb (the orb stays), the next Space presses are HITs, not misses', (_name, { pressAt, livesAfter, slots }) => {
+test('a mouse press on a power-up orb off :00 collects it immediately with no life lost and no accuracy entry', () => {
+  const useRunStatsStore = require('../../stores/useRunStatsStore').default;
   beginJourney();
-  if (slots) act(() => useJourneyStore.setState({ powerUpSlots: slots }));
+  advanceClockTo(1400);
+  const orb = spawnOrb(1, 'doublePoints');
+
+  mousePress(orb);
+
+  expect(journey().powerUpSlots[0]).toBe('doublePoints');
+  expect(journey().floatingTargets).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: /2× points orb/i })).not.toBeInTheDocument();
+  expect(journey().totalHits).toBe(0);
+  expect(journey().lives).toBe(5);
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
+  expect(mockSounds.playPowerUp).toHaveBeenCalledTimes(1);
+  expect(useRunStatsStore.getState().offsets.journey).toEqual([]);
+
+  // Following Space HITs on :00 are judged normally, and plain HIT off :00 is still a miss.
+  advanceClockTo(2000);
+  pressSpace(90);
+  expect(journey().totalHits).toBe(1);
+  expect(journey().lives).toBe(5);
+
+  advanceClockTo(3400);
+  pressSpace(90);
+  expect(journey().lives).toBe(4);
+  expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['off :00', { pressAt: 1400, hitsAfter: 0 }],
+  ['on :00', { pressAt: 1000, hitsAfter: 1 }],
+])('after a press %s with both slots full (the orb stays), no life is lost and the next Space presses are HITs', (_name, { pressAt, hitsAfter }) => {
+  beginJourney();
+  act(() => useJourneyStore.setState({ powerUpSlots: ['shield', 'shield'] }));
   advanceClockTo(pressAt);
   const orb = spawnOrb(2, 'doublePoints');
 
   mousePress(orb);
   expect(orb).toBeInTheDocument(); // not collected
-  expect(journey().lives).toBe(livesAfter);
+  expect(journey().lives).toBe(5);
+  expect(journey().totalHits).toBe(hitsAfter);
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
   // The press didn't take focus, so Space still belongs to HIT.
   expect(document.activeElement).not.toBe(orb);
 
-  const hits = journey().totalHits;
   for (const ms of [2000, 3000, 4000]) {
     advanceClockTo(ms);
     pressSpace(90); // judged on keydown (:00), not on keyup (.09, a miss)
   }
-  expect(journey().totalHits).toBe(hits + 3);
-  expect(journey().lives).toBe(livesAfter);
+  expect(journey().totalHits).toBe(hitsAfter + 3);
+  expect(journey().lives).toBe(5);
 
-  // And the orb can still be collected on :00.
-  if (slots) act(() => useJourneyStore.setState({ powerUpSlots: [null, null] }));
-  advanceClockTo(5000);
+  // Once a slot frees up, the orb can be collected anytime.
+  act(() => useJourneyStore.setState({ powerUpSlots: [null, null] }));
+  advanceClockTo(4400);
   mousePress(orb);
   expect(journey().powerUpSlots[0]).toBe('doublePoints');
-  expect(journey().lives).toBe(livesAfter);
+  expect(journey().lives).toBe(5);
 });
 
-test('a mouse press on a boss orb does not take focus either', () => {
+test('a mouse press on a boss orb off :00 advances progress with no life lost and does not take focus', () => {
+  const useRunStatsStore = require('../../stores/useRunStatsStore').default;
   beginJourney();
   advanceClockTo(1400);
   const bucky = MINI_BOSSES.find((b) => b.id === 'bucky');
@@ -191,12 +222,30 @@ test('a mouse press on a boss orb does not take focus either', () => {
   }));
   const orb = screen.getByRole('button', { name: /boss orb/i });
 
-  mousePress(orb); // off :00: a miss, the orb stays
-  expect(orb).toBeInTheDocument();
+  mousePress(orb);
+  expect(orb).not.toBeInTheDocument();
+  expect(journey().bossProgress).toBe(1);
+  expect(journey().lives).toBe(5);
+  expect(journey().totalHits).toBe(0);
   expect(document.activeElement).not.toBe(orb);
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
+  expect(useRunStatsStore.getState().offsets.journey).toEqual([]);
 
   advanceClockTo(2000);
   pressSpace(90);
   expect(journey().totalHits).toBe(1);
-  expect(journey().lives).toBe(4); // only the missed orb press cost a life
+  expect(journey().lives).toBe(5);
+});
+
+test('orb clicks do nothing while the run is paused', () => {
+  beginJourney();
+  advanceClockTo(1400);
+  const orb = spawnOrb(4, 'doublePoints');
+  fireEvent.keyDown(window, { key: 'p' });
+  expect(journey().pausedAt).not.toBeNull();
+
+  mousePress(orb);
+  expect(journey().powerUpSlots).toEqual([null, null]);
+  expect(journey().floatingTargets).toHaveLength(1);
+  expect(journey().lives).toBe(5);
 });

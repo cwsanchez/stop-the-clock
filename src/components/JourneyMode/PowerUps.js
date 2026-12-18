@@ -21,7 +21,7 @@ export function PowerUpSlots({ slots, onUse }) {
             disabled={!p}
             onClick={(e) => { blurAfterPointerClick(e); onUse(i); }}
             aria-label={p ? `Use ${p.name} (key ${key})` : `Power-up slot ${key} (empty)`}
-            title={p ? `${p.name}: press ${key}` : 'Collect an orb on :00 to fill'}
+            title={p ? `${p.name}: press ${key}` : 'Tap an orb anytime to fill'}
             className="relative flex items-center justify-center w-11 h-11 rounded-xl border text-xl whitespace-nowrap transition-colors disabled:cursor-default"
             style={p
               ? { background: `${p.color}20`, borderColor: `${p.color}70` }
@@ -72,8 +72,8 @@ export function PowerUpIndicator({ powerUpId, endMs, frozen = false }) {
 }
 
 /* ─── Floating Target ─── */
-// Collected only by a press on :00 (the store removes it then); a press off
-// :00 is a miss and leaves it where it is.
+// Collected anytime into a free slot (tapping on :00 also counts as that
+// second's hit). With all slots full it stays put and is never a miss.
 export function FloatingTarget({ target, onCollect }) {
   return (
     <button

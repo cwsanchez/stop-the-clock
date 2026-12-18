@@ -136,7 +136,8 @@ test('an orb boss celebrates on the defeating :00 orb click', () => {
   expect(confetti).toHaveBeenCalled();
 });
 
-test('an orb clicked off :00 does not count and costs a life', () => {
+test('an orb boss celebrates and freezes for the perk draft on an off-:00 defeating orb click, with no life lost or accuracy miss', () => {
+  const useRunStatsStore = require('../../stores/useRunStatsStore').default;
   beginJourney();
   advanceClockTo(2400);
   setBoss(boss('bucky'), 1, {
@@ -144,10 +145,16 @@ test('an orb clicked off :00 does not count and costs a life', () => {
     lastBossOrbSpawnTime: Date.now(),
   });
   fireEvent.click(screen.getByRole('button', { name: /boss orb/i }));
-  expect(journey().bossesDefeated).toBe(0);
-  expect(journey().lives).toBe(4);
-  expect(mockSounds.playLifeLost).toHaveBeenCalledTimes(1);
-  expect(screen.getByTestId('life-lost-flash')).toBeInTheDocument();
+  expect(journey().bossesDefeated).toBe(1);
+  expect(journey().lives).toBe(5);
+  expect(journey().totalHits).toBe(0);
+  expect(journey().perkDraft).not.toBeNull();
+  expect(journey().pausedAt).not.toBeNull();
+  expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
+  expect(confetti).toHaveBeenCalled();
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('life-lost-flash')).not.toBeInTheDocument();
+  expect(useRunStatsStore.getState().offsets.journey).toEqual([]);
 });
 
 test('a boss that runs out of time escapes with a flash and a sound', () => {
