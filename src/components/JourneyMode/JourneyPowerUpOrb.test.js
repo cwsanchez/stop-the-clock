@@ -1,0 +1,202 @@
+import { render, screen, fireEvent, act } from '@testing-library/react';
+
+jest.mock('canvas-confetti', () => jest.fn());
+jest.mock('../../hooks/useSound', () => {
+  const mockSounds = {};
+  ['playSuccess', 'playFail', 'playNewBest', 'playFeverHit', 'playFeverPerfect',
+    'playMultiplierChime', 'playFeverEnd', 'playLifeLost', 'playBossDefeat',
+    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape'].forEach((name) => { mockSounds[name] = jest.fn(); });
+  return { __esModule: true, default: () => mockSounds, mockSounds };
+});
+
+// Power-up orbs pressed with a real mouse / finger, the way a browser does
+// it. Regression: a press on an orb used to leave focus on the orb, so the
+// player's next Space presses went to the orb (fired by the browser on
+// keyup, i.e. late) instead of HIT: misses, and the orb never collected.
+const originalEnv = process.env;
+let App;
+let useGameStore;
+let useTimerStore;
+let timerClock;
+let getElapsedNow;
+let useJourneyStore;
+let POWERUPS;
+let MINI_BOSSES;
+let mockSounds;
+let RULES_SEEN_KEY;
+
+beforeAll(() => {
+  process.env = { ...originalEnv };
+  delete process.env.REACT_APP_SUPABASE_URL;
+  delete process.env.REACT_APP_SUPABASE_ANON_KEY;
+  if (!window.PointerEvent) {
+    window.PointerEvent = class PointerEvent extends MouseEvent {
+      constructor(type, init = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 0;
+      }
+    };
+  }
+  App = require('../App/App').default;
+  useGameStore = require('../../stores/useGameStore').default;
+  ({ default: useTimerStore, timerClock, getElapsedNow } = require('../../stores/useTimerStore'));
+  ({ default: useJourneyStore, POWERUPS, MINI_BOSSES } = require('../../stores/useJourneyStore'));
+  ({ mockSounds } = require('../../hooks/useSound'));
+  ({ RULES_SEEN_KEY } = require('../../lib/rulesSeen'));
+});
+
+afterAll(() => {
+  process.env = originalEnv;
+});
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+  localStorage.clear();
+  localStorage.setItem(RULES_SEEN_KEY, JSON.stringify({
+    classic: true, weenie: true, fever: true, journey: true,
+  }));
+  timerClock.startTime = null;
+  timerClock.baseElapsed = 0;
+  useTimerStore.getState().resetTimer();
+  useGameStore.getState().setMode('journey');
+  useJourneyStore.getState().resetJourney();
+  useJourneyStore.getState().setDifficulty('normal'); // ±5 cs window
+});
+
+afterEach(() => {
+  act(() => useJourneyStore.getState().resetJourney());
+  jest.useRealTimers();
+});
+
+const advance = (ms) => act(() => { jest.advanceTimersByTime(ms); });
+const journey = () => useJourneyStore.getState();
+
+function beginJourney() {
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: /begin journey/i }));
+  advance(50);
+  expect(journey().journeyActive).toBe(true);
+  act(() => useJourneyStore.setState({ nextPowerUpAt: 0 })); // no random orbs
+}
+
+function advanceClockTo(ms) {
+  advance(ms - getElapsedNow());
+  expect(getElapsedNow()).toBe(ms);
+}
+
+const powerUp = (id) => POWERUPS.find((p) => p.id === id);
+
+function spawnOrb(id, powerUpId = 'doublePoints', side = 'right') {
+  act(() => useJourneyStore.setState({
+    floatingTargets: [{
+      id, powerUp: powerUp(powerUpId), side, y: 40, spawnTime: Date.now(), expiresAt: Date.now() + 6000,
+    }],
+  }));
+  return screen.getByRole('button', { name: `${powerUp(powerUpId).name} orb` });
+}
+
+// jsdom marks every event a script dispatches as untrusted, and
+// pressHandlers ignores untrusted pointerdowns (framer-motion's synthetic
+// ones). Dispatch through jsdom's internals so it counts as a real press.
+const jsdomImpl = (o) => o[Object.getOwnPropertySymbols(o).find((s) => s.description === 'impl')];
+function trusted(target, event) {
+  jsdomImpl(event).isTrusted = true;
+  act(() => { jsdomImpl(target)._dispatch(jsdomImpl(event)); });
+}
+
+// A mouse press as Chrome does it: pointerdown, then mousedown, whose
+// default action focuses the button (jsdom doesn't, so do it here), then
+// pointerup and the click.
+function mousePress(el) {
+  trusted(el, new window.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 1 }));
+  if (el.isConnected && fireEvent.mouseDown(el)) act(() => el.focus());
+  const target = el.isConnected ? el : document.body;
+  trusted(target, new window.PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, pointerId: 1 }));
+  fireEvent.mouseUp(target);
+  fireEvent.click(target, { detail: 1 });
+}
+
+// Space held for `holdMs`, as Chrome does it: if nothing took the keydown
+// and a button has focus, the browser clicks that button on keyup.
+function pressSpace(holdMs = 90) {
+  const notPrevented = fireEvent.keyDown(document.activeElement, { key: ' ' });
+  advance(holdMs);
+  const focused = document.activeElement;
+  fireEvent.keyUp(focused, { key: ' ' });
+  if (notPrevented && focused.tagName === 'BUTTON') fireEvent.click(focused, { detail: 0 });
+}
+
+test('a mouse press on the 2× orb on :00 collects it: a hit, no miss, the clock keeps running', () => {
+  beginJourney();
+  advanceClockTo(1000);
+  const orb = spawnOrb(1, 'doublePoints');
+
+  mousePress(orb);
+
+  expect(journey().powerUpSlots[0]).toBe('doublePoints');
+  expect(journey().floatingTargets).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: /2× points orb/i })).not.toBeInTheDocument();
+  expect(journey().totalHits).toBe(1);
+  expect(journey().lives).toBe(5);
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
+  expect(mockSounds.playPowerUp).toHaveBeenCalledTimes(1);
+  // The clock never stops in Journey.
+  expect(useTimerStore.getState().running).toBe(true);
+  advance(500);
+  expect(getElapsedNow()).toBe(1500);
+});
+
+test.each([
+  ['a missed press', { pressAt: 1400, livesAfter: 4 }],
+  ['a press with both slots full', { pressAt: 1000, livesAfter: 5, slots: ['shield', 'shield'] }],
+])('after %s on an orb (the orb stays), the next Space presses are HITs, not misses', (_name, { pressAt, livesAfter, slots }) => {
+  beginJourney();
+  if (slots) act(() => useJourneyStore.setState({ powerUpSlots: slots }));
+  advanceClockTo(pressAt);
+  const orb = spawnOrb(2, 'doublePoints');
+
+  mousePress(orb);
+  expect(orb).toBeInTheDocument(); // not collected
+  expect(journey().lives).toBe(livesAfter);
+  // The press didn't take focus, so Space still belongs to HIT.
+  expect(document.activeElement).not.toBe(orb);
+
+  const hits = journey().totalHits;
+  for (const ms of [2000, 3000, 4000]) {
+    advanceClockTo(ms);
+    pressSpace(90); // judged on keydown (:00), not on keyup (.09, a miss)
+  }
+  expect(journey().totalHits).toBe(hits + 3);
+  expect(journey().lives).toBe(livesAfter);
+
+  // And the orb can still be collected on :00.
+  if (slots) act(() => useJourneyStore.setState({ powerUpSlots: [null, null] }));
+  advanceClockTo(5000);
+  mousePress(orb);
+  expect(journey().powerUpSlots[0]).toBe('doublePoints');
+  expect(journey().lives).toBe(livesAfter);
+});
+
+test('a mouse press on a boss orb does not take focus either', () => {
+  beginJourney();
+  advanceClockTo(1400);
+  const bucky = MINI_BOSSES.find((b) => b.id === 'bucky');
+  act(() => useJourneyStore.setState({
+    currentBoss: { ...bucky, requirement: 3, objectiveDesc: '', timeLimitMs: 60000 },
+    bossDeadline: Date.now() + 60000,
+    bossProgress: 0,
+    bossOrbs: [{ id: 3, x: 50, y: 50, spawnTime: Date.now(), expiresAt: Date.now() + 3000 }],
+    lastBossOrbSpawnTime: Date.now(),
+  }));
+  const orb = screen.getByRole('button', { name: /boss orb/i });
+
+  mousePress(orb); // off :00: a miss, the orb stays
+  expect(orb).toBeInTheDocument();
+  expect(document.activeElement).not.toBe(orb);
+
+  advanceClockTo(2000);
+  pressSpace(90);
+  expect(journey().totalHits).toBe(1);
+  expect(journey().lives).toBe(4); // only the missed orb press cost a life
+});
