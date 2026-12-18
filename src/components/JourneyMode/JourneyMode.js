@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useRef } from 'react';
 import { Zap } from 'lucide-react';
 import useJourneyStore, { POWERUPS } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
@@ -9,9 +9,11 @@ import DifficultySelect from './DifficultySelect';
 import SpecialBossOfferModal from './SpecialBossOfferModal';
 import PerkDraftModal from './PerkDraftModal';
 import useJourneyGame from './useJourneyGame';
+import JourneyStageCanvas from './JourneyStageCanvas';
+import { emitStageFx } from './stageFx';
 import { PauseControls, PauseDialog, EndRunConfirm, RestartConfirm, QuickRestartButton } from './PauseOverlay';
 import {
-  JourneyBackground, LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
+  LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
   JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD, HitTierLabel, PerkBadges,
 } from './JourneyHud';
 import { PowerUpIndicator, FloatingTarget, PowerUpSlots } from './PowerUps';
@@ -20,14 +22,55 @@ import {
   PhantomTargetBanner, ReaperOrb, BossEscapedBanner, SpecialBossGoal, BossSlot,
 } from './BossVisuals';
 
+// Measures an element's center in canvas-relative CSS coordinates inside the
+// Journey card (falling back to normalized coords when rects are zero in tests).
+function measureCenterInCard(cardEl, selector, fallbackNorm) {
+  if (!cardEl) return { x: fallbackNorm.nx * 400, y: fallbackNorm.ny * 500 };
+  const cardRect = cardEl.getBoundingClientRect();
+  const el = selector ? cardEl.querySelector(selector) : null;
+  if (el && cardRect.width > 0 && cardRect.height > 0) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0) {
+      return {
+        x: r.left - cardRect.left + r.width / 2,
+        y: r.top - cardRect.top + r.height / 2,
+      };
+    }
+  }
+  const w = cardRect.width || 400;
+  const h = cardRect.height || 500;
+  return { x: fallbackNorm.nx * w, y: fallbackNorm.ny * h };
+}
+
+// Energy border glow for the HIT! button scaling cleanly with multiplier (CSS only).
+function hitButtonEnergyStyle(multiplier) {
+  const intensity = Math.min(Math.max((multiplier - 1) / 4, 0), 1);
+  if (intensity <= 0) return undefined;
+  const glowColor = multiplier >= 4
+    ? `rgba(232,121,249,${0.32 + intensity * 0.28})`
+    : multiplier >= 3
+      ? `rgba(192,132,252,${0.28 + intensity * 0.25})`
+      : `rgba(168,85,247,${0.2 + intensity * 0.22})`;
+  const borderColor = multiplier >= 4
+    ? 'rgba(232,121,249,0.75)'
+    : multiplier >= 3
+      ? 'rgba(192,132,252,0.7)'
+      : 'rgba(168,85,247,0.6)';
+  return {
+    borderColor,
+    boxShadow: `0 0 ${12 + Math.round(intensity * 20)}px ${glowColor}, inset 0 0 ${6 + Math.round(intensity * 10)}px ${glowColor}`,
+  };
+}
+
 /* ═══════════════════════════════════════════
    MAIN JOURNEY MODE COMPONENT
    Layout only: game rules live in useJourneyStore, timers and input in
    useJourneyGame, and the pieces of the screen in the files above.
    ═══════════════════════════════════════════ */
 export default function JourneyMode({ onSubmit, resetTimerLoop }) {
+  const cardRef = useRef(null);
   const {
-    lives, journeyActive, journeyEnded, currentMultiplier,
+    lives, journeyActive, journeyEnded, currentMultiplier, perfectStreak,
     currentBoss, bossProgress, bossesDefeated,
     bossDefeatedAnimation, floatingTargets, powerUpSlots, powerUpEndsAt,
     journeyScore, totalHits, difficultySelected,
@@ -46,6 +89,69 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     requestRestart, cancelRestart, confirmRestart, restartNow,
     acceptOffer, declineOffer, pickPerk,
   } = useJourneyGame({ resetTimerLoop });
+
+  // Capture each orb's position BEFORE calling the store handler (which removes
+  // the orb from the DOM on click). Ignored clicks (frozen / slots full) do not pop.
+  const onCollectTarget = useCallback((targetId) => {
+    const target = useJourneyStore.getState().floatingTargets.find((t) => t.id === targetId);
+    const fallback = { nx: target?.side === 'left' ? 0.1 : 0.9, ny: (target?.y ?? 45) / 100 };
+    const pos = measureCenterInCard(cardRef.current, `[data-powerup-orb="${targetId}"]`, fallback);
+    const dest = measureCenterInCard(cardRef.current, '[data-testid="powerup-slots"]', { nx: 0.86, ny: 0.16 });
+    const result = handleCollectTarget(targetId);
+    if (result?.took) {
+      emitStageFx({
+        type: 'orbCollect',
+        channel: 'journey',
+        x: pos.x,
+        y: pos.y,
+        targetX: dest.x,
+        targetY: dest.y,
+        color: target?.powerUp?.color || '#a855f7',
+        targetKind: 'powerUp',
+      });
+    }
+  }, [handleCollectTarget]);
+
+  const onClickBossOrb = useCallback((orbId) => {
+    const { bossOrbs: orbs, currentBoss: boss } = useJourneyStore.getState();
+    const orb = orbs.find((o) => o.id === orbId);
+    const fallback = { nx: (orb?.x ?? 50) / 100, ny: (orb?.y ?? 45) / 100 };
+    const pos = measureCenterInCard(cardRef.current, `[data-boss-orb="${orbId}"]`, fallback);
+    const dest = measureCenterInCard(cardRef.current, '[data-testid="boss-slot"]', { nx: 0.5, ny: 0.22 });
+    const result = handleClickBossOrb(orbId);
+    if (result?.took) {
+      emitStageFx({
+        type: 'orbCollect',
+        channel: 'journey',
+        x: pos.x,
+        y: pos.y,
+        targetX: dest.x,
+        targetY: dest.y,
+        color: boss?.color || '#10b981',
+        targetKind: 'boss',
+      });
+    }
+  }, [handleClickBossOrb]);
+
+  const onClickReaperOrb = useCallback((orbId) => {
+    const orb = useJourneyStore.getState().reaperOrbs.find((o) => o.id === orbId);
+    const fallback = { nx: (orb?.x ?? 50) / 100, ny: (orb?.y ?? 45) / 100 };
+    const pos = measureCenterInCard(cardRef.current, `[data-reaper-orb="${orbId}"]`, fallback);
+    const dest = measureCenterInCard(cardRef.current, '[data-testid="boss-slot"]', { nx: 0.5, ny: 0.22 });
+    const destroyed = handleClickReaperOrb(orbId);
+    if (destroyed) {
+      emitStageFx({
+        type: 'orbCollect',
+        channel: 'journey',
+        x: pos.x,
+        y: pos.y,
+        targetX: dest.x,
+        targetY: dest.y,
+        color: '#f87171',
+        targetKind: 'boss',
+      });
+    }
+  }, [handleClickReaperOrb]);
 
   if (!difficultySelected) {
     return (
@@ -66,6 +172,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
 
   return (
     <div
+      ref={cardRef}
       className="relative w-full border rounded-3xl p-6 sm:p-10 backdrop-blur-sm bg-purple-950/10 border-purple-500/10 min-h-[500px] overflow-hidden"
       style={
         journeyActive && currentMultiplier >= 3
@@ -73,9 +180,13 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
           : {}
       }
     >
-      <JourneyBackground
+      <JourneyStageCanvas
         multiplier={currentMultiplier}
+        tempoLevel={tempoLevel}
+        forceHalfSecond={forceHalfSecond}
+        frozen={frozen}
         active={journeyActive}
+        perfectStreak={perfectStreak}
       />
 
       <ShieldFlash show={shieldFlash} />
@@ -127,7 +238,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
 
       {/* Floating Targets */}
       {floatingTargets.map(t => (
-        <FloatingTarget key={t.id} target={t} onCollect={handleCollectTarget} />
+        <FloatingTarget key={t.id} target={t} onCollect={onCollectTarget} frozen={frozen} />
       ))}
 
       {/* Boss Orbs (orbCollect bosses) */}
@@ -137,13 +248,14 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
           orb={o}
           bossColor={currentBoss.color}
           lifespan={currentBoss.orbLifespan || 3000}
-          onClick={handleClickBossOrb}
+          onClick={onClickBossOrb}
+          frozen={frozen}
         />
       ))}
 
       {/* Reaper Orbs (Soul Reaper special boss) */}
       {currentSpecialBoss?.id === 'soulReaper' && reaperOrbs.map(o => (
-        <ReaperOrb key={o.id} orb={o} onClick={handleClickReaperOrb} />
+        <ReaperOrb key={o.id} orb={o} onClick={onClickReaperOrb} frozen={frozen} />
       ))}
 
       {/* Center: Timer + Message + Controls */}
@@ -174,6 +286,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
               {...pressHandlers(handleHit)}
               data-primary-action=""
               className="flex items-center gap-2 px-8 py-4 text-base rounded-2xl border font-mono uppercase tracking-wider text-purple-300 bg-purple-500/20 border-purple-500/50 hover:bg-purple-500/30 hover:shadow-[0_0_25px_rgba(168,85,247,0.4)] hover:scale-105 active:scale-95 transition-all"
+              style={hitButtonEnergyStyle(currentMultiplier)}
             >
               <Zap size={22} />
               HIT!

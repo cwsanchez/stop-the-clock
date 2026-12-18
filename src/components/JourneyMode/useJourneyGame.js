@@ -9,8 +9,10 @@ import { prefersReducedMotion } from '../../utils/motion';
 import useJourneyPause, { freezeJourney, isJourneyFrozen, TYPING } from './useJourneyPause';
 import useRunStatsStore from '../../stores/useRunStatsStore';
 import { offsetEntry } from '../../game/accuracy';
+import { perfectChainPoints } from '../../game/perks';
 import { getDailyRun } from '../../game/daily';
 import { recordDailyScore } from '../../lib/dailyBest';
+import { emitStageFx } from './stageFx';
 
 // Journey's timers and input wiring: the 250 ms game loop (the store's
 // tick(), which also spawns bosses and power-ups), the handlers for HIT,
@@ -56,6 +58,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   // reduced motion: the sound only, no flash or shake.
   const flashShieldBreak = useCallback(() => {
     playShieldBreak();
+    emitStageFx({ type: 'shieldBroken', channel: 'journey' });
     if (prefersReducedMotion()) return;
     setShieldFlash(true);
     setTimeout(() => setShieldFlash(false), 500);
@@ -63,6 +66,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
 
   const flashLifeLost = useCallback(() => {
     playLifeLost();
+    emitStageFx({ type: 'lifeLost', channel: 'journey' });
     setHitFeedback(null);
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(40);
     if (prefersReducedMotion()) return;
@@ -179,10 +183,22 @@ export default function useJourneyGame({ resetTimerLoop }) {
       return result;
     }
 
-    const { tier, offsetMs, perfectStreak, multiplier: newMultiplier, oldMultiplier } = result;
+    const { tier, offsetMs, perfectStreak, points, multiplier: newMultiplier, oldMultiplier } = result;
+    const chainBonus = perfectChainPoints(useJourneyStore.getState().perks, perfectStreak);
+    const totalPoints = (points || 0) + chainBonus;
+    const boostedPoints = totalPoints > oldMultiplier ? totalPoints : null;
+
     playHitTier(tier, perfectStreak);
+    emitStageFx({ type: 'hit', channel: 'journey', tier, perfectStreak });
     const motion = !prefersReducedMotion();
-    setHitFeedback((prev) => ({ n: (prev?.n || 0) + 1, tier, offsetMs, motion }));
+    setHitFeedback((prev) => ({
+      n: (prev?.n || 0) + 1,
+      tier,
+      offsetMs,
+      perfectStreak,
+      boostedPoints,
+      motion,
+    }));
 
     if (newMultiplier > oldMultiplier) {
       if (motion) setMultiplierBumps((n) => n + 1);
@@ -205,6 +221,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const handleCollectTarget = useCallback((targetId) => {
     const result = press({ type: 'powerUp', id: targetId });
     if (result?.powerUp) playPowerUp();
+    return result;
   }, [press, playPowerUp]);
 
   // Using a slot is not a press: no judging, no hit, no miss.
@@ -231,17 +248,22 @@ export default function useJourneyGame({ resetTimerLoop }) {
   }, [journeyActive, handleUsePowerUp]);
 
   const handleClickBossOrb = useCallback((orbId) => {
-    press({ type: 'bossOrb', id: orbId });
+    return press({ type: 'bossOrb', id: orbId });
   }, [press]);
 
   const handleClickReaperOrb = useCallback((orbId) => {
-    if (!useJourneyStore.getState().journeyActive || isJourneyFrozen()) return;
+    const state = useJourneyStore.getState();
+    if (!state.journeyActive || isJourneyFrozen()) return false;
+    const hadOrb = state.currentSpecialBoss?.id === 'soulReaper'
+      && state.reaperOrbs.some((o) => o.id === orbId);
+    if (!hadOrb) return false;
     const defeated = clickReaperOrb(orbId);
     if (useJourneyStore.getState().perkDraft) freezeJourney();
     if (defeated) {
       fireBossDefeatConfetti(defeated.color || '#f87171');
       playBossDefeat();
     }
+    return true;
   }, [clickReaperOrb, playBossDefeat]);
 
   // End Run: finish now, through the same path as losing the last life, so

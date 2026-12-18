@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { fireConfetti as confetti } from '../../utils/motion';
-import { SPECIAL_BOSS_POINT_FACTOR } from '../../stores/useJourneyStore';
+import { REAPER_ORB_LIFESPAN_MS, SPECIAL_BOSS_POINT_FACTOR } from '../../stores/useJourneyStore';
 import { pressHandlers } from '../../utils/pressHandlers';
+import OrbExpiryRing from './OrbExpiryRing';
 
 // Milliseconds left until `endMs` (a Date.now() time), refreshed every
 // 250 ms. Frozen (paused): holds the last value; endMs moves on when play
@@ -34,7 +35,7 @@ export function fireBossDefeatConfetti(color) {
 }
 
 /* ─── Boss Orb (for orbCollect bosses) ─── */
-export function BossOrb({ orb, bossColor, lifespan, onClick }) {
+export function BossOrb({ orb, bossColor, lifespan, onClick, frozen = false }) {
   const elapsed = Date.now() - orb.spawnTime;
   const fadeStart = lifespan * 0.6;
   const startOpacity = elapsed > fadeStart ? Math.max(1 - (elapsed - fadeStart) / (lifespan - fadeStart), 0.2) : 1;
@@ -42,6 +43,7 @@ export function BossOrb({ orb, bossColor, lifespan, onClick }) {
   return (
     <button
       type="button"
+      data-boss-orb={orb.id}
       {...pressHandlers((e) => {
         e?.stopPropagation?.();
         onClick(orb.id);
@@ -53,6 +55,12 @@ export function BossOrb({ orb, bossColor, lifespan, onClick }) {
         top: `${orb.y}%`,
       }}
     >
+      <OrbExpiryRing
+        durationMs={lifespan || 3000}
+        spawnTime={orb.spawnTime}
+        color={bossColor}
+        frozen={frozen}
+      />
       <motion.div
         initial={{ opacity: 0, scale: 0 }}
         animate={{ opacity: startOpacity, scale: 1 }}
@@ -323,10 +331,15 @@ export function PhantomTargetBanner() {
 }
 
 /* ─── Reaper Orb (Soul Reaper special boss) ─── */
-export function ReaperOrb({ orb: o, onClick: handleClickReaperOrb }) {
+export function ReaperOrb({ orb: o, onClick: handleClickReaperOrb, frozen = false }) {
+  const durationMs = o.expiresAt && o.spawnTime
+    ? Math.max(100, o.expiresAt - o.spawnTime)
+    : REAPER_ORB_LIFESPAN_MS;
+
   return (
     <button
       type="button"
+      data-reaper-orb={o.id}
       {...pressHandlers((e) => {
         e?.stopPropagation?.();
         handleClickReaperOrb(o.id);
@@ -338,6 +351,12 @@ export function ReaperOrb({ orb: o, onClick: handleClickReaperOrb }) {
         top: `${o.y}%`,
       }}
     >
+      <OrbExpiryRing
+        durationMs={durationMs}
+        spawnTime={o.spawnTime}
+        color="#f87171"
+        frozen={frozen}
+      />
       <motion.div
         initial={{ opacity: 0, scale: 0 }}
         animate={{ opacity: 1, scale: 1 }}

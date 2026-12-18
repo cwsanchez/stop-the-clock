@@ -431,3 +431,46 @@ test('clicking the HIT! button off :00 is still a miss, and Space on :00 still h
   expect(journey().totalHits).toBe(1);
   expect(journey().lives).toBe(4);
 });
+
+test('reactive stage canvas stays pointer-events-none at z-0 and orb expiry rings keep pointer-events-none and pause when frozen', () => {
+  beginJourney();
+  const canvas = screen.getByTestId('journey-stage-canvas');
+  expect(canvas).toHaveClass('pointer-events-none', 'z-0');
+  expect(canvas).toHaveAttribute('aria-hidden', 'true');
+
+  // Spawn an orb that mounted 1500 ms after spawnTime to verify negative animation-delay.
+  const spawnedAt = Date.now() - 1500;
+  act(() => useJourneyStore.setState({
+    floatingTargets: [{
+      id: 40,
+      powerUp: powerUp('doublePoints'),
+      side: 'right',
+      y: 40,
+      spawnTime: spawnedAt,
+      expiresAt: spawnedAt + 6000,
+    }],
+  }));
+
+  const orbBtn = screen.getByRole('button', { name: /2× points orb/i });
+  const ringSvg = orbBtn.querySelector('[data-testid="orb-expiry-ring"]');
+  expect(ringSvg).toBeInTheDocument();
+  expect(ringSvg).toHaveAttribute('aria-hidden', 'true');
+  expect(ringSvg).toHaveClass('pointer-events-none');
+
+  const circles = Array.from(ringSvg.querySelectorAll('circle'));
+  expect(circles.length).toBeGreaterThanOrEqual(1);
+  for (const circle of circles) {
+    expect(circle).toHaveClass('pointer-events-none');
+  }
+
+  const animatedCircle = circles.find((c) => c.style.animationName === 'orb-expiry-ring');
+  expect(animatedCircle).toBeDefined();
+  expect(animatedCircle.style.animationDuration).toBe('6000ms');
+  expect(animatedCircle.style.animationDelay).toBe('-1500ms');
+  expect(animatedCircle.style.animationPlayState).toBe('running');
+
+  // Freezing the run pauses the expiry ring animation cleanly.
+  fireEvent.keyDown(window, { key: 'p' });
+  expect(journey().pausedAt).not.toBeNull();
+  expect(animatedCircle.style.animationPlayState).toBe('paused');
+});
