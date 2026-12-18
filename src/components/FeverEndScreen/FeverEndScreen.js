@@ -12,6 +12,7 @@ export default function FeverEndScreen() {
     totalSeconds,
     feverFinalScore,
     feverEfficiency,
+    feverRunDifficulty,
     personalBest,
   } = useGameStore();
   const entries = useRunStatsStore((s) => s.offsets.fever);
@@ -19,6 +20,7 @@ export default function FeverEndScreen() {
   const efficiencyPct = (feverEfficiency * 100).toFixed(1);
   const isHighEff = feverEfficiency >= 0.8;
   const isNewBest = feverFinalScore > personalBest && personalBest > 0;
+  const isEasy = feverRunDifficulty === 'easy';
 
   return (
     <motion.div
@@ -37,6 +39,14 @@ export default function FeverEndScreen() {
           <span className="text-xs font-display uppercase tracking-wider text-red-400">
             Fever Run Complete
           </span>
+          {isEasy && (
+            <span
+              data-testid="fever-end-difficulty"
+              className="px-1.5 py-0.5 rounded-full bg-green-400/15 border border-green-400/40 text-[10px] font-mono uppercase tracking-wider text-green-300"
+            >
+              Easy
+            </span>
+          )}
         </motion.div>
 
         <motion.div
@@ -95,7 +105,13 @@ export default function FeverEndScreen() {
         </motion.p>
       )}
 
-      <RunSummary className="mt-5" mode="fever" score={feverFinalScore} entries={entries} />
+      <RunSummary
+        className="mt-5"
+        mode="fever"
+        score={feverFinalScore}
+        entries={entries}
+        difficulty={feverRunDifficulty}
+      />
     </motion.div>
   );
 }

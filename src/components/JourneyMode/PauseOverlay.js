@@ -1,5 +1,5 @@
 import React, { useId, useRef } from 'react';
-import { Pause, Play, Flag } from 'lucide-react';
+import { Pause, Play, Flag, RotateCcw } from 'lucide-react';
 import useFocusTrap from '../../hooks/useFocusTrap';
 import { blurAfterPointerClick } from '../../utils/motion';
 
@@ -31,6 +31,20 @@ export function PauseControls({ onPause, onEndRun }) {
   );
 }
 
+/* ─── Subtle corner Restart pill (below objective bars) ─── */
+export function QuickRestartButton({ onRestart }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => { blurAfterPointerClick(e); onRestart(); }}
+      title="Restart run (Shift+R)"
+      className="flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono uppercase tracking-wide whitespace-nowrap text-gray-500/70 border-gray-700/40 hover:text-gray-300 hover:border-gray-500/50 hover:bg-gray-800/40 transition-colors"
+    >
+      <RotateCcw size={10} /> Restart
+    </button>
+  );
+}
+
 function Backdrop({ children, dialogRef, labelId }) {
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center rounded-3xl bg-black/70 backdrop-blur-sm">
@@ -51,8 +65,8 @@ function Backdrop({ children, dialogRef, labelId }) {
 
 /* ─── PAUSED ─── */
 // Focus starts on the dialog itself, not Resume, so a stray Space / Enter
-// meant as a hit does nothing; P or the Resume button carries on.
-export function PauseDialog({ onResume, onEndRun }) {
+// meant as a hit does nothing; P or the Resume button carries on, R restarts.
+export function PauseDialog({ onResume, onRestart, onEndRun }) {
   const ref = useRef(null);
   const labelId = useId();
   useFocusTrap(ref, true, { initialFocus: 'container' });
@@ -63,22 +77,69 @@ export function PauseDialog({ onResume, onEndRun }) {
         Paused
       </h3>
       <p className="text-xs font-mono text-gray-400 text-center">
-        The clock, bosses, orbs and power-ups are frozen. Press Resume or P to carry on.
+        The clock, bosses, orbs and power-ups are frozen. Press P to resume or R to restart.
+      </p>
+      <div className="flex flex-col gap-2.5 mt-2 w-full">
+        <button
+          type="button"
+          onClick={onResume}
+          className={`${DIALOG_BUTTON} w-full text-purple-300 bg-purple-500/20 border-purple-500/50 hover:bg-purple-500/30`}
+        >
+          <Play size={16} /> Resume
+        </button>
+        <div className="flex gap-3 w-full">
+          <button
+            type="button"
+            onClick={onRestart}
+            title="Restart (R)"
+            className={`${DIALOG_BUTTON} text-amber-300/90 bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20`}
+          >
+            <RotateCcw size={16} /> Restart
+          </button>
+          <button
+            type="button"
+            onClick={onEndRun}
+            className={`${DIALOG_BUTTON} text-gray-400 bg-gray-800/50 border-gray-600/40 hover:bg-gray-700/50`}
+          >
+            <Flag size={16} /> End Run
+          </button>
+        </div>
+      </div>
+    </Backdrop>
+  );
+}
+
+/* ─── Restart confirm ─── */
+// Escape (or Back) goes back to the PAUSED screen.
+export function RestartConfirm({ onConfirm, onCancel }) {
+  const ref = useRef(null);
+  const backRef = useRef(null);
+  const labelId = useId();
+  useFocusTrap(ref, true, { initialFocus: backRef, onEscape: onCancel });
+
+  return (
+    <Backdrop dialogRef={ref} labelId={labelId}>
+      <h3 id={labelId} className="text-xl font-display uppercase tracking-[0.2em] text-purple-300">
+        Restart now?
+      </h3>
+      <p className="text-xs font-mono text-gray-400 text-center">
+        Start a fresh run from 00:00:00. This run won't be saved.
       </p>
       <div className="flex gap-3 mt-2 w-full">
         <button
           type="button"
-          onClick={onResume}
-          className={`${DIALOG_BUTTON} text-purple-300 bg-purple-500/20 border-purple-500/50 hover:bg-purple-500/30`}
+          onClick={onConfirm}
+          className={`${DIALOG_BUTTON} text-amber-300 bg-amber-500/15 border-amber-500/40 hover:bg-amber-500/25`}
         >
-          <Play size={16} /> Resume
+          <RotateCcw size={16} /> Restart Now
         </button>
         <button
+          ref={backRef}
           type="button"
-          onClick={onEndRun}
-          className={`${DIALOG_BUTTON} text-gray-400 bg-gray-800/50 border-gray-600/40 hover:bg-gray-700/50`}
+          onClick={onCancel}
+          className={`${DIALOG_BUTTON} text-purple-300 bg-purple-500/20 border-purple-500/50 hover:bg-purple-500/30`}
         >
-          <Flag size={16} /> End Run
+          Back
         </button>
       </div>
     </Backdrop>

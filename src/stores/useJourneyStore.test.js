@@ -1,5 +1,9 @@
 import useJourneyStore, {
-  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, BOSS_DEFEAT_POINTS, POWERUP_SPAWN_MIN_MS, POWERUP_SPAWN_JITTER_MS, getObjectiveBonus, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS, getBossTimeLimitMs, isEffectOn, POWERUP_SLOTS, SPECIAL_BOSS_DURATION_MS,
+  MINI_BOSSES, SPECIAL_BOSSES, POWERUPS, BOSS_DEFEAT_POINTS, POWERUP_SPAWN_MIN_MS, POWERUP_SPAWN_JITTER_MS,
+  getObjectiveBonus, PHANTOM_LORD_HITS, SOUL_REAPER_ORBS, LICH_KING_STREAK, OBJECTIVES,
+  FIRST_BOSS_DELAY_MS, BOSS_SPAWN_DELAY_MS, BOSS_RAMP_START_SECS, BOSS_RAMP_STEP_SECS,
+  SPECIAL_BOSS_MIN_PLAYTIME_SECS, SPECIAL_BOSS_COOLDOWN_SECS,
+  BOSS_TIME_SLACK_MS, getBossTimeLimitMs, isEffectOn, POWERUP_SLOTS, SPECIAL_BOSS_DURATION_MS,
 } from './useJourneyStore';
 import useGameStore from './useGameStore';
 import { TEMPO_TOLERANCE_CS, getMaxTempoLevel } from '../game/judge';
@@ -908,9 +912,99 @@ describe('perk effects in play', () => {
 
   test('Extra Time: mini-bosses spawn with more time', () => {
     useJourneyStore.setState({ perks: { extraTime: 1 } });
-    store().spawnBoss(20000); // only the 15 s bosses are up yet
+    store().spawnBoss(20000); // Sentinel / Bucky pool before 35 s
     const b = store().currentBoss;
     expect(b.timeLimitMs).toBe(getBossTimeLimitMs(b, b.requirement) + perks.EXTRA_TIME_MS);
     expect(store().bossDeadline - wallNow).toBe(b.timeLimitMs);
+  });
+});
+
+describe('boss pacing and special-boss gating', () => {
+  test('first boss is scheduled at FIRST_BOSS_DELAY_MS (6 s) and gap after defeat/escape is BOSS_SPAWN_DELAY_MS (9 s)', () => {
+    expect(FIRST_BOSS_DELAY_MS).toBe(6000);
+    expect(BOSS_SPAWN_DELAY_MS).toBe(9000);
+    expect(store().bossSpawnTime - wallNow).toBe(FIRST_BOSS_DELAY_MS);
+
+    giveChainBoss(1);
+    wallNow += 6000;
+    store().journeyPress(6000);
+    expect(store().bossesDefeated).toBe(1);
+    expect(store().bossSpawnTime - wallNow).toBe(BOSS_SPAWN_DELAY_MS);
+  });
+
+  test('Sentinel and Bucky are available from 0 s; Stone Golem and Chrono Dragon unlock at 35 s', () => {
+    const byId = Object.fromEntries(MINI_BOSSES.map((b) => [b.id, b]));
+    expect(byId.sentinel.minTime).toBe(0);
+    expect(byId.bucky.minTime).toBe(0);
+    expect(byId.golem.minTime).toBe(35);
+    expect(byId.dragon.minTime).toBe(35);
+
+    // At 0 s and 34.9 s, only Sentinel (index 0) and Bucky (index 1) are in the pool.
+    jest.spyOn(Math, 'random').mockReturnValue(0.99);
+    store().spawnBoss(0);
+    expect(store().currentBoss.id).toBe('bucky');
+
+    store().spawnBoss(34900);
+    expect(store().currentBoss.id).toBe('bucky');
+
+    // At 35 s, Golem (index 2) and Chrono Dragon (index 3) enter the pool.
+    store().spawnBoss(35000);
+    expect(store().currentBoss.id).toBe('dragon');
+
+    Math.random.mockReturnValue(0.6); // floor(0.6 * 4) = 2 -> golem
+    store().spawnBoss(35000);
+    expect(store().currentBoss.id).toBe('golem');
+    Math.random.mockRestore();
+  });
+
+  test('boss requirements ramp +1 starting at 120 s, then +1 every 75 s', () => {
+    expect(BOSS_RAMP_START_SECS).toBe(120);
+    expect(BOSS_RAMP_STEP_SECS).toBe(75);
+    jest.spyOn(Math, 'random').mockReturnValue(0); // Sentinel (baseRequirement: 3)
+
+    store().spawnBoss(119900);
+    expect(store().currentBoss.requirement).toBe(3);
+
+    store().spawnBoss(120000);
+    expect(store().currentBoss.requirement).toBe(4);
+
+    store().spawnBoss(194900);
+    expect(store().currentBoss.requirement).toBe(4);
+
+    store().spawnBoss(195000);
+    expect(store().currentBoss.requirement).toBe(5);
+
+    store().spawnBoss(270000);
+    expect(store().currentBoss.requirement).toBe(6);
+    Math.random.mockRestore();
+  });
+
+  test('special boss offers gate on > 40 s playtime and > 20 s cooldown after previous special boss', () => {
+    expect(SPECIAL_BOSS_MIN_PLAYTIME_SECS).toBe(40);
+    expect(SPECIAL_BOSS_COOLDOWN_SECS).toBe(20);
+    useJourneyStore.setState({ pendingSpecialBosses: ['hits', 'bosses'] });
+
+    // Blocked at <= 40 s playtime.
+    store().tryOfferSpecialBoss(40);
+    expect(store().specialBossOffer).toBeNull();
+
+    // Offered at > 40 s.
+    store().tryOfferSpecialBoss(40.1);
+    expect(store().specialBossOffer).toMatchObject({ id: 'lichKing' });
+
+    // Accept and defeat; cooldown starts now.
+    store().acceptSpecialBoss();
+    store().defeatSpecialBoss();
+    useJourneyStore.setState({ perkDraft: null });
+
+    // Blocked at <= 20 s since defeat.
+    wallNow += 20000;
+    store().tryOfferSpecialBoss(100);
+    expect(store().specialBossOffer).toBeNull();
+
+    // Offered once > 20 s have passed.
+    wallNow += 1;
+    store().tryOfferSpecialBoss(100);
+    expect(store().specialBossOffer).toMatchObject({ id: 'soulReaper' });
   });
 });

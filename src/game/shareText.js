@@ -9,6 +9,7 @@ const MODE_LABELS = { classic: 'Classic', weenie: 'Weenie Hut Jr', fever: 'Fever
 export function modeLabel(mode, { extraEasy = false, difficulty = null } = {}) {
   const base = MODE_LABELS[mode] || 'Classic';
   if (mode === 'weenie' && extraEasy) return `${base} (Extra easy)`;
+  if (mode === 'fever' && difficulty === 'easy') return `${base} (Easy)`;
   if (mode === 'journey' && difficulty) {
     return `${base} (${difficulty.charAt(0).toUpperCase()}${difficulty.slice(1)})`;
   }

@@ -23,7 +23,7 @@ describe('local progress storage', () => {
   test('missing storage key loads zeros for every mode', () => {
     const p = loadProgress(memoryStorage());
     expect(p.version).toBe(1);
-    expect(p.modes).toEqual({ classic: zero, weenie: zero, fever: zero, journey: zero });
+    expect(p.modes).toEqual({ classic: zero, weenie: zero, fever: zero, feverEasy: zero, journey: zero });
   });
 
   test('saves and loads round-trip under one versioned key', () => {
@@ -54,6 +54,35 @@ describe('local progress storage', () => {
     recordScore('fever', 40, storage);
     recordScore('fever', 12, storage);
     expect(getModeProgress('fever', storage).best).toBe(40);
+  });
+
+  test('feverEasy and fever bests are kept completely separate', () => {
+    const storage = memoryStorage();
+    recordScore('fever', 30, storage);
+    recordScore('feverEasy', 85, storage);
+    expect(getModeProgress('fever', storage).best).toBe(30);
+    expect(getModeProgress('feverEasy', storage).best).toBe(85);
+    recordScore('fever', 50, storage);
+    expect(getModeProgress('fever', storage).best).toBe(50);
+    expect(getModeProgress('feverEasy', storage).best).toBe(85);
+  });
+
+  test('old saved progress without feverEasy still loads fine', () => {
+    const storage = memoryStorage({
+      [PROGRESS_KEY]: JSON.stringify({
+        version: 1,
+        modes: {
+          classic: { best: 5, streak: 2, bestStreak: 5 },
+          weenie: { best: 8, streak: 0, bestStreak: 8 },
+          fever: { best: 44, streak: 0, bestStreak: 0 },
+          journey: { best: 120, streak: 0, bestStreak: 0 },
+        },
+      }),
+    });
+    const p = loadProgress(storage);
+    expect(p.modes.fever).toEqual({ best: 44, streak: 0, bestStreak: 0 });
+    expect(p.modes.feverEasy).toEqual(zero);
+    expect(p.modes.classic).toEqual({ best: 5, streak: 2, bestStreak: 5 });
   });
 
   test('unknown modes are ignored', () => {

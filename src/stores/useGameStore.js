@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { judgePress, FEVER_TOLERANCE_CS } from '../game/judge';
+import {
+  judgePress,
+  DEFAULT_FEVER_DIFFICULTY,
+  normalizeFeverDifficulty,
+  getFeverToleranceCs,
+} from '../game/judge';
 
 // A Fever run ends when this long passes without a hit.
 export const FEVER_INACTIVITY_MS = 5000;
@@ -20,6 +25,7 @@ const useGameStore = create((set, get) => ({
   feverTotal: 0,
   feverRunActive: false,
   feverEnded: false,
+  feverRunDifficulty: DEFAULT_FEVER_DIFFICULTY,
   lastHitElapsedMs: 0,
   lastJudgedWindow: null, // window id of the last judged Fever press
   feverFinalScore: 0,
@@ -39,6 +45,7 @@ const useGameStore = create((set, get) => ({
     feverTotal: 0,
     feverRunActive: false,
     feverEnded: false,
+    feverRunDifficulty: DEFAULT_FEVER_DIFFICULTY,
     feverFinalScore: 0,
     feverEfficiency: 0,
     feverStartMs: 0,
@@ -70,9 +77,10 @@ const useGameStore = create((set, get) => ({
   clearResult: () => set({ lastResult: null, isNewBest: false }),
 
   // Fever mode actions
-  startFeverRun: (elapsedMs) => set({
+  startFeverRun: (elapsedMs, difficulty = DEFAULT_FEVER_DIFFICULTY) => set({
     feverRunActive: true,
     feverEnded: false,
+    feverRunDifficulty: normalizeFeverDifficulty(difficulty),
     currentMultiplier: 1,
     perfectStreak: 0,
     totalHits: 0,
@@ -97,7 +105,7 @@ const useGameStore = create((set, get) => ({
       lastWindowId: state.lastJudgedWindow,
       multiplier: state.currentMultiplier,
       perfectStreak: state.perfectStreak,
-      toleranceCs: FEVER_TOLERANCE_CS,
+      toleranceCs: getFeverToleranceCs(state.feverRunDifficulty),
     });
 
     if (result.outcome === 'ignored') return result;
@@ -159,6 +167,7 @@ const useGameStore = create((set, get) => ({
     feverTotal: 0,
     feverRunActive: false,
     feverEnded: false,
+    feverRunDifficulty: DEFAULT_FEVER_DIFFICULTY,
     lastHitElapsedMs: 0,
     lastJudgedWindow: null,
     feverFinalScore: 0,

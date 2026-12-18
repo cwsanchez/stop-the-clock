@@ -63,3 +63,51 @@ describe('Weenie Hut Jr Extra easy', () => {
     expect(screen.queryByTestId('unranked-note')).not.toBeInTheDocument();
   });
 });
+
+describe('Fever Easy', () => {
+  const useAuthStore = require('../../stores/useAuthStore').default;
+  const useGameStore = require('../../stores/useGameStore').default;
+  const useTimerStore = require('../../stores/useTimerStore').default;
+  const useSettingsStore = require('../../stores/useSettingsStore').default;
+
+  beforeEach(() => {
+    mockConfigured = true;
+    useAuthStore.setState({ user: { id: 'u1' } });
+    useGameStore.setState({
+      mode: 'fever',
+      score: 25,
+      feverRunActive: false,
+      feverEnded: true,
+      feverRunDifficulty: 'easy',
+    });
+  });
+
+  afterEach(() => act(() => {
+    useAuthStore.setState({ user: null });
+    useSettingsStore.setState({ feverDifficulty: 'normal' });
+    useTimerStore.getState().resetTimer();
+    useGameStore.getState().setMode('classic');
+  }));
+
+  test('hides Submit Score and explains why for an Easy Fever run', () => {
+    useSettingsStore.setState({ feverDifficulty: 'easy' });
+    renderControls();
+    expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('fever-easy-note')).toHaveTextContent("Easy runs aren't on the Fever leaderboard");
+  });
+
+  test('still hides Submit Score if the setting was changed to normal after an Easy run', () => {
+    useSettingsStore.setState({ feverDifficulty: 'normal' });
+    renderControls();
+    expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('fever-easy-note')).toHaveTextContent("Easy runs aren't on the Fever leaderboard");
+  });
+
+  test('a Normal Fever run still shows Submit Score', () => {
+    useGameStore.setState({ feverRunDifficulty: 'normal' });
+    useSettingsStore.setState({ feverDifficulty: 'normal' });
+    renderControls();
+    expect(screen.getByRole('button', { name: /submit score/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('fever-easy-note')).not.toBeInTheDocument();
+  });
+});

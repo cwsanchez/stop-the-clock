@@ -29,15 +29,16 @@ export function thawJourney() {
 
 export const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 
-// Pause / resume / End Run wiring: the Pause button, the P key, hiding the
-// tab, the End Run confirm step, accepting / declining the offer, and
-// picking a perk.
-export default function useJourneyPause({ onEndRun }) {
+// Pause / resume / Quick Restart / End Run wiring: the Pause button, the P
+// and Shift+R / R keys, hiding the tab, the End Run and Restart confirm
+// steps, accepting / declining the offer, and picking a perk.
+export default function useJourneyPause({ onEndRun, onRestart }) {
   const journeyActive = useJourneyStore((s) => s.journeyActive);
   const paused = useJourneyStore((s) => s.paused);
-  const [confirmingEnd, setConfirmingEnd] = useState(false);
-  const confirmingRef = useRef(false);
-  confirmingRef.current = confirmingEnd;
+  // null | 'end' | 'restart'
+  const [confirming, setConfirming] = useState(null);
+  const confirmingRef = useRef(null);
+  confirmingRef.current = confirming;
 
   const pause = useCallback(() => {
     if (!useJourneyStore.getState().journeyActive) return;
@@ -46,7 +47,7 @@ export default function useJourneyPause({ onEndRun }) {
   }, []);
 
   const resume = useCallback(() => {
-    setConfirmingEnd(false);
+    setConfirming(null);
     useJourneyStore.setState({ paused: false });
     thawJourney();
   }, []);
@@ -55,16 +56,37 @@ export default function useJourneyPause({ onEndRun }) {
   const requestEndRun = useCallback(() => {
     if (!useJourneyStore.getState().journeyActive) return;
     pause();
-    setConfirmingEnd(true);
+    setConfirming('end');
   }, [pause]);
 
   // Back to the PAUSED screen; the player resumes from there.
-  const cancelEndRun = useCallback(() => setConfirmingEnd(false), []);
+  const cancelEndRun = useCallback(() => setConfirming(null), []);
 
   const confirmEndRun = useCallback(() => {
-    setConfirmingEnd(false);
+    setConfirming(null);
     onEndRun();
   }, [onEndRun]);
+
+  // Corner Restart / Shift+R pauses first and asks to confirm.
+  const requestRestart = useCallback(() => {
+    if (!useJourneyStore.getState().journeyActive) return;
+    pause();
+    setConfirming('restart');
+  }, [pause]);
+
+  const cancelRestart = useCallback(() => setConfirming(null), []);
+
+  const confirmRestart = useCallback(() => {
+    setConfirming(null);
+    onRestart();
+  }, [onRestart]);
+
+  // Pause dialog Restart button and R while paused restart immediately.
+  const restartNow = useCallback(() => {
+    if (!useJourneyStore.getState().journeyActive) return;
+    setConfirming(null);
+    onRestart();
+  }, [onRestart]);
 
   // The offer was shown on a frozen run. Settle the pause before accepting
   // so the special boss's fresh timers start from now, not from the past.
@@ -90,7 +112,7 @@ export default function useJourneyPause({ onEndRun }) {
   }, []);
 
   useEffect(() => {
-    if (!journeyActive) setConfirmingEnd(false);
+    if (!journeyActive) setConfirming(null);
   }, [journeyActive]);
 
   // Hiding the tab pauses the run (it used to cost a life when the clock
@@ -104,35 +126,54 @@ export default function useJourneyPause({ onEndRun }) {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [journeyActive, pause]);
 
-  // P toggles pause, unless the player is typing, another dialog (sign-in,
-  // rules, the offer, the perk draft) owns the keyboard, or the End Run
-  // confirm is open.
+  // P toggles pause, Shift+R opens the Restart confirm during live play, and
+  // R restarts immediately while the Pause dialog is open. Ignored while
+  // typing, when another dialog (sign-in, rules, the offer, the perk draft)
+  // owns the keyboard, or while either confirm dialog is open.
   useEffect(() => {
     if (!journeyActive) return undefined;
     const onKey = (e) => {
-      if (e.key !== 'p' && e.key !== 'P') return;
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.target && e.target.closest && e.target.closest(TYPING)) return;
       if (confirmingRef.current) return;
       const s = useJourneyStore.getState();
       if (!s.journeyActive || s.specialBossOffer || s.perkDraft) return;
       if (document.querySelector('[aria-modal="true"]:not([data-journey-pause])')) return;
-      e.preventDefault();
-      if (s.paused) resume();
-      else pause();
+
+      if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        if (s.paused) resume();
+        else pause();
+        return;
+      }
+
+      if (e.key === 'r' || e.key === 'R') {
+        if (s.paused) {
+          e.preventDefault();
+          restartNow();
+        } else if (e.shiftKey) {
+          e.preventDefault();
+          requestRestart();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [journeyActive, pause, resume]);
+  }, [journeyActive, pause, resume, requestRestart, restartNow]);
 
   return {
     paused,
-    confirmingEnd,
+    confirmingEnd: confirming === 'end',
+    confirmingRestart: confirming === 'restart',
     pause,
     resume,
     requestEndRun,
     cancelEndRun,
     confirmEndRun,
+    requestRestart,
+    cancelRestart,
+    confirmRestart,
+    restartNow,
     acceptOffer,
     declineOffer,
     pickPerk,

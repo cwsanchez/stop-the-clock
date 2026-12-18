@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
+import useTimerStore, { getElapsedNow, timerClock } from '../../stores/useTimerStore';
 import useJourneyStore from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
@@ -254,7 +254,27 @@ export default function useJourneyGame({ resetTimerLoop }) {
     handleJourneyEnd(ms);
   }, [handleJourneyEnd]);
 
-  const pauseControls = useJourneyPause({ onEndRun: handleEndRun });
+  // Quick Restart: abandon this run without recording it (no endJourney, no
+  // local best, no Daily attempt) and start a fresh run immediately with the
+  // same difficulty (or the same Daily seed).
+  const handleQuickRestart = useCallback(() => {
+    const { journeyActive: active, daily } = useJourneyStore.getState();
+    if (!active) return;
+    const nextDaily = daily ? getDailyRun(daily.date) : null;
+    const wasRunning = useTimerStore.getState().running;
+    setHitFeedback(null);
+    setEscapedBoss(null);
+    setShieldFlash(false);
+    setLifeLostFlash(false);
+    useRunStatsStore.getState().clear('journey');
+    resetTimerLoop();
+    resetTimer();
+    startTimer();
+    if (wasRunning) timerClock.startTime = performance.now();
+    startJourney(0, { daily: nextDaily });
+  }, [resetTimerLoop, resetTimer, startTimer, startJourney]);
+
+  const pauseControls = useJourneyPause({ onEndRun: handleEndRun, onRestart: handleQuickRestart });
 
   const handleReset = useCallback(() => {
     resetJourney();

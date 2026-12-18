@@ -22,7 +22,10 @@ let useJourneyStore;
 let isEffectOn;
 let journeyFinalScore;
 let PROGRESS_KEY;
+let DAILY_KEY;
+let getDailyRecord;
 let RULES_SEEN_KEY;
+let useRunStatsStore;
 let mockSounds;
 
 beforeAll(() => {
@@ -35,7 +38,9 @@ beforeAll(() => {
   ({ default: useJourneyStore, isEffectOn } = require('../../stores/useJourneyStore'));
   ({ journeyFinalScore } = require('../../game/judge'));
   ({ PROGRESS_KEY } = require('../../lib/localProgress'));
+  ({ DAILY_KEY, getDailyRecord } = require('../../lib/dailyBest'));
   ({ RULES_SEEN_KEY } = require('../../lib/rulesSeen'));
+  useRunStatsStore = require('../../stores/useRunStatsStore').default;
   ({ mockSounds } = require('../../hooks/useSound'));
 });
 
@@ -266,7 +271,8 @@ test('Tab stays inside the pause dialog', () => {
   fireEvent.keyDown(window, { key: 'p' });
   const dialog = pausedDialog();
   expect(document.activeElement).toBe(dialog);
-  const [resume, endRun] = Array.from(dialog.querySelectorAll('button'));
+  const [resume, restart, endRun] = Array.from(dialog.querySelectorAll('button'));
+  expect(restart).toHaveAccessibleName(/restart/i);
 
   fireEvent.keyDown(document.activeElement, { key: 'Tab', shiftKey: true });
   expect(document.activeElement).toBe(endRun);
@@ -274,6 +280,234 @@ test('Tab stays inside the pause dialog', () => {
   expect(document.activeElement).toBe(resume);
   fireEvent.keyDown(document.activeElement, { key: 'Tab', shiftKey: true });
   expect(document.activeElement).toBe(endRun);
+});
+
+describe('Quick Restart', () => {
+  const restartConfirm = () => screen.queryByRole('dialog', { name: /restart now/i });
+  const cornerRestart = () => screen.getByRole('button', { name: /^restart$/i });
+
+  test('Pause -> Restart restarts immediately with full lives, running clock, and same difficulty', () => {
+    useJourneyStore.getState().setDifficulty('easy');
+    beginJourney();
+    advanceClockTo(1000);
+    fireEvent.click(hitButton());
+    advanceClockTo(2400);
+    fireEvent.click(hitButton()); // lose a life
+    expect(journey().lives).toBe(4);
+    expect(journey().totalHits).toBe(1);
+    expect(useRunStatsStore.getState().offsets.journey).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: /^pause$/i }));
+    expect(pausedDialog()).toBeInTheDocument();
+    fireEvent.click(within(pausedDialog()).getByRole('button', { name: /restart/i }));
+
+    expect(pausedDialog()).not.toBeInTheDocument();
+    expect(restartConfirm()).not.toBeInTheDocument();
+    expect(journey()).toMatchObject({
+      journeyActive: true,
+      journeyEnded: false,
+      difficulty: 'easy',
+      lives: 5,
+      totalHits: 0,
+      journeyScore: 0,
+      paused: false,
+      pausedAt: null,
+    });
+    expect(useRunStatsStore.getState().offsets.journey).toEqual([]);
+    // Timer clock is reset and running (not left paused).
+    expect(useTimerStore.getState().running).toBe(true);
+    expect(getElapsedNow()).toBe(0);
+    advance(1000);
+    expect(getElapsedNow()).toBe(1000);
+    // Abandoned run is never recorded in local progress.
+    expect(localStorage.getItem(PROGRESS_KEY)).toBeNull();
+    expect(mockSounds.playFeverEnd).not.toHaveBeenCalled();
+  });
+
+  test('pressing R (or r) while the Pause dialog is open restarts immediately', () => {
+    beginJourney();
+    advanceClockTo(1400);
+    fireEvent.click(hitButton()); // miss -> 4 lives
+    expect(journey().lives).toBe(4);
+
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(pausedDialog()).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'r' });
+
+    expect(pausedDialog()).not.toBeInTheDocument();
+    expect(journey().lives).toBe(5);
+    expect(journey().paused).toBe(false);
+    expect(useTimerStore.getState().running).toBe(true);
+    expect(getElapsedNow()).toBe(0);
+    advance(1000);
+    expect(getElapsedNow()).toBe(1000);
+  });
+
+  test('corner Restart pill opens "Restart now?" with Back focused; Back/Escape cancel to PAUSED; Restart Now restarts', () => {
+    beginJourney();
+    advanceClockTo(1000);
+    fireEvent.click(hitButton());
+    advanceClockTo(2500);
+
+    fireEvent.click(cornerRestart());
+    const confirm = restartConfirm();
+    expect(confirm).toBeInTheDocument();
+    expect(journey().paused).toBe(true);
+    // Focus starts on Back so a stray Space / Enter cancels safely.
+    const backBtn = within(confirm).getByRole('button', { name: /^back$/i });
+    expect(document.activeElement).toBe(backBtn);
+
+    // Clock is frozen while confirm is open; P and R do nothing inside it.
+    advance(10000);
+    expect(getElapsedNow()).toBe(2500);
+    fireEvent.keyDown(window, { key: 'p' });
+    fireEvent.keyDown(window, { key: 'r' });
+    expect(restartConfirm()).toBeInTheDocument();
+
+    // Escape cancels back to PAUSED.
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    expect(restartConfirm()).not.toBeInTheDocument();
+    expect(pausedDialog()).toBeInTheDocument();
+    expect(journey().totalHits).toBe(1);
+
+    // Resume, open again via corner pill, and cancel with Back button.
+    fireEvent.click(within(pausedDialog()).getByRole('button', { name: /resume/i }));
+    fireEvent.click(cornerRestart());
+    fireEvent.click(within(restartConfirm()).getByRole('button', { name: /^back$/i }));
+    expect(restartConfirm()).not.toBeInTheDocument();
+    expect(pausedDialog()).toBeInTheDocument();
+
+    // Resume, open again, and confirm Restart Now.
+    fireEvent.click(within(pausedDialog()).getByRole('button', { name: /resume/i }));
+    fireEvent.click(cornerRestart());
+    fireEvent.click(within(restartConfirm()).getByRole('button', { name: /restart now/i }));
+
+    expect(restartConfirm()).not.toBeInTheDocument();
+    expect(pausedDialog()).not.toBeInTheDocument();
+    expect(journey()).toMatchObject({
+      journeyActive: true,
+      journeyEnded: false,
+      lives: 5,
+      totalHits: 0,
+      paused: false,
+      pausedAt: null,
+    });
+    expect(useTimerStore.getState().running).toBe(true);
+    expect(getElapsedNow()).toBe(0);
+    advance(1000);
+    expect(getElapsedNow()).toBe(1000);
+    expect(localStorage.getItem(PROGRESS_KEY)).toBeNull();
+  });
+
+  test('Shift+R opens the Restart confirm; bare R and Ctrl/Cmd+R are ignored', () => {
+    beginJourney();
+    advanceClockTo(1000);
+
+    // Bare r / R during live play does nothing.
+    fireEvent.keyDown(window, { key: 'r' });
+    fireEvent.keyDown(window, { key: 'R' }); // without shiftKey
+    expect(restartConfirm()).not.toBeInTheDocument();
+    expect(journey().paused).toBe(false);
+
+    // Browser reload shortcuts Ctrl+R / Cmd+R are never intercepted.
+    fireEvent.keyDown(window, { key: 'r', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'R', ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: 'r', metaKey: true });
+    fireEvent.keyDown(window, { key: 'R', metaKey: true, shiftKey: true });
+    expect(restartConfirm()).not.toBeInTheDocument();
+    expect(journey().paused).toBe(false);
+
+    // Shift+R pauses and opens the Restart confirm.
+    fireEvent.keyDown(window, { key: 'R', shiftKey: true });
+    expect(restartConfirm()).toBeInTheDocument();
+    expect(journey().paused).toBe(true);
+    expect(getElapsedNow()).toBe(1000);
+
+    // Ctrl+R / Cmd+R while paused is also ignored.
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    expect(pausedDialog()).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'r', ctrlKey: true });
+    fireEvent.keyDown(window, { key: 'r', metaKey: true });
+    expect(pausedDialog()).toBeInTheDocument();
+  });
+
+  test('R inside the End Run confirm does nothing', () => {
+    beginJourney();
+    advanceClockTo(1000);
+    fireEvent.click(hitButton());
+    fireEvent.click(screen.getByRole('button', { name: /end run/i }));
+    expect(screen.getByRole('dialog', { name: /end this run/i })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'r' });
+    fireEvent.keyDown(window, { key: 'R', shiftKey: true });
+    expect(screen.getByRole('dialog', { name: /end this run/i })).toBeInTheDocument();
+    expect(journey().totalHits).toBe(1);
+  });
+
+  test('Shift+R is ignored when typing in an input or when another modal is open', () => {
+    beginJourney();
+    advanceClockTo(1000);
+
+    // Typing in an input.
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    fireEvent.keyDown(input, { key: 'R', shiftKey: true });
+    expect(restartConfirm()).not.toBeInTheDocument();
+    expect(journey().paused).toBe(false);
+    document.body.removeChild(input);
+
+    // Perk draft modal open.
+    act(() => useJourneyStore.setState({ perkDraft: ['extraTime', 'longDouble', 'perfectChain'] }));
+    fireEvent.keyDown(window, { key: 'R', shiftKey: true });
+    expect(restartConfirm()).not.toBeInTheDocument();
+    act(() => useJourneyStore.setState({ perkDraft: null }));
+
+    // Rules panel open.
+    fireEvent.click(screen.getByRole('button', { name: /how journey mode works/i }));
+    fireEvent.keyDown(window, { key: 'R', shiftKey: true });
+    expect(restartConfirm()).not.toBeInTheDocument();
+  });
+
+  test('Daily Challenge restart keeps the same Daily, re-seeds from scratch, and does not record an attempt', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /play daily/i }));
+    advance(50);
+    expect(journey().journeyActive).toBe(true);
+    const initialDaily = journey().daily;
+    expect(initialDaily).not.toBeNull();
+
+    // Advance into the run, draw the first boss, lose a life.
+    advanceClockTo(1000);
+    fireEvent.click(hitButton());
+    act(() => journey().spawnBoss(6000));
+    const firstBossId = journey().currentBoss.id;
+    advanceClockTo(2400);
+    fireEvent.click(hitButton());
+    expect(journey().lives).toBe(4);
+
+    // Quick restart via Pause -> Restart.
+    fireEvent.keyDown(window, { key: 'p' });
+    fireEvent.click(within(pausedDialog()).getByRole('button', { name: /restart/i }));
+
+    expect(journey()).toMatchObject({
+      journeyActive: true,
+      journeyEnded: false,
+      lives: 5,
+      totalHits: 0,
+      difficulty: 'normal',
+      paused: false,
+      pausedAt: null,
+    });
+    expect(journey().daily).toEqual(initialDaily);
+    // Re-seeded PRNG produces the exact same first boss again.
+    act(() => journey().spawnBoss(6000));
+    expect(journey().currentBoss.id).toBe(firstBossId);
+    // No Daily attempt recorded for the abandoned run.
+    expect(getDailyRecord(initialDaily.date)).toEqual({ best: 0, attempts: 0 });
+    expect(localStorage.getItem(DAILY_KEY)).toBeNull();
+    expect(localStorage.getItem(PROGRESS_KEY)).toBeNull();
+  });
 });
 
 describe('power-up slots', () => {

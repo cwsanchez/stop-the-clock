@@ -21,6 +21,7 @@ test('defaults when nothing is stored', () => {
   expect(s.muted).toBe(false);
   expect(s.weenieExtraEasy).toBe(false);
   expect(s.weenieStartGapMs).toBe(0);
+  expect(s.feverDifficulty).toBe('normal');
 });
 
 test('each setting survives a reload', () => {
@@ -28,10 +29,12 @@ test('each setting survives a reload', () => {
   store.getState().setWeenieExtraEasy(true);
   store.getState().setWeenieStartGapMs(2500);
   store.getState().setMuted(true);
+  store.getState().setFeverDifficulty('easy');
   const again = loadStore().getState();
   expect(again.weenieExtraEasy).toBe(true);
   expect(again.weenieStartGapMs).toBe(2500);
   expect(again.muted).toBe(true);
+  expect(again.feverDifficulty).toBe('easy');
 });
 
 test('saving one setting keeps the others', () => {
@@ -52,9 +55,18 @@ test('muting alone still stores just { muted }', () => {
 
 test('bad stored values fall back to defaults, one by one', () => {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-    muted: true, weenieExtraEasy: 'yes', weenieStartGapMs: 99999,
+    muted: true, weenieExtraEasy: 'yes', weenieStartGapMs: 99999, feverDifficulty: 'insanity',
   }));
-  expect(readSettings()).toEqual({ muted: true, weenieExtraEasy: false, weenieStartGapMs: 0 });
+  expect(readSettings()).toEqual({
+    muted: true, weenieExtraEasy: false, weenieStartGapMs: 0, feverDifficulty: 'normal',
+  });
+
+  ['hard', true, 123, null, ''].forEach((v) => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ feverDifficulty: v }));
+    expect(readSettings().feverDifficulty).toBe('normal');
+  });
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ feverDifficulty: 'easy' }));
+  expect(readSettings().feverDifficulty).toBe('easy');
 
   [-500, 1234, '2000', null, NaN, 5500].forEach((v) => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ weenieStartGapMs: v }));
@@ -83,4 +95,14 @@ test('the gap setter only accepts slider values', () => {
   expect(store.getState().weenieStartGapMs).toBe(0);
   expect(normalizeStartGapMs(500)).toBe(500);
   expect(normalizeStartGapMs(undefined)).toBe(0);
+});
+
+test('feverDifficulty setter normalizes invalid values to normal', () => {
+  const store = loadStore();
+  store.getState().setFeverDifficulty('easy');
+  expect(store.getState().feverDifficulty).toBe('easy');
+  expect(stored()).toEqual({ feverDifficulty: 'easy' });
+  store.getState().setFeverDifficulty('bogus');
+  expect(store.getState().feverDifficulty).toBe('normal');
+  expect(stored()).toEqual({ feverDifficulty: 'normal' });
 });

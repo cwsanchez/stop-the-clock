@@ -28,7 +28,7 @@ A precision-timing game where milliseconds decide everything. Built with **React
 |---|---|---|---|---|
 | **Classic** | 🔥 | Exact `:00` only | Stop → Chain → Build streak | Streak count |
 | **Weenie Hut Jr** | 👶 | ±0.05 s (±0.1 s on Extra easy) | Same as Classic, with forgiveness; optional countdown | Streak count (Extra easy: unranked) |
-| **Fever** | ⚡ | ±0.05 s (near) / exact (perfect) | Nonstop timer, multiplier ramp | `rawPoints × efficiency` |
+| **Fever** | ⚡ | ±0.05 s (±0.10 s on Easy) / exact (perfect) | Nonstop timer, multiplier ramp | `rawPoints × efficiency` (Easy: local best only) |
 | **Journey** | ⚔️ | Varies by difficulty, narrows with every boss | 5 lives, timed mini-bosses, rising tempo, objectives, power-ups | `(raw + bonuses) × efficiency × difficulty` |
 
 Each mode has its **own global leaderboard** and **per-user high score tracking**.
@@ -57,8 +57,10 @@ The timer **never stops**. Keep hitting at `:00` to rack up points.
 | **Perfect** (exact `:00`) | +1 × current multiplier, multiplier +0.5× (max 5×) |
 | **Near** (±0.05 s) | +1 × current multiplier, multiplier unchanged |
 | **Skip** (1–4 s idle) | Multiplier resets to 1×, run continues |
-| **Hard miss** (> ±0.05 s) | Run ends |
+| **Hard miss** (> ±0.05 s, or > ±0.10 s on Easy) | Run ends |
 | **5 s inactivity** | Run ends |
+
+**Difficulty (Normal / Easy):** choose before starting (saved on this device under `stc:v1:settings`). **Easy** widens the near-hit window from **±0.05 s** to **±0.10 s** (same forgiveness as Journey Easy; Perfect stays exact `:00`). Everything else — multiplier ramp, decay, inactivity timeout, and scoring — is unchanged. Easy bests are kept separately on this device (`feverEasy` in `stc:v1:progress`) and aren't submitted to the Fever leaderboard.
 
 **Final Score** = `rawPoints × (totalHits / totalSeconds)`
 
@@ -118,7 +120,8 @@ One seeded Journey run per day, the same for everyone. Open it with the **Daily 
 | Running (Journey) | **HIT!** (Space / Enter) | Register a hit |
 | Running (Journey) | **Power-up slots** (1 / 2, and 3 with Extra Pocket) | Use the stored power-up in that slot (not a hit; does nothing while paused) |
 | Perk draft (Journey) | **Perk cards** (1 / 2 / 3, or tap) | Pick that perk. Arrow keys move between cards and Enter / Space take the focused one. Enter / Space on their own do nothing (so a HIT mashed as the boss falls can't pick), and these keys never use a slot or HIT |
-| Running (Journey) | **Pause** (P) | Freeze the run; **Resume** (or P) carries on. Hiding the tab pauses too |
+| Running (Journey) | **Pause** (P) | Freeze the run; **Resume** (or P) carries on, **Restart** (or R) starts fresh immediately. Hiding the tab pauses too |
+| Running (Journey) | **Restart** (Shift+R / corner pill) | Pauses and asks to confirm, then starts a fresh run (same difficulty or Daily; abandoned run isn't saved) |
 | Running (Journey) | **End Run** | After a confirm, end the run with the score so far |
 | Idle (Weenie) | **Extra easy** checkbox, **Countdown** slider (arrow keys) | Wider window (unranked) / seconds to get ready before the clock starts |
 | Countdown (Weenie) | **Reset** | Cancel the countdown. Space / Enter and presses do nothing until the clock starts |
@@ -410,6 +413,7 @@ All gameplay constants live in a handful of files — no hunting required.
 | What | File | Detail |
 |---|---|---|
 | Hit tolerance (Classic/Weenie) | `src/utils/formatTime.js` | `STOP_TOLERANCE_CS` / `getStopToleranceCs()` / `isStopSuccess()` — Weenie 5 cs (Extra easy 10 cs), Classic 0 |
+| Hit tolerance (Fever) | `src/game/judge.js` | `FEVER_TOLERANCE_CS` (5 cs, Normal), `FEVER_EASY_TOLERANCE_CS` (10 cs, Easy), `getFeverToleranceCs()` |
 | Weenie countdown | `START_GAP_MAX_MS` / `START_GAP_STEP_MS` in `src/stores/useSettingsStore.js`; steps in `src/game/countdown.js` | 0–5 000 ms in 500 ms steps, default 0; saved as `weenieStartGapMs` |
 | Journey tolerance (start of run) | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` — Easy 10, Normal 5, Insanity 0 (column 0 of the tempo table) |
 | Journey tempo table | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` — window per tempo level: Easy 10 → 2 cs in 0.5 steps, Normal 5 → 2 cs in 0.2 steps, Insanity 0 |
@@ -430,12 +434,14 @@ All gameplay constants live in a handful of files — no hunting required.
 | What | Constant / Location | Default |
 |---|---|---|
 | Starting lives | `STARTING_LIVES` in `useJourneyStore.js` | `5` |
-| Boss spawn delay | `BOSS_SPAWN_DELAY_MS` in `useJourneyStore.js` | `15 000 ms` |
-| Boss difficulty ramp | `spawnBoss()` in `useJourneyStore.js` | `+1` every 90 s after 150 s: `survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0` |
+| First boss spawn delay | `FIRST_BOSS_DELAY_MS` in `useJourneyStore.js` | `6 000 ms` |
+| Boss spawn delay (gap) | `BOSS_SPAWN_DELAY_MS` in `useJourneyStore.js` | `9 000 ms` |
+| Boss difficulty ramp | `BOSS_RAMP_START_SECS` / `BOSS_RAMP_STEP_SECS` in `useJourneyStore.js` | `+1` every 75 s after 120 s: `survivedSecs >= 120 ? Math.floor((survivedSecs - 120) / 75) + 1 : 0` |
 | Boss time limit | `getBossTimeLimitMs()` / `BOSS_TIME_SLACK_MS` in `useJourneyStore.js` | requirement × (1 s per chain hit, or the orb spawn interval) + `10 000 ms` |
 | Difficulty list / labels | `JOURNEY_DIFFICULTIES` / `getDifficultyLabel()` in `src/game/judge.js` | Easy, Normal (default), Insanity; picker, rules panel and end screen read it. An unknown key (e.g. the removed `weenieJr`) falls back to Normal |
-| Tempo escalation | `TEMPO_TOLERANCE_CS`, `POST_CAP_STEP_CS`, `MIN_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated; an SD 5 ms player's Normal run now ends in a median ~10 min |
+| Tempo escalation | `TEMPO_TOLERANCE_CS`, `POST_CAP_STEP_CS`, `MIN_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated; an SD 5 ms player's Normal run ends in a median ~8½ min |
 | Power-up slots | `POWERUP_SLOTS`, `activatePowerUp()` in `useJourneyStore.js` | `2`; keys 1 / 2 |
+| Special boss offer gating | `SPECIAL_BOSS_MIN_PLAYTIME_SECS` / `SPECIAL_BOSS_COOLDOWN_SECS` in `useJourneyStore.js` | `> 40 s` playtime and `> 20 s` since last special boss |
 | Special boss risk | `tick()` in `useJourneyStore.js` | not beaten within `SPECIAL_BOSS_DURATION_MS` (60 s) → escapes, −1 life (Shield blocks) |
 | Floating target spawn interval | `POWERUP_SPAWN_MIN_MS` / `POWERUP_SPAWN_JITTER_MS` in `useJourneyStore.js` (spawned by `tick()`) | `8 000 – 12 000 ms` |
 | Max simultaneous targets | `spawnFloatingTarget()` in `useJourneyStore.js` | `2` |
@@ -460,8 +466,8 @@ Edit the `MINI_BOSSES` array at the top of `src/stores/useJourneyStore.js`. Each
   name: 'The Sentinel',
   emoji: '👁️',
   objective: 'chainHit',        // 'chainHit' | 'orbCollect'
-  baseRequirement: 3,           // +1 at 150 s survived, then +1 every 90 s
-  minTime: 15,                  // seconds of survived time before this boss can appear
+  baseRequirement: 3,           // +1 at 120 s survived, then +1 every 75 s
+  minTime: 0,                   // seconds of survived time before this boss can appear (35 s for Golem / Dragon)
 }
 ```
 

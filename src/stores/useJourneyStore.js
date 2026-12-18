@@ -12,7 +12,12 @@ import { createDailyRngs, DAILY_DIFFICULTY } from '../game/daily';
 // numbers players see are the numbers the game uses.
 export const STARTING_LIVES = 5;
 export const INACTIVITY_PENALTY_MS = 5000; // no hit for this long costs a life
-export const BOSS_SPAWN_DELAY_MS = 15000; // after the run starts / a boss falls
+export const FIRST_BOSS_DELAY_MS = 6000; // first mini-boss after the run starts
+export const BOSS_SPAWN_DELAY_MS = 9000; // gap after a mini-boss is defeated or escapes
+export const BOSS_RAMP_START_SECS = 120; // +1 requirement starting here
+export const BOSS_RAMP_STEP_SECS = 75; // then +1 every this many seconds
+export const SPECIAL_BOSS_MIN_PLAYTIME_SECS = 40;
+export const SPECIAL_BOSS_COOLDOWN_SECS = 20;
 export const POWERUP_SPAWN_MIN_MS = 8000; // a power-up orb every 8–12 s
 export const POWERUP_SPAWN_JITTER_MS = 4000;
 
@@ -41,23 +46,23 @@ const MINI_BOSSES = [
   {
     id: 'sentinel', name: 'The Sentinel', emoji: '👁️',
     color: '#a855f7', bgColor: 'rgba(168,85,247,0.1)', borderColor: 'rgba(168,85,247,0.3)',
-    objective: 'chainHit', baseRequirement: 3, minTime: 15,
+    objective: 'chainHit', baseRequirement: 3, minTime: 0,
   },
   {
     id: 'bucky', name: 'Bucky', emoji: '🦌',
     color: '#10b981', bgColor: 'rgba(16,185,129,0.1)', borderColor: 'rgba(16,185,129,0.3)',
-    objective: 'orbCollect', baseRequirement: 4, minTime: 15,
+    objective: 'orbCollect', baseRequirement: 4, minTime: 0,
     orbSpawnInterval: 2000, orbLifespan: 3000,
   },
   {
     id: 'golem', name: 'Stone Golem', emoji: '🗿',
     color: '#f59e0b', bgColor: 'rgba(245,158,11,0.1)', borderColor: 'rgba(245,158,11,0.3)',
-    objective: 'chainHit', baseRequirement: 6, minTime: 60,
+    objective: 'chainHit', baseRequirement: 6, minTime: 35,
   },
   {
     id: 'dragon', name: 'Chrono Dragon', emoji: '🐉',
     color: '#ef4444', bgColor: 'rgba(239,68,68,0.1)', borderColor: 'rgba(239,68,68,0.3)',
-    objective: 'orbCollect', baseRequirement: 8, minTime: 60,
+    objective: 'orbCollect', baseRequirement: 8, minTime: 35,
     orbSpawnInterval: 1400, orbLifespan: 2100,
   },
 ];
@@ -213,7 +218,7 @@ const useJourneyStore = create((set, get) => ({
       journeyStartMs: elapsedMs,
       lastHitElapsedMs: elapsedMs,
       lastInactivityPenaltyMs: elapsedMs,
-      bossSpawnTime: Date.now() + BOSS_SPAWN_DELAY_MS,
+      bossSpawnTime: Date.now() + FIRST_BOSS_DELAY_MS,
       nextPowerUpAt: Date.now() + nextPowerUpDelay(),
     });
   },
@@ -435,7 +440,9 @@ const useJourneyStore = create((set, get) => ({
     
     const boss = available[Math.floor(rand('bosses') * available.length)];
 
-    const ramp = survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0;
+    const ramp = survivedSecs >= BOSS_RAMP_START_SECS
+      ? Math.floor((survivedSecs - BOSS_RAMP_START_SECS) / BOSS_RAMP_STEP_SECS) + 1
+      : 0;
     const requirement = boss.baseRequirement + ramp;
 
     const timeLimitMs = getBossTimeLimitMs(boss, requirement) + perkBossTimeBonusMs(get().perks);
@@ -607,12 +614,12 @@ const useJourneyStore = create((set, get) => ({
     if (state.specialBossOffer || state.currentSpecialBoss || state.perkDraft) return;
     if (state.pendingSpecialBosses.length === 0) return;
     if (state.specialBossesAccepted >= 3) return;
-    if (totalPlaytimeSecs <= 60) return;
+    if (totalPlaytimeSecs <= SPECIAL_BOSS_MIN_PLAYTIME_SECS) return;
 
     const sinceLast = state.lastSpecialBossDefeatedTime > 0
       ? (Date.now() - state.lastSpecialBossDefeatedTime) / 1000
       : Infinity;
-    if (sinceLast <= 30) return;
+    if (sinceLast <= SPECIAL_BOSS_COOLDOWN_SECS) return;
 
     const nextId = state.pendingSpecialBosses[0];
     set({ specialBossOffer: { ...SPECIAL_BOSSES[nextId], objectiveId: nextId } });
