@@ -15,6 +15,8 @@ import FeverRulesPanel from '../FeverRulesPanel/FeverRulesPanel';
 import ClassicRulesPanel from '../ClassicRulesPanel/ClassicRulesPanel';
 import FeverEndScreen from '../FeverEndScreen/FeverEndScreen';
 import JourneyMode from '../JourneyMode/JourneyMode';
+import JourneyStageCanvas from '../JourneyMode/JourneyStageCanvas';
+import { emitStageFx } from '../JourneyMode/stageFx';
 import MuteToggle from '../MuteToggle/MuteToggle';
 import WeenieOptions from '../WeenieOptions/WeenieOptions';
 import FeverDifficultySelect from '../FeverDifficultySelect/FeverDifficultySelect';
@@ -192,7 +194,7 @@ export default function App() {
   const {
     mode, score, incrementScore, failAttempt, resetGame, setPersonalBest, setBestStreak,
     isNewBest, clearResult,
-    feverRunActive, feverEnded, feverRunDifficulty, currentMultiplier, lastHitElapsedMs,
+    feverRunActive, feverEnded, feverRunDifficulty, currentMultiplier, perfectStreak, lastHitElapsedMs,
     startFeverRun, feverPress, feverResetMultiplier, endFeverRun, resetFever,
   } = useGameStore();
   const {
@@ -536,6 +538,13 @@ export default function App() {
 
     const { isPerfect, multiplier: newMultiplier, oldMultiplier } = result;
 
+    emitStageFx({
+      type: 'hit',
+      channel: 'fever',
+      tier: isPerfect ? 'perfect' : 'great',
+      perfectStreak: result.perfectStreak,
+    });
+
     if (isPerfect) {
       playFeverPerfect();
     } else {
@@ -745,8 +754,8 @@ export default function App() {
                 className={`relative w-full border rounded-3xl p-6 sm:p-10 backdrop-blur-sm transition-all duration-500 ${
                   isFever
                     ? feverRunActive
-                      ? 'bg-red-950/20 border-red-500/20'
-                      : 'bg-red-950/10 border-red-500/10'
+                      ? 'bg-red-950/20 border-red-500/20 overflow-hidden'
+                      : 'bg-red-950/10 border-red-500/10 overflow-hidden'
                     : isWeenie
                       ? 'bg-amber-900/10 border-amber-400/10'
                       : 'bg-dark-800/30 border-gray-800/50'
@@ -760,6 +769,18 @@ export default function App() {
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.5 }}
               >
+                {isFever && (
+                  <JourneyStageCanvas
+                    theme="fever"
+                    channel="fever"
+                    multiplier={currentMultiplier}
+                    tempoLevel={0}
+                    active={feverRunActive}
+                    frozen={false}
+                    perfectStreak={perfectStreak}
+                  />
+                )}
+
                 {isFever && <FeverRulesPanel />}
                 {STREAK_MODES.includes(mode) && <ClassicRulesPanel key={mode} mode={mode} />}
 
@@ -768,40 +789,42 @@ export default function App() {
                   active={feverRunActive}
                 />
 
-                <Timer />
-                <GameMessage countingDown={countdown.active} />
-                <PressOffsetReadout />
+                <div className="relative z-10">
+                  <Timer />
+                  <GameMessage countingDown={countdown.active} />
+                  <PressOffsetReadout />
 
-                <AnimatePresence>
-                  {rateLimitMsg && (
-                    <motion.p
-                      initial={{ opacity: 0, y: -5 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      className="text-xs text-red-400 font-mono text-center mt-2 bg-red-400/5 border border-red-400/10 rounded-lg py-2 px-3"
-                    >
-                      {rateLimitMsg}
-                    </motion.p>
+                  <AnimatePresence>
+                    {rateLimitMsg && (
+                      <motion.p
+                        initial={{ opacity: 0, y: -5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                        className="text-xs text-red-400 font-mono text-center mt-2 bg-red-400/5 border border-red-400/10 rounded-lg py-2 px-3"
+                      >
+                        {rateLimitMsg}
+                      </motion.p>
+                    )}
+                  </AnimatePresence>
+
+                  <Controls
+                    onStart={handleStart}
+                    onStop={handleStop}
+                    onChain={handleChain}
+                    onSubmit={handleSubmit}
+                    onReset={handleReset}
+                    onFeverHit={handleFeverHit}
+                    countdownMs={countdown.remainingMs}
+                  />
+                  <StreakSummary phase={phase} mode={mode} score={score} extraEasy={weenieExtraEasy} />
+                  {isWeenie && phase === 'idle' && !countdown.active && (
+                    <WeenieOptions onExtraEasyChange={handleExtraEasyChange} />
                   )}
-                </AnimatePresence>
-
-                <Controls
-                  onStart={handleStart}
-                  onStop={handleStop}
-                  onChain={handleChain}
-                  onSubmit={handleSubmit}
-                  onReset={handleReset}
-                  onFeverHit={handleFeverHit}
-                  countdownMs={countdown.remainingMs}
-                />
-                <StreakSummary phase={phase} mode={mode} score={score} extraEasy={weenieExtraEasy} />
-                {isWeenie && phase === 'idle' && !countdown.active && (
-                  <WeenieOptions onExtraEasyChange={handleExtraEasyChange} />
-                )}
-                {isFever && phase === 'idle' && !feverRunActive && !feverEnded && (
-                  <FeverDifficultySelect />
-                )}
-                {feverEnded ? <FeverEndScreen /> : <ScoreDisplay />}
+                  {isFever && phase === 'idle' && !feverRunActive && !feverEnded && (
+                    <FeverDifficultySelect />
+                  )}
+                  {feverEnded ? <FeverEndScreen /> : <ScoreDisplay />}
+                </div>
               </motion.div>
 
               <div className="w-full mt-6 lg:hidden">

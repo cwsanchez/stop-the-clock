@@ -211,27 +211,52 @@ const TIER_STYLE = {
 
 // The last hit's tier and how far off it was ("GREAT · 12ms early"). It
 // keeps its row's height so nothing below jumps; with motion it pops in.
+// PERFECT pops larger with a gold shimmer and shows "PERFECT ×N" at streak >= 2.
 export function HitTierLabel({ feedback }) {
   const style = feedback && TIER_STYLE[feedback.tier];
+  const isPerfect = feedback?.tier === HIT_TIERS.PERFECT;
+  const streak = isPerfect && (feedback.perfectStreak || 0) >= 2 ? ` ×${feedback.perfectStreak}` : '';
   let offset = '';
-  if (style && feedback.tier !== HIT_TIERS.PERFECT) {
+  if (style && !isPerfect) {
     const early = feedback.offsetMs < 0;
     offset = ` · ${early ? -feedback.offsetMs : feedback.offsetMs - 9}ms ${early ? 'early' : 'late'}`;
   }
+  const boostPts = feedback?.boostedPoints;
+  const boostText = boostPts
+    ? `+${Number.isInteger(boostPts) ? boostPts : boostPts.toFixed(1)}`
+    : null;
+
   return (
-    <div className="h-5 mt-1 flex items-center justify-center" aria-live="polite">
+    <div className="h-5 mt-1 flex items-center justify-center gap-2" aria-live="polite">
       {style && (
         <span
           key={feedback.n}
           data-testid="hit-tier"
-          className="text-xs font-display uppercase tracking-wider whitespace-nowrap"
+          className={`${isPerfect ? 'text-sm font-bold' : 'text-xs'} font-display uppercase tracking-wider whitespace-nowrap leading-none`}
           style={{
             color: style.color,
-            textShadow: `0 0 8px ${style.color}`,
-            animation: feedback.motion ? 'journey-tier-pop 0.25s ease-out' : undefined,
+            textShadow: isPerfect
+              ? '0 0 12px rgba(253,224,71,0.85), 0 0 24px rgba(251,191,36,0.4)'
+              : `0 0 8px ${style.color}`,
+            animation: feedback.motion
+              ? (isPerfect ? 'journey-perfect-pop 0.3s ease-out' : 'journey-tier-pop 0.25s ease-out')
+              : undefined,
           }}
         >
-          {style.label}{offset}
+          {style.label}{streak}{offset}
+        </span>
+      )}
+      {style && boostText && (
+        <span
+          key={`pts-${feedback.n}`}
+          data-testid="hit-boost-points"
+          className="text-[11px] font-mono font-semibold text-amber-300 tabular-nums whitespace-nowrap leading-none"
+          style={{
+            textShadow: '0 0 8px rgba(251,191,36,0.6)',
+            animation: feedback.motion ? 'journey-pts-float 0.65s ease-out forwards' : undefined,
+          }}
+        >
+          {boostText}
         </span>
       )}
     </div>

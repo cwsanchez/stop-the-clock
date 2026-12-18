@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { POWERUPS } from '../../stores/useJourneyStore';
 import { pressHandlers } from '../../utils/pressHandlers';
 import { blurAfterPointerClick } from '../../utils/motion';
+import OrbExpiryRing from './OrbExpiryRing';
 
 // Power-up UI: the two inventory slots, a pill per running effect, and the
 // floating orbs that fill a slot.
@@ -74,10 +75,15 @@ export function PowerUpIndicator({ powerUpId, endMs, frozen = false }) {
 /* ─── Floating Target ─── */
 // Collected anytime into a free slot (tapping on :00 also counts as that
 // second's hit). With all slots full it stays put and is never a miss.
-export function FloatingTarget({ target, onCollect }) {
+export function FloatingTarget({ target, onCollect, frozen = false }) {
+  const durationMs = target.expiresAt && target.spawnTime
+    ? Math.max(100, target.expiresAt - target.spawnTime)
+    : 6000;
+
   return (
     <button
       type="button"
+      data-powerup-orb={target.id}
       {...pressHandlers((e) => {
         e?.stopPropagation?.();
         onCollect(target.id);
@@ -90,6 +96,12 @@ export function FloatingTarget({ target, onCollect }) {
         animation: 'journey-target-float 3s ease-in-out infinite',
       }}
     >
+      <OrbExpiryRing
+        durationMs={durationMs}
+        spawnTime={target.spawnTime}
+        color={target.powerUp.color}
+        frozen={frozen}
+      />
       <div className="pointer-events-none transition-transform group-hover:scale-110">
         <div
           className="w-14 h-14 rounded-full flex items-center justify-center border-2 pointer-events-none"
