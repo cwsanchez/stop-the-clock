@@ -6,6 +6,35 @@ import useAuthStore from '../../stores/useAuthStore';
 import useGameStore from '../../stores/useGameStore';
 import { supabaseConfigured } from '../../lib/supabaseClient';
 import { getDifficultyLabel, getDifficultyScoreMultiplier } from '../../game/judge';
+import useRunStatsStore from '../../stores/useRunStatsStore';
+import RunSummary from '../RunSummary/RunSummary';
+import { formatDateKey } from '../../game/daily';
+import { DAILY_RULE } from '../DailyChallenge/DailyChallengeCard';
+
+// A Daily Challenge run's result: today's best (kept on this device only).
+function DailyResult({ daily, result }) {
+  const best = result ? result.best : 0;
+  return (
+    <div
+      data-testid="daily-result"
+      className="w-full rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-center font-mono"
+    >
+      <span className="block text-[10px] uppercase tracking-wider text-amber-300/80">
+        Daily Challenge · {formatDateKey(daily.date)}
+      </span>
+      <span className="block text-sm text-gray-300 mt-1">
+        Today&apos;s best <span className="font-display tabular-nums text-amber-300">{best.toFixed(1)}</span>
+        {result && result.attempts > 0 && (
+          <span className="text-gray-500"> · {result.attempts} {result.attempts === 1 ? 'try' : 'tries'}</span>
+        )}
+      </span>
+      {result && result.isNewBest && (
+        <span className="block text-xs text-neon-yellow mt-1">★ New best today! ★</span>
+      )}
+      <span className="block text-[10px] text-gray-500 mt-1">{DAILY_RULE} Not sent to the leaderboards.</span>
+    </div>
+  );
+}
 
 function StatCard({ icon: Icon, label, value, color, delay }) {
   return (
@@ -113,7 +142,9 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
   const {
     finalScore, journeyScore, totalHits, totalSeconds,
     efficiency, bossesDefeated, powerUpsCollected, difficulty, scoreBreakdown,
+    daily, dailyResult,
   } = useJourneyStore();
+  const entries = useRunStatsStore((s) => s.offsets.journey);
   const { user } = useAuthStore();
   const { score } = useGameStore();
 
@@ -137,7 +168,7 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
         >
           <Swords size={16} className="text-purple-400" />
           <span className="text-xs font-display uppercase tracking-wider text-purple-400">
-            Journey Complete
+            {daily ? 'Daily Challenge Complete' : 'Journey Complete'}
           </span>
         </motion.div>
 
@@ -184,6 +215,21 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
         />
       </div>
 
+      {daily && (
+        <div className="mt-3">
+          <DailyResult daily={daily} result={dailyResult} />
+        </div>
+      )}
+
+      <RunSummary
+        className="mt-4"
+        mode="journey"
+        score={finalScore}
+        entries={entries}
+        difficulty={difficulty}
+        dailyDate={daily ? daily.date : null}
+      />
+
       <div className="mt-3">
         <ObjectiveSummary
           powerUpsCollected={powerUpsCollected}
@@ -209,7 +255,7 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
             <RotateCcw size={18} />
             Play Again
           </motion.button>
-          {user && score > 0 && (
+          {user && score > 0 && !daily && (
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -221,7 +267,7 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
             </motion.button>
           )}
         </div>
-        {supabaseConfigured && !user && (
+        {supabaseConfigured && !user && !daily && (
           <p className="text-xs text-gray-600 font-mono mt-1">
             Sign in to save scores & compete on the leaderboard
           </p>

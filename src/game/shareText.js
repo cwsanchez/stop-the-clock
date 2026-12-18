@@ -1,0 +1,59 @@
+// What a shared result says. Pure: the end screens build a result with
+// buildShareResult() and both the text and the image card are drawn from it.
+import { binOffsets, emojiGrid, summarizeOffsets } from './accuracy';
+
+export const SHARE_TITLE = 'Stop the Clock!';
+
+const MODE_LABELS = { classic: 'Classic', weenie: 'Weenie Hut Jr', fever: 'Fever', journey: 'Journey' };
+
+export function modeLabel(mode, { extraEasy = false, difficulty = null } = {}) {
+  const base = MODE_LABELS[mode] || 'Classic';
+  if (mode === 'weenie' && extraEasy) return `${base} (Extra easy)`;
+  if (mode === 'journey' && difficulty) {
+    return `${base} (${difficulty.charAt(0).toUpperCase()}${difficulty.slice(1)})`;
+  }
+  return base;
+}
+
+// `score` is a number; Classic / Weenie share their streak, Fever /
+// Journey their final score (one decimal, as the end screens show it).
+// `dailyDate` is the daily challenge's date key ("2026-12-16"), or null.
+// `date` is the run's local date key, shown on the card.
+export function buildShareResult({
+  mode, score, entries = [], extraEasy = false, difficulty = null, dailyDate = null, date,
+}) {
+  const streakMode = mode === 'classic' || mode === 'weenie';
+  const summary = summarizeOffsets(entries);
+  return {
+    mode,
+    modeLabel: modeLabel(mode, { extraEasy, difficulty }),
+    scoreLabel: streakMode ? 'Streak' : 'Score',
+    scoreText: streakMode ? String(Math.max(0, Math.floor(score || 0))) : (Number(score) || 0).toFixed(1),
+    summary: summary.count > 0 ? summary.text : '',
+    grid: emojiGrid(entries),
+    bins: summary.count > 0 ? binOffsets(entries) : [],
+    dailyDate,
+    date: dailyDate || date || '',
+  };
+}
+
+// e.g.
+//   ⏱️ Stop the Clock! Classic — Streak 12
+//   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟥
+//   avg 18 ms late · 12 of 13 perfect
+// A daily run leads with "Daily 2026-12-16".
+export function buildShareText(result) {
+  const head = result.dailyDate
+    ? `⏱️ ${SHARE_TITLE} Daily ${result.dailyDate} — ${result.modeLabel}`
+    : `⏱️ ${SHARE_TITLE} ${result.modeLabel}`;
+  return [
+    `${head} — ${result.scoreLabel} ${result.scoreText}`,
+    result.grid,
+    result.summary,
+  ].filter(Boolean).join('\n');
+}
+
+export function shareFileName(result) {
+  const parts = ['stop-the-clock', result.dailyDate ? 'daily' : result.mode, result.date].filter(Boolean);
+  return `${parts.join('-')}.png`;
+}

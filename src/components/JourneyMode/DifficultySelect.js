@@ -5,6 +5,7 @@ import useJourneyStore, { STARTING_LIVES } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { JOURNEY_DIFFICULTIES, getDifficultyScoreMultiplier, getJourneyTolerance } from '../../game/judge';
 import { csToSeconds } from '../../utils/formatTime';
+import DailyChallengeCard from '../DailyChallenge/DailyChallengeCard';
 
 function toleranceDesc(difficulty) {
   const cs = getJourneyTolerance(difficulty);
@@ -18,7 +19,7 @@ const DIFFICULTY_STYLE = {
 };
 
 /* ─── Difficulty Select ─── */
-export default function DifficultySelect({ onSelect, onStart }) {
+export default function DifficultySelect({ onSelect, onStart, onStartDaily }) {
   const { difficulty, setDifficulty } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
 
@@ -103,6 +104,8 @@ export default function DifficultySelect({ onSelect, onStart }) {
         <Play size={20} />
         Begin Journey
       </motion.button>
+
+      {onStartDaily && <DailyChallengeCard onStart={onStartDaily} />}
     </motion.div>
   );
 }
