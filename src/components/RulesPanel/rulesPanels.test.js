@@ -8,7 +8,7 @@ import {
 } from '../../stores/useJourneyStore';
 import { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
 import {
-  JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, FEVER_TOLERANCE_CS,
+  JOURNEY_TOLERANCE_CS, DIFFICULTY_SCORE_MULTIPLIERS, FEVER_TOLERANCE_CS, FEVER_EASY_TOLERANCE_CS,
   MULTIPLIER_STEP, MAX_MULTIPLIER, DECAY_AFTER_MS, getJourneyTolerance, getMaxTempoLevel,
 } from '../../game/judge';
 import { STOP_TOLERANCE_CS } from '../../utils/formatTime';
@@ -82,6 +82,8 @@ test('the Fever rules show the numbers the game uses', () => {
   expect(text).toContain(`Hard miss (>${tol(FEVER_TOLERANCE_CS)})`);
   expect(text).toContain(`(${s(DECAY_AFTER_MS)}+ between hits)`);
   expect(text).toContain(`${s(FEVER_INACTIVITY_MS)} without a hit`);
+  expect(text).toContain(`Easy widens the hit window to ±${(FEVER_EASY_TOLERANCE_CS / 100).toFixed(2)}s`);
+  expect(text).toContain("Easy bests are kept separately and aren't on the leaderboard");
 });
 
 test('the Weenie Hut Jr rules show its real hit window', () => {

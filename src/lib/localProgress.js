@@ -10,7 +10,9 @@
 
 export const PROGRESS_KEY = 'stc:v1:progress';
 export const PROGRESS_VERSION = 1;
-export const MODES = ['classic', 'weenie', 'fever', 'journey'];
+// `feverEasy` is local-only (Easy Fever runs stay separate from Normal Fever
+// and are never sent to Supabase).
+export const MODES = ['classic', 'weenie', 'fever', 'feverEasy', 'journey'];
 
 const EMPTY_MODE = Object.freeze({ best: 0, streak: 0, bestStreak: 0 });
 

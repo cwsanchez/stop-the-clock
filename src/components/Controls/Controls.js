@@ -6,6 +6,7 @@ import useGameStore from '../../stores/useGameStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useSettingsStore from '../../stores/useSettingsStore';
 import { UNRANKED_NOTE } from '../WeenieOptions/WeenieOptions';
+import { FEVER_EASY_NOTE } from '../FeverDifficultySelect/FeverDifficultySelect';
 import { countdownSeconds } from '../../game/countdown';
 import { pressHandlers } from '../../utils/pressHandlers';
 import { supabaseConfigured } from '../../lib/supabaseClient';
@@ -99,9 +100,10 @@ function CountdownDisplay({ remainingMs }) {
 
 export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, onFeverHit, countdownMs = null }) {
   const { phase } = useTimerStore();
-  const { score, mode, feverRunActive, feverEnded } = useGameStore();
+  const { score, mode, feverRunActive, feverEnded, feverRunDifficulty } = useGameStore();
   const { user } = useAuthStore();
   const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
+  const feverDifficulty = useSettingsStore((s) => s.feverDifficulty);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
   // Extra easy Weenie runs are unranked: no Submit, and say why.
@@ -114,6 +116,8 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
   );
 
   if (isFever) {
+    const isFeverEasyRun = feverRunDifficulty === 'easy';
+    const isEasySelected = feverEnded ? isFeverEasyRun : feverDifficulty === 'easy';
     return (
       <motion.div
         className="flex flex-col items-center gap-3 mt-8"
@@ -163,11 +167,17 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
           )}
         </div>
 
-        {feverEnded && user && score > 0 && (
+        {feverEnded && user && score > 0 && !isFeverEasyRun && (
           <ActionButton onClick={onSubmit} icon={Trophy} label="Submit Score" variant="submit" />
         )}
 
-        {supabaseConfigured && !user && !feverRunActive && (
+        {feverEnded && isFeverEasyRun && (
+          <p data-testid="fever-easy-note" className="w-full text-center text-xs text-green-300/80 font-mono">
+            {FEVER_EASY_NOTE}
+          </p>
+        )}
+
+        {supabaseConfigured && !user && !feverRunActive && !isEasySelected && (
           <p className="w-full text-center text-xs text-gray-600 font-mono mt-2">
             Sign in to save scores & compete on the leaderboard
           </p>

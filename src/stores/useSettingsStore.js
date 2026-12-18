@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { DEFAULT_FEVER_DIFFICULTY, normalizeFeverDifficulty } from '../game/judge';
 
 // Player preferences that survive reloads. Separate from game progress so
 // clearing one never touches the other.
@@ -14,6 +15,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   muted: false,
   weenieExtraEasy: false,
   weenieStartGapMs: 0,
+  feverDifficulty: DEFAULT_FEVER_DIFFICULTY,
 });
 
 // A stored countdown is used only if it is one of the slider's own values.
@@ -42,6 +44,7 @@ export function readSettings() {
     muted: stored.muted === true,
     weenieExtraEasy: stored.weenieExtraEasy === true,
     weenieStartGapMs: normalizeStartGapMs(stored.weenieStartGapMs),
+    feverDifficulty: normalizeFeverDifficulty(stored.feverDifficulty),
   };
 }
 
@@ -71,6 +74,11 @@ const useSettingsStore = create((set, get) => ({
     const weenieStartGapMs = normalizeStartGapMs(ms);
     writeSettings({ weenieStartGapMs });
     set({ weenieStartGapMs });
+  },
+  setFeverDifficulty: (difficulty) => {
+    const feverDifficulty = normalizeFeverDifficulty(difficulty);
+    writeSettings({ feverDifficulty });
+    set({ feverDifficulty });
   },
 }));
 

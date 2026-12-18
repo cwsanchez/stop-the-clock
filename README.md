@@ -28,7 +28,7 @@ A precision-timing game where milliseconds decide everything. Built with **React
 |---|---|---|---|---|
 | **Classic** | 🔥 | Exact `:00` only | Stop → Chain → Build streak | Streak count |
 | **Weenie Hut Jr** | 👶 | ±0.05 s (±0.1 s on Extra easy) | Same as Classic, with forgiveness; optional countdown | Streak count (Extra easy: unranked) |
-| **Fever** | ⚡ | ±0.05 s (near) / exact (perfect) | Nonstop timer, multiplier ramp | `rawPoints × efficiency` |
+| **Fever** | ⚡ | ±0.05 s (±0.10 s on Easy) / exact (perfect) | Nonstop timer, multiplier ramp | `rawPoints × efficiency` (Easy: local best only) |
 | **Journey** | ⚔️ | Varies by difficulty, narrows with every boss | 5 lives, timed mini-bosses, rising tempo, objectives, power-ups | `(raw + bonuses) × efficiency × difficulty` |
 
 Each mode has its **own global leaderboard** and **per-user high score tracking**.
@@ -57,8 +57,10 @@ The timer **never stops**. Keep hitting at `:00` to rack up points.
 | **Perfect** (exact `:00`) | +1 × current multiplier, multiplier +0.5× (max 5×) |
 | **Near** (±0.05 s) | +1 × current multiplier, multiplier unchanged |
 | **Skip** (1–4 s idle) | Multiplier resets to 1×, run continues |
-| **Hard miss** (> ±0.05 s) | Run ends |
+| **Hard miss** (> ±0.05 s, or > ±0.10 s on Easy) | Run ends |
 | **5 s inactivity** | Run ends |
+
+**Difficulty (Normal / Easy):** choose before starting (saved on this device under `stc:v1:settings`). **Easy** widens the near-hit window from **±0.05 s** to **±0.10 s** (same forgiveness as Journey Easy; Perfect stays exact `:00`). Everything else — multiplier ramp, decay, inactivity timeout, and scoring — is unchanged. Easy bests are kept separately on this device (`feverEasy` in `stc:v1:progress`) and aren't submitted to the Fever leaderboard.
 
 **Final Score** = `rawPoints × (totalHits / totalSeconds)`
 
@@ -411,6 +413,7 @@ All gameplay constants live in a handful of files — no hunting required.
 | What | File | Detail |
 |---|---|---|
 | Hit tolerance (Classic/Weenie) | `src/utils/formatTime.js` | `STOP_TOLERANCE_CS` / `getStopToleranceCs()` / `isStopSuccess()` — Weenie 5 cs (Extra easy 10 cs), Classic 0 |
+| Hit tolerance (Fever) | `src/game/judge.js` | `FEVER_TOLERANCE_CS` (5 cs, Normal), `FEVER_EASY_TOLERANCE_CS` (10 cs, Easy), `getFeverToleranceCs()` |
 | Weenie countdown | `START_GAP_MAX_MS` / `START_GAP_STEP_MS` in `src/stores/useSettingsStore.js`; steps in `src/game/countdown.js` | 0–5 000 ms in 500 ms steps, default 0; saved as `weenieStartGapMs` |
 | Journey tolerance (start of run) | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` — Easy 10, Normal 5, Insanity 0 (column 0 of the tempo table) |
 | Journey tempo table | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` — window per tempo level: Easy 10 → 2 cs in 0.5 steps, Normal 5 → 2 cs in 0.2 steps, Insanity 0 |

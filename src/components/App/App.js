@@ -17,6 +17,7 @@ import FeverEndScreen from '../FeverEndScreen/FeverEndScreen';
 import JourneyMode from '../JourneyMode/JourneyMode';
 import MuteToggle from '../MuteToggle/MuteToggle';
 import WeenieOptions from '../WeenieOptions/WeenieOptions';
+import FeverDifficultySelect from '../FeverDifficultySelect/FeverDifficultySelect';
 
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
 import useGameStore, { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
@@ -45,6 +46,12 @@ const STREAK_MODES = ['classic', 'weenie'];
 // Supabase isn't configured, or the player is a guest.
 function usesLocalProgress() {
   return !supabaseConfigured || !useAuthStore.getState().user;
+}
+
+// Easy Fever keeps its own local best ('feverEasy') separate from Normal
+// Fever ('fever'), for both guests and signed-in players.
+function progressKeyFor(mode, feverDifficulty = 'normal') {
+  return mode === 'fever' && feverDifficulty === 'easy' ? 'feverEasy' : mode;
 }
 
 // Weenie Hut Jr with Extra easy on: a wider window, so the run is unranked
@@ -185,7 +192,7 @@ export default function App() {
   const {
     mode, score, incrementScore, failAttempt, resetGame, setPersonalBest, setBestStreak,
     isNewBest, clearResult,
-    feverRunActive, feverEnded, currentMultiplier, lastHitElapsedMs,
+    feverRunActive, feverEnded, feverRunDifficulty, currentMultiplier, lastHitElapsedMs,
     startFeverRun, feverPress, feverResetMultiplier, endFeverRun, resetFever,
   } = useGameStore();
   const {
@@ -215,6 +222,11 @@ export default function App() {
   const isWeenie = mode === 'weenie';
   const isJourney = mode === 'journey';
   const weenieExtraEasy = useSettingsStore((s) => s.weenieExtraEasy);
+  const feverDifficulty = useSettingsStore((s) => s.feverDifficulty);
+  // Active / finished Fever runs stay bound to the difficulty they started on.
+  const feverBestScope = isFever
+    ? (feverRunActive || feverEnded ? feverRunDifficulty : feverDifficulty)
+    : null;
 
   useEffect(() => {
     initialize();
@@ -246,26 +258,35 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (user) {
+    let cancelled = false;
+    const isEasyFever = mode === 'fever' && feverBestScope === 'easy';
+    if (user && !isEasyFever) {
       fetchUserScores(user.id, mode).then(({ highScore }) => {
-        setPersonalBest(highScore);
+        if (!cancelled) setPersonalBest(highScore);
       });
     } else {
-      // Offline or guest: show the best / streak saved on this device.
-      const saved = getModeProgress(mode);
+      // Offline, guest, or Easy Fever (kept locally even when signed in).
+      const saved = getModeProgress(progressKeyFor(mode, feverBestScope));
       setPersonalBest(saved.best);
       setBestStreak(saved.bestStreak);
       if (STREAK_MODES.includes(mode)) {
         useGameStore.setState({ score: savedStreak(mode) });
       }
     }
-  }, [user, mode, fetchUserScores, setPersonalBest, setBestStreak]);
+    return () => { cancelled = true; };
+  }, [user, mode, feverBestScope, fetchUserScores, setPersonalBest, setBestStreak]);
 
   // Save finished Fever / Journey runs locally when there's no account.
+  // Easy Fever runs are always stored locally (never on the Normal leaderboard).
   const journeyEnded = useJourneyStore((s) => s.journeyEnded);
   useEffect(() => {
-    if (!feverEnded || !usesLocalProgress()) return;
-    recordScore('fever', useGameStore.getState().score);
+    if (!feverEnded) return;
+    const runDifficulty = useGameStore.getState().feverRunDifficulty;
+    if (runDifficulty === 'easy') {
+      recordScore('feverEasy', useGameStore.getState().score);
+    } else if (usesLocalProgress()) {
+      recordScore('fever', useGameStore.getState().score);
+    }
   }, [feverEnded]);
   useEffect(() => {
     if (!journeyEnded || !usesLocalProgress()) return;
@@ -439,6 +460,7 @@ export default function App() {
     // The rules panel is modal: nothing starts until it's closed.
     if (isRulesPanelOpen()) return;
     if (isFever) {
+      const difficulty = useSettingsStore.getState().feverDifficulty;
       resetFever();
       useRunStatsStore.getState().clear('fever');
       resetTimerLoop();
@@ -446,7 +468,7 @@ export default function App() {
       setTimeout(() => {
         startTimer();
         const currentMs = useTimerStore.getState().elapsedMs;
-        startFeverRun(currentMs);
+        startFeverRun(currentMs, difficulty);
       }, 50);
     } else {
       clearResult();
@@ -546,6 +568,8 @@ export default function App() {
   const handleSubmit = useCallback(() => {
     if (!user || score === 0) return;
     if (isExtraEasyRun(mode)) return; // unranked: Controls hides Submit too
+    // Easy Fever runs are local only: Controls hides Submit too.
+    if (mode === 'fever' && useGameStore.getState().feverRunDifficulty === 'easy') return;
     // Daily Challenge runs are local only: the end screen hides Submit too.
     if (mode === 'journey' && useJourneyStore.getState().daily) return;
 
@@ -613,6 +637,7 @@ export default function App() {
 
   const handleReset = useCallback(() => {
     cancelCountdown();
+    const chosenFeverDiff = useSettingsStore.getState().feverDifficulty;
     if (isFever) {
       resetFever();
     }
@@ -620,7 +645,10 @@ export default function App() {
     resetTimer();
     resetGame();
     useRunStatsStore.getState().clear(mode);
-    if (usesLocalProgress()) {
+    if (isFever && chosenFeverDiff === 'easy') {
+      // Easy Fever best is always local (even when signed in).
+      setPersonalBest(getModeProgress('feverEasy').best);
+    } else if (usesLocalProgress()) {
       if (STREAK_MODES.includes(mode) && !isExtraEasyRun(mode)) recordStreak(mode, 0);
       // The finished run was saved when it ended; show it as the new Best.
       setPersonalBest(getModeProgress(mode).best);
@@ -769,6 +797,9 @@ export default function App() {
                 <StreakSummary phase={phase} mode={mode} score={score} extraEasy={weenieExtraEasy} />
                 {isWeenie && phase === 'idle' && !countdown.active && (
                   <WeenieOptions onExtraEasyChange={handleExtraEasyChange} />
+                )}
+                {isFever && phase === 'idle' && !feverRunActive && !feverEnded && (
+                  <FeverDifficultySelect />
                 )}
                 {feverEnded ? <FeverEndScreen /> : <ScoreDisplay />}
               </motion.div>

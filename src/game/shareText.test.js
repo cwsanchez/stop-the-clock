@@ -14,10 +14,13 @@ test('Classic: streak, emoji grid and accuracy line', () => {
   expect(shareFileName(r)).toBe('stop-the-clock-classic-2026-12-16.png');
 });
 
-test('Weenie Extra easy and Journey difficulty are named', () => {
+test('Weenie Extra easy, Fever Easy, and Journey difficulty are named', () => {
   expect(modeLabel('weenie', { extraEasy: true })).toBe('Weenie Hut Jr (Extra easy)');
   expect(modeLabel('weenie')).toBe('Weenie Hut Jr');
   expect(modeLabel('classic', { extraEasy: true })).toBe('Classic');
+  expect(modeLabel('fever', { difficulty: 'easy' })).toBe('Fever (Easy)');
+  expect(modeLabel('fever', { difficulty: 'normal' })).toBe('Fever');
+  expect(modeLabel('fever')).toBe('Fever');
   expect(modeLabel('journey', { difficulty: 'insanity' })).toBe('Journey (Insanity)');
 });
 
@@ -25,6 +28,9 @@ test('Fever / Journey share a one-decimal score', () => {
   const r = buildShareResult({ mode: 'fever', score: 42.456, entries: [offsetEntry(0, true)] });
   expect(r.scoreLabel).toBe('Score');
   expect(buildShareText(r).split('\n')[0]).toBe('⏱️ Stop the Clock! Fever — Score 42.5');
+
+  const easy = buildShareResult({ mode: 'fever', score: 42.456, entries: [offsetEntry(0, true)], difficulty: 'easy' });
+  expect(buildShareText(easy).split('\n')[0]).toBe('⏱️ Stop the Clock! Fever (Easy) — Score 42.5');
 });
 
 test('a daily run leads with the date and names the file "daily"', () => {

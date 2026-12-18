@@ -18,6 +18,23 @@ export const DECAY_AFTER_MS = 1500;
 
 // How far from the target centisecond still counts as a hit.
 export const FEVER_TOLERANCE_CS = 5;
+export const FEVER_EASY_TOLERANCE_CS = 10;
+
+export const FEVER_DIFFICULTIES = [
+  { key: 'normal', label: 'Normal' },
+  { key: 'easy', label: 'Easy' },
+];
+export const DEFAULT_FEVER_DIFFICULTY = 'normal';
+
+export function normalizeFeverDifficulty(difficulty) {
+  return difficulty === 'easy' ? 'easy' : DEFAULT_FEVER_DIFFICULTY;
+}
+
+export function getFeverToleranceCs(difficulty = DEFAULT_FEVER_DIFFICULTY) {
+  return normalizeFeverDifficulty(difficulty) === 'easy'
+    ? FEVER_EASY_TOLERANCE_CS
+    : FEVER_TOLERANCE_CS;
+}
 
 // Journey tempo: every normal boss defeat raises the tempo level by one, and
 // each level narrows the hit window. Row = difficulty, column = tempo level

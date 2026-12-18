@@ -13,6 +13,11 @@ import {
   JOURNEY_TOLERANCE_CS,
   DIFFICULTY_SCORE_MULTIPLIERS,
   FEVER_TOLERANCE_CS,
+  FEVER_EASY_TOLERANCE_CS,
+  FEVER_DIFFICULTIES,
+  DEFAULT_FEVER_DIFFICULTY,
+  normalizeFeverDifficulty,
+  getFeverToleranceCs,
   getPressOffsetMs,
   getHitTier,
   HIT_TIERS,
@@ -361,5 +366,35 @@ describe('Journey difficulties', () => {
       expect(getMaxTempoLevel(key)).toBe(getMaxTempoLevel('normal'));
       expect(getDifficultyScoreMultiplier(key)).toBe(1);
     });
+  });
+});
+
+describe('Fever difficulties', () => {
+  test('Normal is ±5 cs and Easy is ±10 cs (matching Journey Easy)', () => {
+    expect(FEVER_DIFFICULTIES).toEqual([
+      { key: 'normal', label: 'Normal' },
+      { key: 'easy', label: 'Easy' },
+    ]);
+    expect(DEFAULT_FEVER_DIFFICULTY).toBe('normal');
+    expect(FEVER_TOLERANCE_CS).toBe(5);
+    expect(FEVER_EASY_TOLERANCE_CS).toBe(JOURNEY_TOLERANCE_CS.easy);
+    expect(getFeverToleranceCs('normal')).toBe(5);
+    expect(getFeverToleranceCs('easy')).toBe(10);
+    expect(getFeverToleranceCs()).toBe(5);
+    expect(getFeverToleranceCs('invalid')).toBe(5);
+    expect(normalizeFeverDifficulty('easy')).toBe('easy');
+    expect(normalizeFeverDifficulty('normal')).toBe('normal');
+    expect(normalizeFeverDifficulty('hard')).toBe('normal');
+    expect(normalizeFeverDifficulty(null)).toBe('normal');
+  });
+
+  test('Easy accepts 8 cs off while Normal rejects it, and Easy rejects >10 cs', () => {
+    expect(classifyPress(5080, getFeverToleranceCs('easy'))).toBe('near');
+    expect(classifyPress(4920, getFeverToleranceCs('easy'))).toBe('near');
+    expect(classifyPress(5080, getFeverToleranceCs('normal'))).toBe('miss');
+    expect(classifyPress(4920, getFeverToleranceCs('normal'))).toBe('miss');
+    expect(classifyPress(5110, getFeverToleranceCs('easy'))).toBe('miss');
+    expect(classifyPress(4890, getFeverToleranceCs('easy'))).toBe('miss');
+    expect(classifyPress(5000, getFeverToleranceCs('easy'))).toBe('perfect');
   });
 });
