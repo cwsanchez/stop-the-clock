@@ -3,7 +3,7 @@ import { Swords } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import {
   OBJECTIVES, POWERUPS, MINI_BOSSES, POWERUP_SLOTS,
-  STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
+  STARTING_LIVES, INACTIVITY_PENALTY_MS, FIRST_BOSS_DELAY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
   SPECIAL_BOSS_DURATION_MS, SPECIAL_BOSS_POINT_FACTOR,
 } from '../../stores/useJourneyStore';
 import {
@@ -70,7 +70,7 @@ export default function JourneyRulesPanel() {
         <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one anytime to store its power-up in one of {POWERUP_SLOTS} slots ({powerUps}). Tapping on :00 also counts as the second's hit. Tap a slot or press <strong className="text-blue-300">{slotKeys}</strong> to use it (Extra Pocket adds slot {POWERUP_SLOTS + 1})
       </RuleRow>
       <RuleRow icon="👁️" iconClass="text-amber-400">
-        <strong className="text-amber-300">Mini-bosses</strong> appear {secs(BOSS_SPAWN_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses' orbs can be tapped anytime (tapping on :00 also counts as a hit). Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life
+        <strong className="text-amber-300">Mini-bosses</strong> appear {secs(FIRST_BOSS_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses' orbs can be tapped anytime (tapping on :00 also counts as a hit). Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life
       </RuleRow>
       <RuleRow icon="🥁" iconClass="text-amber-400">
         <strong className="text-amber-300">Tempo</strong> rises with every boss you defeat: the hit window narrows a little each time ({TEMPO_KEYS.map(tempoRange).join(', ')})
@@ -90,7 +90,7 @@ export default function JourneyRulesPanel() {
         <strong className="text-purple-300">Objectives</strong>: {objectives}
       </RuleRow>
       <RuleRow icon="⏸" iconClass="text-gray-500">
-        <strong className="text-gray-300">P</strong> or Pause freezes the run; switching tabs pauses it too. End Run finishes with your score so far
+        <strong className="text-gray-300">P</strong> or Pause freezes the run; switching tabs pauses it too. End Run finishes with your score so far; Restart (<strong className="text-gray-300">Shift+R</strong>) starts fresh
       </RuleRow>
       <RuleRow icon="🏆" iconClass="text-neon-green" footer footerClass="border-purple-500/10">
         Final score = (raw pts + boss bonus + objective bonus) × efficiency × difficulty

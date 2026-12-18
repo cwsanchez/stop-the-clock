@@ -118,7 +118,8 @@ One seeded Journey run per day, the same for everyone. Open it with the **Daily 
 | Running (Journey) | **HIT!** (Space / Enter) | Register a hit |
 | Running (Journey) | **Power-up slots** (1 / 2, and 3 with Extra Pocket) | Use the stored power-up in that slot (not a hit; does nothing while paused) |
 | Perk draft (Journey) | **Perk cards** (1 / 2 / 3, or tap) | Pick that perk. Arrow keys move between cards and Enter / Space take the focused one. Enter / Space on their own do nothing (so a HIT mashed as the boss falls can't pick), and these keys never use a slot or HIT |
-| Running (Journey) | **Pause** (P) | Freeze the run; **Resume** (or P) carries on. Hiding the tab pauses too |
+| Running (Journey) | **Pause** (P) | Freeze the run; **Resume** (or P) carries on, **Restart** (or R) starts fresh immediately. Hiding the tab pauses too |
+| Running (Journey) | **Restart** (Shift+R / corner pill) | Pauses and asks to confirm, then starts a fresh run (same difficulty or Daily; abandoned run isn't saved) |
 | Running (Journey) | **End Run** | After a confirm, end the run with the score so far |
 | Idle (Weenie) | **Extra easy** checkbox, **Countdown** slider (arrow keys) | Wider window (unranked) / seconds to get ready before the clock starts |
 | Countdown (Weenie) | **Reset** | Cancel the countdown. Space / Enter and presses do nothing until the clock starts |
@@ -430,12 +431,14 @@ All gameplay constants live in a handful of files — no hunting required.
 | What | Constant / Location | Default |
 |---|---|---|
 | Starting lives | `STARTING_LIVES` in `useJourneyStore.js` | `5` |
-| Boss spawn delay | `BOSS_SPAWN_DELAY_MS` in `useJourneyStore.js` | `15 000 ms` |
-| Boss difficulty ramp | `spawnBoss()` in `useJourneyStore.js` | `+1` every 90 s after 150 s: `survivedSecs >= 150 ? Math.floor((survivedSecs - 150) / 90) + 1 : 0` |
+| First boss spawn delay | `FIRST_BOSS_DELAY_MS` in `useJourneyStore.js` | `6 000 ms` |
+| Boss spawn delay (gap) | `BOSS_SPAWN_DELAY_MS` in `useJourneyStore.js` | `9 000 ms` |
+| Boss difficulty ramp | `BOSS_RAMP_START_SECS` / `BOSS_RAMP_STEP_SECS` in `useJourneyStore.js` | `+1` every 75 s after 120 s: `survivedSecs >= 120 ? Math.floor((survivedSecs - 120) / 75) + 1 : 0` |
 | Boss time limit | `getBossTimeLimitMs()` / `BOSS_TIME_SLACK_MS` in `useJourneyStore.js` | requirement × (1 s per chain hit, or the orb spawn interval) + `10 000 ms` |
 | Difficulty list / labels | `JOURNEY_DIFFICULTIES` / `getDifficultyLabel()` in `src/game/judge.js` | Easy, Normal (default), Insanity; picker, rules panel and end screen read it. An unknown key (e.g. the removed `weenieJr`) falls back to Normal |
-| Tempo escalation | `TEMPO_TOLERANCE_CS`, `POST_CAP_STEP_CS`, `MIN_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated; an SD 5 ms player's Normal run now ends in a median ~10 min |
+| Tempo escalation | `TEMPO_TOLERANCE_CS`, `POST_CAP_STEP_CS`, `MIN_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated; an SD 5 ms player's Normal run ends in a median ~8½ min |
 | Power-up slots | `POWERUP_SLOTS`, `activatePowerUp()` in `useJourneyStore.js` | `2`; keys 1 / 2 |
+| Special boss offer gating | `SPECIAL_BOSS_MIN_PLAYTIME_SECS` / `SPECIAL_BOSS_COOLDOWN_SECS` in `useJourneyStore.js` | `> 40 s` playtime and `> 20 s` since last special boss |
 | Special boss risk | `tick()` in `useJourneyStore.js` | not beaten within `SPECIAL_BOSS_DURATION_MS` (60 s) → escapes, −1 life (Shield blocks) |
 | Floating target spawn interval | `POWERUP_SPAWN_MIN_MS` / `POWERUP_SPAWN_JITTER_MS` in `useJourneyStore.js` (spawned by `tick()`) | `8 000 – 12 000 ms` |
 | Max simultaneous targets | `spawnFloatingTarget()` in `useJourneyStore.js` | `2` |
@@ -460,8 +463,8 @@ Edit the `MINI_BOSSES` array at the top of `src/stores/useJourneyStore.js`. Each
   name: 'The Sentinel',
   emoji: '👁️',
   objective: 'chainHit',        // 'chainHit' | 'orbCollect'
-  baseRequirement: 3,           // +1 at 150 s survived, then +1 every 90 s
-  minTime: 15,                  // seconds of survived time before this boss can appear
+  baseRequirement: 3,           // +1 at 120 s survived, then +1 every 75 s
+  minTime: 0,                   // seconds of survived time before this boss can appear (35 s for Golem / Dragon)
 }
 ```
 

@@ -4,7 +4,7 @@ import FeverRulesPanel from '../FeverRulesPanel/FeverRulesPanel';
 import ClassicRulesPanel from '../ClassicRulesPanel/ClassicRulesPanel';
 import {
   OBJECTIVES, POWERUPS, MINI_BOSSES, POWERUP_SLOTS, SPECIAL_BOSS_POINT_FACTOR, SPECIAL_BOSS_DURATION_MS,
-  STARTING_LIVES, INACTIVITY_PENALTY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
+  STARTING_LIVES, INACTIVITY_PENALTY_MS, FIRST_BOSS_DELAY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
 } from '../../stores/useJourneyStore';
 import { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
 import {
@@ -49,7 +49,7 @@ test('the Journey rules show the numbers the game uses', () => {
   expect(text).toContain(`Easy ${range('easy')}, Normal ${range('normal')}`);
   POWERUPS.forEach((p) => expect(text).toContain(`${p.name} ${s(p.duration)}`));
 
-  expect(text).toContain(`appear ${s(BOSS_SPAWN_DELAY_MS)} into the run`);
+  expect(text).toContain(`appear ${s(FIRST_BOSS_DELAY_MS)} into the run and ${s(BOSS_SPAWN_DELAY_MS)} after each defeat`);
   expect(text).toContain(`${MINI_BOSSES.length} types`);
 
   OBJECTIVES.forEach((o) => expect(text).toContain(`${o.target} ${o.label.toLowerCase()}`));

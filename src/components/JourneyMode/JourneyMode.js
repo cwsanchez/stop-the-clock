@@ -9,7 +9,7 @@ import DifficultySelect from './DifficultySelect';
 import SpecialBossOfferModal from './SpecialBossOfferModal';
 import PerkDraftModal from './PerkDraftModal';
 import useJourneyGame from './useJourneyGame';
-import { PauseControls, PauseDialog, EndRunConfirm } from './PauseOverlay';
+import { PauseControls, PauseDialog, EndRunConfirm, RestartConfirm, QuickRestartButton } from './PauseOverlay';
 import {
   JourneyBackground, LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
   JourneyStats, ShieldFlash, LifeLostFlash, TempoHUD, HitTierLabel, PerkBadges,
@@ -41,7 +41,9 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   const {
     shieldFlash, lifeLostFlash, escapedBoss, hitFeedback, multiplierBumps,
     handleStart, handleStartDaily, handleHit, handleCollectTarget, handleUsePowerUp, handleClickBossOrb, handleClickReaperOrb, handleReset,
-    frozen, paused, confirmingEnd, pause, resume, requestEndRun, cancelEndRun, confirmEndRun,
+    frozen, paused, confirmingEnd, confirmingRestart, pause, resume,
+    requestEndRun, cancelEndRun, confirmEndRun,
+    requestRestart, cancelRestart, confirmRestart, restartNow,
     acceptOffer, declineOffer, pickPerk,
   } = useJourneyGame({ resetTimerLoop });
 
@@ -199,6 +201,13 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         </div>
       )}
 
+      {/* Tucked corner Restart pill (own row below objective bars, clear of orb zone & 360px safe) */}
+      {journeyActive && (
+        <div className="relative z-10 flex justify-end mt-3">
+          <QuickRestartButton onRestart={requestRestart} />
+        </div>
+      )}
+
       <SpecialBossOfferModal
         offer={specialBossOffer}
         onAccept={acceptOffer}
@@ -210,9 +219,13 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
 
       {/* Paused (the offer or a draft, while open, takes precedence) */}
       {journeyActive && paused && !specialBossOffer && !perkDraft && (
-        confirmingEnd
-          ? <EndRunConfirm onConfirm={confirmEndRun} onCancel={cancelEndRun} />
-          : <PauseDialog onResume={resume} onEndRun={requestEndRun} />
+        confirmingEnd ? (
+          <EndRunConfirm onConfirm={confirmEndRun} onCancel={cancelEndRun} />
+        ) : confirmingRestart ? (
+          <RestartConfirm onConfirm={confirmRestart} onCancel={cancelRestart} />
+        ) : (
+          <PauseDialog onResume={resume} onRestart={restartNow} onEndRun={requestEndRun} />
+        )
       )}
     </div>
   );
