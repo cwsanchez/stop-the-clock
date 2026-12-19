@@ -1,8 +1,9 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Zap } from 'lucide-react';
 import useJourneyStore, { POWERUPS } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { pressHandlers } from '../../utils/pressHandlers';
+import { prefersReducedMotion } from '../../utils/motion';
 import JourneyEndScreen from './JourneyEndScreen';
 import JourneyRulesPanel from './JourneyRulesPanel';
 import DifficultySelect from './DifficultySelect';
@@ -11,6 +12,7 @@ import PerkDraftModal from './PerkDraftModal';
 import useJourneyGame from './useJourneyGame';
 import JourneyStageCanvas from './JourneyStageCanvas';
 import { emitStageFx } from './stageFx';
+import { getFlowTier, getFlowGlowColor } from './stageMath';
 import { PauseControls, PauseDialog, EndRunConfirm, RestartConfirm, QuickRestartButton } from './PauseOverlay';
 import {
   LivesDisplay, MultiplierHUD, ObjectiveProgress, JourneyTimer,
@@ -69,8 +71,9 @@ function hitButtonEnergyStyle(multiplier) {
    ═══════════════════════════════════════════ */
 export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   const cardRef = useRef(null);
+  const [hitRippleCount, setHitRippleCount] = useState(0);
   const {
-    lives, journeyActive, journeyEnded, currentMultiplier, perfectStreak,
+    lives, journeyActive, journeyEnded, currentMultiplier, perfectStreak, hitsWithoutMiss,
     currentBoss, bossProgress, bossesDefeated,
     bossDefeatedAnimation, floatingTargets, powerUpSlots, powerUpEndsAt,
     journeyScore, totalHits, difficultySelected,
@@ -82,13 +85,18 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   } = useJourneyStore();
   const personalBest = useGameStore((s) => s.personalBest);
   const {
-    shieldFlash, lifeLostFlash, escapedBoss, hitFeedback, multiplierBumps,
+    shieldFlash, lifeLostFlash, escapedBoss, hitFeedback, multiplierBumps, tierSwell,
     handleStart, handleStartDaily, handleHit, handleCollectTarget, handleUsePowerUp, handleClickBossOrb, handleClickReaperOrb, handleReset,
     frozen, paused, confirmingEnd, confirmingRestart, pause, resume,
     requestEndRun, cancelEndRun, confirmEndRun,
     requestRestart, cancelRestart, confirmRestart, restartNow,
     acceptOffer, declineOffer, pickPerk,
   } = useJourneyGame({ resetTimerLoop });
+
+  const onHitPress = useCallback(() => {
+    if (!prefersReducedMotion()) setHitRippleCount((c) => c + 1);
+    handleHit();
+  }, [handleHit]);
 
   // Capture each orb's position BEFORE calling the store handler (which removes
   // the orb from the DOM on click). Ignored clicks (frozen / slots full) do not pop.
@@ -170,9 +178,12 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     );
   }
 
+  const journeyFlowTier = journeyActive ? getFlowTier(hitsWithoutMiss) : 0;
+
   return (
     <div
       ref={cardRef}
+      data-flow-tier={journeyFlowTier}
       className="relative w-full border rounded-3xl p-6 sm:p-10 backdrop-blur-sm bg-purple-950/10 border-purple-500/10 min-h-[500px] overflow-hidden"
       style={
         journeyActive && currentMultiplier >= 3
@@ -180,6 +191,16 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
           : {}
       }
     >
+      {tierSwell.n > 0 && (
+        <div
+          key={tierSwell.n}
+          aria-hidden="true"
+          data-testid="tier-swell-glow"
+          data-tier={tierSwell.tier}
+          className={`pointer-events-none absolute inset-0 rounded-3xl z-0 card-tier-swell-${tierSwell.n % 2}`}
+          style={{ '--flow-glow': getFlowGlowColor('journey', tierSwell.tier, 0.38) }}
+        />
+      )}
       <JourneyStageCanvas
         multiplier={currentMultiplier}
         tempoLevel={tempoLevel}
@@ -187,6 +208,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         frozen={frozen}
         active={journeyActive}
         perfectStreak={perfectStreak}
+        streak={journeyActive ? hitsWithoutMiss : 0}
       />
 
       <ShieldFlash show={shieldFlash} />
@@ -283,13 +305,22 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         {journeyActive && (
           <div className="mt-8">
             <button
-              {...pressHandlers(handleHit)}
+              {...pressHandlers(onHitPress)}
               data-primary-action=""
-              className="flex items-center gap-2 px-8 py-4 text-base rounded-2xl border font-mono uppercase tracking-wider text-purple-300 bg-purple-500/20 border-purple-500/50 hover:bg-purple-500/30 hover:shadow-[0_0_25px_rgba(168,85,247,0.4)] hover:scale-105 active:scale-95 transition-all"
+              data-ripple-count={hitRippleCount}
+              className="relative overflow-hidden flex items-center gap-2 px-8 py-4 text-base rounded-2xl border font-mono uppercase tracking-wider text-purple-300 bg-purple-500/20 border-purple-500/50 hover:bg-purple-500/30 hover:shadow-[0_0_25px_rgba(168,85,247,0.4)] hover:scale-105 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 focus-visible:ring-offset-2 focus-visible:ring-offset-dark-900"
               style={hitButtonEnergyStyle(currentMultiplier)}
             >
-              <Zap size={22} />
-              HIT!
+              {hitRippleCount > 0 && (
+                <span
+                  key={hitRippleCount}
+                  aria-hidden="true"
+                  data-testid="btn-ripple"
+                  className="btn-ripple-wave"
+                />
+              )}
+              <Zap size={22} className="relative z-10" />
+              <span className="relative z-10">HIT!</span>
             </button>
           </div>
         )}

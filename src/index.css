@@ -124,12 +124,91 @@
 /* Journey hit juice: transform/opacity only. Two identical copies of each
    so a new hit (alternating names) restarts the animation. */
 @keyframes journey-hit-pulse-0 {
-  0% { transform: scale(1.04); }
-  100% { transform: scale(1); }
+  0% { transform: scale(1.045); filter: brightness(1.26); }
+  100% { transform: scale(1); filter: brightness(1); }
 }
 @keyframes journey-hit-pulse-1 {
-  0% { transform: scale(1.04); }
-  100% { transform: scale(1); }
+  0% { transform: scale(1.045); filter: brightness(1.26); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+/* Tactile clock-digit lock-in pop on successful stops / hits (zero layout shift). */
+@keyframes timer-lock-in-0 {
+  0% { transform: scale(1); filter: brightness(1); }
+  32% { transform: scale(1.06); filter: brightness(1.32); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+@keyframes timer-lock-in-1 {
+  0% { transform: scale(1); filter: brightness(1); }
+  32% { transform: scale(1.06); filter: brightness(1.32); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+.timer-lock-in-0 {
+  animation: timer-lock-in-0 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
+}
+.timer-lock-in-1 {
+  animation: timer-lock-in-1 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: center;
+}
+
+/* Subtle tactile press/ripple wave inside primary buttons (zero layout shift). */
+@keyframes btn-ripple-wave {
+  0% {
+    transform: translate(-50%, -50%) scale(0.2);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.6);
+    opacity: 0;
+  }
+}
+.btn-ripple-wave {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 68%;
+  aspect-ratio: 1 / 1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, currentColor 0%, transparent 72%);
+  pointer-events: none;
+  animation: btn-ripple-wave 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Gentle mode-colored card glow swell when entering a new flow tier. */
+@keyframes card-tier-swell-0 {
+  0% {
+    opacity: 0;
+    box-shadow: 0 0 0 0 var(--flow-glow, rgba(168, 85, 247, 0.35)), inset 0 0 0 0 var(--flow-glow, rgba(168, 85, 247, 0.2));
+  }
+  35% {
+    opacity: 1;
+    box-shadow: 0 0 36px 2px var(--flow-glow, rgba(168, 85, 247, 0.35)), inset 0 0 28px 0 var(--flow-glow, rgba(168, 85, 247, 0.2));
+  }
+  100% {
+    opacity: 0;
+    box-shadow: 0 0 48px 0 transparent, inset 0 0 0 0 transparent;
+  }
+}
+@keyframes card-tier-swell-1 {
+  0% {
+    opacity: 0;
+    box-shadow: 0 0 0 0 var(--flow-glow, rgba(168, 85, 247, 0.35)), inset 0 0 0 0 var(--flow-glow, rgba(168, 85, 247, 0.2));
+  }
+  35% {
+    opacity: 1;
+    box-shadow: 0 0 36px 2px var(--flow-glow, rgba(168, 85, 247, 0.35)), inset 0 0 28px 0 var(--flow-glow, rgba(168, 85, 247, 0.2));
+  }
+  100% {
+    opacity: 0;
+    box-shadow: 0 0 48px 0 transparent, inset 0 0 0 0 transparent;
+  }
+}
+.card-tier-swell-0 {
+  animation: card-tier-swell-0 760ms ease-out forwards;
+}
+.card-tier-swell-1 {
+  animation: card-tier-swell-1 760ms ease-out forwards;
 }
 @keyframes journey-shake {
   0%, 100% { transform: translateX(0); }
@@ -231,5 +310,10 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .btn-ripple-wave,
+  .card-tier-swell-0,
+  .card-tier-swell-1 {
+    display: none !important;
   }
 }

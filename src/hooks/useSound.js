@@ -1,16 +1,70 @@
 import { useCallback, useRef } from 'react';
 import useSettingsStore from '../stores/useSettingsStore';
+import {
+  getHarmonicChimeVoices,
+  getMilestoneChord,
+  isMilestoneStreak,
+  getBeatPulseSpec,
+  POWER_DOWN_SPEC,
+} from '../utils/harmonicAudio';
 
 let audioCtx = null;
 
-// Journey: each perfect in a row plays a semitone higher, up to this many.
+// Kept exported for backwards compatibility with docs / callers.
 export const HIT_PITCH_STREAK_CAP = 8;
 
+// Test-only helper to clear the cached AudioContext between unit tests.
+export function __resetAudioContextForTests() {
+  audioCtx = null;
+}
+
 function getAudioContext() {
+  if (typeof window === 'undefined') return null;
+  const AudioCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtor) return null;
   if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx = new AudioCtor();
+  }
+  if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+    try {
+      const p = audioCtx.resume();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (e) {
+      // Resume may be rejected before a user gesture; fail silently.
+    }
   }
   return audioCtx;
+}
+
+function scheduleVoice(ctx, {
+  frequency,
+  type = 'sine',
+  gain = 0.12,
+  attack = 0.008,
+  duration = 0.2,
+  delay = 0,
+}) {
+  const start = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const env = ctx.createGain();
+
+  osc.type = type;
+  osc.frequency.setValueAtTime(frequency, start);
+
+  if (typeof env.gain.linearRampToValueAtTime === 'function' && attack > 0) {
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(gain, start + attack);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + attack + duration);
+  } else {
+    env.gain.setValueAtTime(gain, start);
+    env.gain.exponentialRampToValueAtTime(0.001, start + duration);
+  }
+
+  osc.connect(env);
+  env.connect(ctx.destination);
+
+  osc.start(start);
+  osc.stop(start + attack + duration + 0.02);
 }
 
 export default function useSound() {
@@ -24,19 +78,8 @@ export default function useSound() {
 
     try {
       const ctx = getAudioContext();
-      const oscillator = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      oscillator.type = type;
-      oscillator.frequency.setValueAtTime(frequency, ctx.currentTime);
-      gain.gain.setValueAtTime(volume, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-
-      oscillator.connect(gain);
-      gain.connect(ctx.destination);
-
-      oscillator.start(ctx.currentTime);
-      oscillator.stop(ctx.currentTime + duration);
+      if (!ctx) return;
+      scheduleVoice(ctx, { frequency, duration, type, gain: volume, attack: 0.006, delay: 0 });
     } catch (e) {
       // Audio may not be available
     }
@@ -46,83 +89,184 @@ export default function useSound() {
     if (useSettingsStore.getState().muted) return;
     try {
       const ctx = getAudioContext();
-      const oscillator = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      oscillator.type = type;
-      oscillator.frequency.setValueAtTime(frequency, ctx.currentTime);
-      gain.gain.setValueAtTime(volume, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-
-      oscillator.connect(gain);
-      gain.connect(ctx.destination);
-
-      oscillator.start(ctx.currentTime);
-      oscillator.stop(ctx.currentTime + duration);
+      if (!ctx) return;
+      scheduleVoice(ctx, { frequency, duration, type, gain: volume, attack: 0.006, delay: 0 });
     } catch (e) {
       // Audio may not be available
     }
   }, []);
 
-  const playSuccess = useCallback(() => {
-    playTone(880, 0.15, 'sine', 0.12);
-    setTimeout(() => playTone(1100, 0.2, 'sine', 0.1), 100);
-  }, [playTone]);
+  const playVoices = useCallback((voices) => {
+    if (useSettingsStore.getState().muted) return;
+    if (!Array.isArray(voices) || voices.length === 0) return;
+    try {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      voices.forEach((voice) => scheduleVoice(ctx, voice));
+    } catch (e) {
+      // Audio may not be available
+    }
+  }, []);
 
+  const playMilestoneChord = useCallback((variant = 'milestone', streak = 5) => {
+    playVoices(getMilestoneChord(variant, { streak }));
+  }, [playVoices]);
+
+  // Rising major pentatonic chime that wraps cleanly an octave at high streaks.
+  // Default streak = 1 keeps zero-arg callers working cleanly.
+  const playSuccess = useCallback((streak = 1) => {
+    if (useSettingsStore.getState().muted) return;
+    const voices = getHarmonicChimeVoices(streak);
+    playVoices(voices);
+    if (isMilestoneStreak(streak)) {
+      playMilestoneChord('milestone', streak);
+    }
+  }, [playVoices, playMilestoneChord]);
+
+  // Tactile low-pass descending "power-down" release on a miss.
   const playFail = useCallback(() => {
-    playTone(220, 0.3, 'sawtooth', 0.08);
-  }, [playTone]);
+    if (useSettingsStore.getState().muted) return;
+    try {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      const {
+        type, startFreq, endFreq, filterStartHz, filterEndHz, gain, attack, duration,
+      } = POWER_DOWN_SPEC;
+      const start = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
 
+      osc.type = type;
+      osc.frequency.setValueAtTime(startFreq, start);
+      if (typeof osc.frequency.exponentialRampToValueAtTime === 'function') {
+        osc.frequency.exponentialRampToValueAtTime(endFreq, start + duration);
+      }
+
+      if (typeof env.gain.linearRampToValueAtTime === 'function') {
+        env.gain.setValueAtTime(0.0001, start);
+        env.gain.linearRampToValueAtTime(gain, start + attack);
+        env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      } else {
+        env.gain.setValueAtTime(gain, start);
+        env.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      }
+
+      if (typeof ctx.createBiquadFilter === 'function') {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(filterStartHz, start);
+        if (typeof filter.frequency.exponentialRampToValueAtTime === 'function') {
+          filter.frequency.exponentialRampToValueAtTime(filterEndHz, start + duration);
+        }
+        osc.connect(filter);
+        filter.connect(env);
+      } else {
+        osc.connect(env);
+      }
+
+      env.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration + 0.03);
+    } catch (e) {
+      // Audio may not be available
+    }
+  }, []);
+
+  // Warm layered harmonic chord bloom on NEW BEST!
   const playNewBest = useCallback(() => {
-    playTone(660, 0.1, 'sine', 0.12);
-    setTimeout(() => playTone(880, 0.1, 'sine', 0.12), 100);
-    setTimeout(() => playTone(1100, 0.15, 'sine', 0.12), 200);
-    setTimeout(() => playTone(1320, 0.3, 'sine', 0.15), 300);
-  }, [playTone]);
+    playMilestoneChord('newBest', 10);
+  }, [playMilestoneChord]);
 
-  const playFeverHit = useCallback(() => {
-    playToneImmediate(660, 0.1, 'sine', 0.1);
-    setTimeout(() => playToneImmediate(880, 0.12, 'sine', 0.08), 60);
-  }, [playToneImmediate]);
+  // Fever near hit: warm pentatonic chime climbing softly with the chain.
+  const playFeverHit = useCallback((streak = 1) => {
+    const voices = getHarmonicChimeVoices(streak);
+    playVoices(voices);
+    if (isMilestoneStreak(streak)) {
+      playMilestoneChord('milestone', streak);
+    }
+  }, [playVoices, playMilestoneChord]);
 
-  const playFeverPerfect = useCallback(() => {
-    playToneImmediate(880, 0.08, 'sine', 0.15);
-    setTimeout(() => playToneImmediate(1320, 0.12, 'sine', 0.12), 50);
-    setTimeout(() => playToneImmediate(1760, 0.15, 'sine', 0.1), 100);
-  }, [playToneImmediate]);
+  // Fever PERFECT hit: bright pentatonic chime + harmonic chord bloom on chains.
+  const playFeverPerfect = useCallback((perfectStreak = 1, hitStreak = perfectStreak) => {
+    const step = Math.max(perfectStreak || 1, hitStreak || 1);
+    playVoices(getHarmonicChimeVoices(step, { bright: true }));
+    if (perfectStreak >= 2) {
+      playMilestoneChord('feverPerfect', perfectStreak);
+    } else if (isMilestoneStreak(hitStreak)) {
+      playMilestoneChord('milestone', hitStreak);
+    }
+  }, [playVoices, playMilestoneChord]);
+
+  // Subtle low-frequency rhythmic :00 pulse escalating smoothly across flow tiers.
+  const playBeatPulse = useCallback((flowTier = 0, streak = 0) => {
+    if (useSettingsStore.getState().muted) return;
+    const spec = getBeatPulseSpec(flowTier, streak);
+    if (!spec) return;
+    try {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      const start = ctx.currentTime;
+      const { sub, ticks } = spec;
+
+      const subOsc = ctx.createOscillator();
+      const subEnv = ctx.createGain();
+      subOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime(sub.startFreq, start);
+      if (typeof subOsc.frequency.exponentialRampToValueAtTime === 'function') {
+        subOsc.frequency.exponentialRampToValueAtTime(sub.endFreq, start + sub.duration);
+      }
+      if (typeof subEnv.gain.linearRampToValueAtTime === 'function') {
+        subEnv.gain.setValueAtTime(0.0001, start);
+        subEnv.gain.linearRampToValueAtTime(sub.gain, start + sub.attack);
+        subEnv.gain.exponentialRampToValueAtTime(0.0001, start + sub.duration);
+      } else {
+        subEnv.gain.setValueAtTime(sub.gain, start);
+        subEnv.gain.exponentialRampToValueAtTime(0.001, start + sub.duration);
+      }
+      subOsc.connect(subEnv);
+      subEnv.connect(ctx.destination);
+      subOsc.start(start);
+      subOsc.stop(start + sub.duration + 0.02);
+
+      ticks.forEach((tick) => {
+        scheduleVoice(ctx, {
+          frequency: tick.frequency,
+          type: 'sine',
+          gain: tick.gain,
+          attack: tick.attack,
+          duration: tick.duration,
+          delay: 0,
+        });
+      });
+    } catch (e) {
+      // Audio may not be available
+    }
+  }, []);
 
   const playMultiplierChime = useCallback((multiplier) => {
-    const baseFreq = 440 + (multiplier - 1) * 220;
-    playToneImmediate(baseFreq, 0.1, 'sine', 0.15);
-    setTimeout(() => playToneImmediate(baseFreq * 1.25, 0.1, 'sine', 0.15), 80);
-    setTimeout(() => playToneImmediate(baseFreq * 1.5, 0.15, 'sine', 0.18), 160);
+    const baseFreq = 440 + (multiplier - 1) * 165;
+    playToneImmediate(baseFreq, 0.1, 'sine', 0.12);
+    setTimeout(() => playToneImmediate(baseFreq * 1.25, 0.1, 'sine', 0.12), 80);
+    setTimeout(() => playToneImmediate(baseFreq * 1.5, 0.15, 'sine', 0.14), 160);
     if (multiplier >= 3) {
-      setTimeout(() => playToneImmediate(baseFreq * 2, 0.2, 'sine', 0.2), 240);
+      setTimeout(() => playToneImmediate(baseFreq * 2, 0.2, 'sine', 0.13), 240);
     }
     if (multiplier >= 4) {
-      setTimeout(() => playToneImmediate(baseFreq * 2.5, 0.25, 'triangle', 0.15), 320);
+      setTimeout(() => playToneImmediate(baseFreq * 2.5, 0.25, 'triangle', 0.1), 320);
     }
   }, [playToneImmediate]);
 
   const playFeverEnd = useCallback(() => {
-    playToneImmediate(440, 0.2, 'sawtooth', 0.1);
-    setTimeout(() => playToneImmediate(330, 0.2, 'sawtooth', 0.08), 150);
-    setTimeout(() => playToneImmediate(220, 0.4, 'sawtooth', 0.06), 300);
-  }, [playToneImmediate]);
+    playFail();
+  }, [playFail]);
 
   const playLifeLost = useCallback(() => {
-    playToneImmediate(440, 0.15, 'sine', 0.12);
-    setTimeout(() => playToneImmediate(330, 0.15, 'sine', 0.1), 100);
-    setTimeout(() => playToneImmediate(220, 0.3, 'sawtooth', 0.08), 200);
-  }, [playToneImmediate]);
+    playFail();
+  }, [playFail]);
 
   const playBossDefeat = useCallback(() => {
-    playToneImmediate(440, 0.1, 'sine', 0.15);
-    setTimeout(() => playToneImmediate(660, 0.1, 'sine', 0.15), 80);
-    setTimeout(() => playToneImmediate(880, 0.1, 'sine', 0.15), 160);
-    setTimeout(() => playToneImmediate(1100, 0.15, 'sine', 0.18), 240);
-    setTimeout(() => playToneImmediate(1320, 0.2, 'triangle', 0.15), 320);
-  }, [playToneImmediate]);
+    playMilestoneChord('newBest', 10);
+  }, [playMilestoneChord]);
 
   const playPowerUp = useCallback(() => {
     playToneImmediate(660, 0.08, 'sine', 0.12);
@@ -131,24 +275,26 @@ export default function useSound() {
   }, [playToneImmediate]);
 
   const playShieldBreak = useCallback(() => {
-    playToneImmediate(800, 0.1, 'square', 0.1);
-    setTimeout(() => playToneImmediate(400, 0.2, 'sawtooth', 0.08), 50);
-    setTimeout(() => playToneImmediate(200, 0.3, 'sawtooth', 0.06), 100);
+    playToneImmediate(800, 0.1, 'square', 0.09);
+    setTimeout(() => playToneImmediate(400, 0.2, 'triangle', 0.08), 50);
+    setTimeout(() => playToneImmediate(200, 0.3, 'triangle', 0.06), 100);
   }, [playToneImmediate]);
 
-  // Journey hit, one tone per tier. PERFECT climbs with the perfect streak.
+  // Journey hit: warm pentatonic voices per tier; PERFECT climbs the scale
+  // and blooms into a harmonic chord swell on chains / milestones.
   const playHitTier = useCallback((tier, perfectStreak = 0) => {
     if (tier === 'perfect') {
-      const f = 880 * 2 ** (Math.min(perfectStreak, HIT_PITCH_STREAK_CAP) / 12);
-      playToneImmediate(f, 0.08, 'sine', 0.15);
-      setTimeout(() => playToneImmediate(f * 1.5, 0.14, 'sine', 0.12), 50);
+      const step = Math.max(1, perfectStreak || 1);
+      playVoices(getHarmonicChimeVoices(step, { bright: true }));
+      if (perfectStreak >= 3 || isMilestoneStreak(perfectStreak)) {
+        playMilestoneChord('feverPerfect', perfectStreak);
+      }
     } else if (tier === 'great') {
-      playToneImmediate(660, 0.1, 'sine', 0.11);
-      setTimeout(() => playToneImmediate(880, 0.1, 'sine', 0.08), 50);
+      playVoices(getHarmonicChimeVoices(2));
     } else {
-      playToneImmediate(523, 0.12, 'triangle', 0.1);
+      playVoices(getHarmonicChimeVoices(1));
     }
-  }, [playToneImmediate]);
+  }, [playVoices, playMilestoneChord]);
 
   // A power-up put to use: a quick upward sweep, unlike the storing chime.
   const playPowerUpUse = useCallback(() => {
@@ -159,8 +305,8 @@ export default function useSound() {
 
   // A boss got away: a low thud.
   const playBossEscape = useCallback(() => {
-    playToneImmediate(90, 0.35, 'sine', 0.25);
-    playToneImmediate(60, 0.3, 'triangle', 0.15);
+    playToneImmediate(90, 0.35, 'sine', 0.22);
+    playToneImmediate(60, 0.3, 'triangle', 0.14);
   }, [playToneImmediate]);
 
   return {
@@ -178,5 +324,7 @@ export default function useSound() {
     playBossDefeat,
     playPowerUp,
     playShieldBreak,
+    playBeatPulse,
+    playMilestoneChord,
   };
 }

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   judgePress,
+  shouldDecay,
   DEFAULT_FEVER_DIFFICULTY,
   normalizeFeverDifficulty,
   getFeverToleranceCs,
@@ -20,6 +21,7 @@ const useGameStore = create((set, get) => ({
   // Fever mode state
   currentMultiplier: 1,
   perfectStreak: 0,
+  feverHitStreak: 0,
   totalHits: 0,
   totalSeconds: 0,
   feverTotal: 0,
@@ -40,6 +42,7 @@ const useGameStore = create((set, get) => ({
     isNewBest: false,
     currentMultiplier: 1,
     perfectStreak: 0,
+    feverHitStreak: 0,
     totalHits: 0,
     totalSeconds: 0,
     feverTotal: 0,
@@ -83,6 +86,7 @@ const useGameStore = create((set, get) => ({
     feverRunDifficulty: normalizeFeverDifficulty(difficulty),
     currentMultiplier: 1,
     perfectStreak: 0,
+    feverHitStreak: 0,
     totalHits: 0,
     feverTotal: 0,
     feverFinalScore: 0,
@@ -114,11 +118,13 @@ const useGameStore = create((set, get) => ({
       return result;
     }
 
+    const chainReset = state.totalHits > 0 && shouldDecay(pressMs - state.lastHitElapsedMs);
     set({
       feverTotal: state.feverTotal + result.points,
       totalHits: state.totalHits + 1,
       currentMultiplier: result.multiplier,
       perfectStreak: result.perfectStreak,
+      feverHitStreak: chainReset ? 1 : state.feverHitStreak + 1,
       lastHitElapsedMs: pressMs,
       lastJudgedWindow: result.windowId,
       lastResult: result.isPerfect ? 'perfect' : 'success',
@@ -136,6 +142,7 @@ const useGameStore = create((set, get) => ({
       set({
         currentMultiplier: 1,
         perfectStreak: 0,
+        feverHitStreak: 0,
         feverMultiplierResetNotified: true,
       });
     }
@@ -151,6 +158,7 @@ const useGameStore = create((set, get) => ({
     set({
       feverRunActive: false,
       feverEnded: true,
+      feverHitStreak: 0,
       totalSeconds: totalSecs,
       feverFinalScore: finalScore,
       feverEfficiency: efficiency,
@@ -162,6 +170,7 @@ const useGameStore = create((set, get) => ({
   resetFever: () => set({
     currentMultiplier: 1,
     perfectStreak: 0,
+    feverHitStreak: 0,
     totalHits: 0,
     totalSeconds: 0,
     feverTotal: 0,
