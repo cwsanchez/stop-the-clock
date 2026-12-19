@@ -51,7 +51,7 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
       )}
       {isWeenie && (
         <RuleRow icon="🍼" iconClass="text-amber-400">
-          <strong className="text-amber-300">Extra easy</strong> (tick it before you start) widens that to <strong className="text-amber-300">±{csToSeconds(STOP_TOLERANCE_CS.weenieExtraEasy)}s</strong> ({windowRange(STOP_TOLERANCE_CS.weenieExtraEasy)}). Extra easy runs aren't ranked: no leaderboard, no Best
+          <strong className="text-amber-300">Extra easy</strong> (switch it on before you start) widens that to <strong className="text-amber-300">±{csToSeconds(STOP_TOLERANCE_CS.weenieExtraEasy)}s</strong> ({windowRange(STOP_TOLERANCE_CS.weenieExtraEasy)}). Extra easy runs aren't ranked: no leaderboard, no Best
         </RuleRow>
       )}
       {isWeenie && (

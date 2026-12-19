@@ -1,5 +1,6 @@
-// Pure math for the reactive stage canvas (Journey & Fever):
-// beat phase, continuous energy score, 4-band tier mapping, and palette lerping.
+// Pure math for the reactive stage canvas (Journey, Fever, Classic, Weenie):
+// beat phase, continuous energy score, 4-band tier mapping, per-theme tuning,
+// background-preset tinting, and palette lerping.
 // Kept pure with no DOM or React dependencies so it can be unit tested directly.
 
 export function clamp(value, min, max) {
@@ -99,8 +100,116 @@ export const FEVER_PALETTES = [
   },
 ];
 
+// Classic: crisp and calm. Restrained cyan / indigo on near-black that never
+// competes with the clock digits. Classic's energy is capped (see
+// STAGE_TUNING), so in practice only bands 1–2 show.
+export const CLASSIC_PALETTES = [
+  {
+    tier: 1,
+    name: 'Still Water',
+    primary: [14, 116, 144],   // #0e7490
+    secondary: [67, 56, 202],  // #4338ca
+    accent: [103, 232, 249],   // #67e8f9
+    glow: [34, 211, 238],      // #22d3ee
+  },
+  {
+    tier: 2,
+    name: 'Clear Signal',
+    primary: [8, 145, 178],    // #0891b2
+    secondary: [99, 102, 241], // #6366f1
+    accent: [165, 243, 252],   // #a5f3fc
+    glow: [56, 189, 248],      // #38bdf8
+  },
+  {
+    tier: 3,
+    name: 'Neon Edge',
+    primary: [6, 182, 212],    // #06b6d4
+    secondary: [192, 38, 211], // #c026d3
+    accent: [207, 250, 254],   // #cffafe
+    glow: [103, 232, 249],     // #67e8f9
+  },
+  {
+    tier: 4,
+    name: 'Neon Edge+',
+    primary: [34, 211, 238],   // #22d3ee
+    secondary: [217, 70, 239], // #d946ef
+    accent: [236, 254, 255],   // #ecfeff
+    glow: [165, 243, 252],     // #a5f3fc
+  },
+];
+
+// Weenie Hut Jr: warm and playful amber / orange, capped below Fever's heat.
+export const WEENIE_PALETTES = [
+  {
+    tier: 1,
+    name: 'Sunny',
+    primary: [146, 64, 14],    // #92400e
+    secondary: [217, 119, 6],  // #d97706
+    accent: [252, 211, 77],    // #fcd34d
+    glow: [251, 191, 36],      // #fbbf24
+  },
+  {
+    tier: 2,
+    name: 'Golden',
+    primary: [180, 83, 9],     // #b45309
+    secondary: [234, 88, 12],  // #ea580c
+    accent: [253, 230, 138],   // #fde68a
+    glow: [251, 191, 36],      // #fbbf24
+  },
+  {
+    tier: 3,
+    name: 'Sunburst',
+    primary: [217, 119, 6],    // #d97706
+    secondary: [249, 115, 22], // #f97316
+    accent: [254, 240, 138],   // #fef08a
+    glow: [253, 224, 71],      // #fde047
+  },
+  {
+    tier: 4,
+    name: 'Sunburst+',
+    primary: [245, 158, 11],   // #f59e0b
+    secondary: [251, 146, 60], // #fb923c
+    accent: [254, 249, 195],   // #fef9c3
+    glow: [253, 224, 71],      // #fde047
+  },
+];
+
 export function getPalettesForTheme(theme = 'journey') {
-  return theme === 'fever' ? FEVER_PALETTES : JOURNEY_PALETTES;
+  if (theme === 'fever') return FEVER_PALETTES;
+  if (theme === 'classic') return CLASSIC_PALETTES;
+  if (theme === 'weenie') return WEENIE_PALETTES;
+  return JOURNEY_PALETTES;
+}
+
+// Per-theme feel for the shared stage engine. Journey and Fever keep the
+// exact values the engine had before themes existed (every factor is 1).
+//   maxEnergy  caps the energy score, which caps the tier / extra layers
+//   fx         scales hit / celebration ring alpha and spark counts
+//   glow       scales the beat halo and corner washes
+//   centerY    fallback clock position as a fraction of the stage height
+//              (Classic / Weenie measure the real clock; see `anchor`)
+//   bounce     adds a small springy overshoot to the beat halo (Weenie)
+//   aurora     draws the band-2+ flowing ribbons
+//   anchor     follows the element marked data-stage-anchor (the clock)
+//   presetMix  how far the background preset tints this theme's palette:
+//              Journey / Classic take the preset strongly (their own hue is
+//              "the background colour"), Weenie and Fever keep most of their
+//              warm / fiery identity and only pick up a hint of it.
+export const STAGE_TUNING = {
+  journey: { maxEnergy: 1, fx: 1, glow: 1, centerY: 0.48, bounce: 0, aurora: true, anchor: false, presetMix: 0.5 },
+  fever: { maxEnergy: 1, fx: 1, glow: 1, centerY: 0.36, bounce: 0, aurora: false, anchor: false, presetMix: 0.22 },
+  classic: { maxEnergy: 0.3, fx: 0.6, glow: 0.7, centerY: 0.22, bounce: 0, aurora: true, anchor: true, presetMix: 0.55 },
+  weenie: { maxEnergy: 0.45, fx: 0.8, glow: 0.85, centerY: 0.22, bounce: 1, aurora: true, anchor: true, presetMix: 0.28 },
+};
+
+export function getStageTuning(theme = 'journey') {
+  return STAGE_TUNING[theme] || STAGE_TUNING.journey;
+}
+
+// Classic / Weenie stage energy from the current streak: it builds over the
+// first ten hits, then holds. The theme's maxEnergy keeps it calm.
+export function streakToStageMultiplier(streak = 0) {
+  return 1 + clamp(streak || 0, 0, 10) * 0.2;
 }
 
 // Maps tempo level onto [0, 1] so tier boundaries match the design table:
@@ -134,10 +243,36 @@ export function getEnergyTier(energy) {
   return 4;
 }
 
-export function getPaletteForTier(tier, theme = 'journey') {
+// Pulls every colour of a palette `mix` of the way toward `tint`.
+export function tintPalette(palette, tint, mix) {
+  if (!tint || !(mix > 0)) return palette;
+  return {
+    tier: palette.tier,
+    name: palette.name,
+    primary: lerpRgb(palette.primary, tint, mix),
+    secondary: lerpRgb(palette.secondary, tint, mix),
+    accent: lerpRgb(palette.accent, tint, mix * 0.6),
+    glow: lerpRgb(palette.glow, tint, mix * 0.8),
+  };
+}
+
+// Tinted palettes are cached so the draw loop never allocates for them.
+const tintedCache = new Map();
+
+// `presetTint` is the background preset's [r, g, b] (null for Purple, which
+// returns the untouched palette).
+export function getPaletteForTier(tier, theme = 'journey', presetTint = null) {
   const palettes = getPalettesForTheme(theme);
   const idx = clamp((tier || 1) - 1, 0, palettes.length - 1);
-  return palettes[idx];
+  const base = palettes[idx];
+  if (!presetTint) return base;
+  const key = `${theme}:${idx}:${presetTint.join(',')}`;
+  let tinted = tintedCache.get(key);
+  if (!tinted) {
+    tinted = tintPalette(base, presetTint, getStageTuning(theme).presetMix);
+    tintedCache.set(key, tinted);
+  }
+  return tinted;
 }
 
 export function clonePalette(p) {

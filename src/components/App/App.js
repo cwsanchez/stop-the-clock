@@ -17,7 +17,10 @@ import FeverEndScreen from '../FeverEndScreen/FeverEndScreen';
 import JourneyMode from '../JourneyMode/JourneyMode';
 import JourneyStageCanvas from '../JourneyMode/JourneyStageCanvas';
 import { emitStageFx } from '../JourneyMode/stageFx';
+import { streakToStageMultiplier } from '../JourneyMode/stageMath';
+import CelebrationBadge from '../CelebrationBadge/CelebrationBadge';
 import MuteToggle from '../MuteToggle/MuteToggle';
+import ThemePicker from '../ThemePicker/ThemePicker';
 import WeenieOptions from '../WeenieOptions/WeenieOptions';
 import FeverDifficultySelect from '../FeverDifficultySelect/FeverDifficultySelect';
 
@@ -37,6 +40,7 @@ import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseCli
 import { handlePrimaryActionKey, handlePrimaryActionKeyUp } from '../../utils/pressHandlers';
 import { fireConfetti as launchConfetti } from '../../utils/motion';
 import { formatPressOffset, getPressOffset } from '../../utils/pressOffset';
+import { pickStreakCelebration } from '../../utils/celebrations';
 import { getModeProgress, recordStreak, recordScore } from '../../lib/localProgress';
 import useRunStatsStore from '../../stores/useRunStatsStore';
 import { offsetEntry, pressEntry } from '../../game/accuracy';
@@ -219,6 +223,8 @@ export default function App() {
   const [showChallenge, setShowChallenge] = useState(false);
   const [rateLimitMsg, setRateLimitMsg] = useState('');
   const feverIntervalRef = useRef(null);
+  // The Fever "NEW BEST!" badge shows once per run (later PERFECTs get theirs).
+  const feverBestCelebratedRef = useRef(false);
 
   const isFever = mode === 'fever';
   const isWeenie = mode === 'weenie';
@@ -463,6 +469,7 @@ export default function App() {
     if (isRulesPanelOpen()) return;
     if (isFever) {
       const difficulty = useSettingsStore.getState().feverDifficulty;
+      feverBestCelebratedRef.current = false;
       resetFever();
       useRunStatsStore.getState().clear('fever');
       resetTimerLoop();
@@ -499,6 +506,15 @@ export default function App() {
         recordStreak(mode, useGameStore.getState().score);
       }
       playSuccess();
+      // Stage FX and celebration badges: decided after judging and scoring,
+      // never read by either. Classic only scores dead-on :00 stops, so its
+      // hits are all 'perfect'; in Weenie a :00 stop is a PERFECT among its
+      // forgiving 'good' hits.
+      const after = useGameStore.getState();
+      const perfect = mode === 'weenie' && getPressOffset(judgedMs).kind === 'perfect';
+      emitStageFx({ type: 'hit', channel: mode, tier: mode === 'classic' || perfect ? 'perfect' : 'good' });
+      const celebration = pickStreakCelebration({ streak: after.score, newBest: after.isNewBest, perfect });
+      if (celebration) emitStageFx({ type: 'celebrate', channel: mode, ...celebration });
       // incrementScore() has already raised personalBest to this score, so
       // ask the store whether this hit set a new best. Each hit that beats
       // the previous best celebrates once. fireConfetti skips the confetti
@@ -515,6 +531,7 @@ export default function App() {
       if (ranked && usesLocalProgress() && STREAK_MODES.includes(mode)) {
         recordStreak(mode, 0);
       }
+      emitStageFx({ type: 'miss', channel: mode });
       playFail();
     }
   }, [mode, stopTimer, incrementScore, failAttempt, playSuccess, playFail, playNewBest, fireConfetti]);
@@ -561,8 +578,16 @@ export default function App() {
 
     if (isPerfect) {
       const state = useGameStore.getState();
-      if (state.feverTotal > state.personalBest) {
+      const beatsBest = state.feverTotal > state.personalBest;
+      if (beatsBest) {
         fireConfetti();
+      }
+      // Badge (and, for a new best, a gold ring burst on the stage).
+      if (beatsBest && !feverBestCelebratedRef.current) {
+        feverBestCelebratedRef.current = true;
+        emitStageFx({ type: 'celebrate', channel: 'fever', kind: 'newBest', value: state.feverTotal });
+      } else {
+        emitStageFx({ type: 'celebrate', channel: 'fever', kind: 'perfect', value: result.perfectStreak });
       }
     }
   }, [feverRunActive, feverPress, endFeverRun, stopTimer, playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd, fireConfetti]);
@@ -676,12 +701,22 @@ export default function App() {
   const feverBgIntensity = feverRunActive ? Math.min((currentMultiplier - 1) / 4, 1) : 0;
   const showScreenPulse = feverRunActive && currentMultiplier >= 3;
 
+  // Classic / Weenie stage: live from Start (or Weenie's countdown) until
+  // Reset; idle shows the calm static backdrop. The beat follows the clock
+  // only while it runs, breathes softly during the countdown, and rests
+  // while the clock is stopped.
+  const streakStageActive = phase !== 'idle' || countdown.active;
+  const streakStageBeat = phase === 'running' ? 'clock' : countdown.active ? 'ambient' : 'off';
+
   return (
     // reducedMotion="user": with the OS "reduce motion" setting on, framer
     // drops transform animations (clock shake, pulses, slides) and keeps
     // opacity/colour changes, so results are still clearly signalled.
+    // stc-page / stc-blob-* (below) follow the background colour preset in
+    // index.css: Purple keeps today's colours; other presets retint the page
+    // and the first blob while the second keeps the mode's own hue.
     <MotionConfig reducedMotion="user">
-    <div className="min-h-screen bg-dark-900 text-white overflow-hidden">
+    <div className="stc-page min-h-screen bg-dark-900 text-white overflow-hidden">
       <div className="fixed inset-0 pointer-events-none">
         {isFever && feverRunActive ? (
           <>
@@ -708,10 +743,10 @@ export default function App() {
           </>
         ) : (
           <>
-            <div className={`absolute top-1/4 left-1/4 w-96 h-96 rounded-full blur-3xl transition-colors duration-1000 ${
+            <div className={`stc-blob-a absolute top-1/4 left-1/4 w-96 h-96 rounded-full blur-3xl transition-colors duration-1000 ${
               isJourney ? 'bg-purple-500/[0.03]' : isWeenie ? 'bg-amber-400/[0.03]' : isFever ? 'bg-red-500/[0.02]' : 'bg-neon-cyan/[0.02]'
             }`} />
-            <div className={`absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full blur-3xl transition-colors duration-1000 ${
+            <div className={`stc-blob-b absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full blur-3xl transition-colors duration-1000 ${
               isJourney ? 'bg-violet-600/[0.03]' : isWeenie ? 'bg-orange-500/[0.03]' : isFever ? 'bg-orange-600/[0.02]' : 'bg-neon-pink/[0.02]'
             }`} />
           </>
@@ -722,7 +757,8 @@ export default function App() {
         <motion.header
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6 sm:mb-8"
+          // z-30 keeps the background colour popover above the game card.
+          className="relative z-30 flex flex-col sm:flex-row items-center justify-between gap-4 mb-6 sm:mb-8"
         >
           <div className="flex items-center gap-3">
             <TimerIcon size={24} className={isJourney ? 'text-purple-400' : isFever ? 'text-red-400' : isWeenie ? 'text-amber-400' : 'text-neon-cyan'} />
@@ -730,7 +766,9 @@ export default function App() {
               Stop the Clock
             </h1>
           </div>
-          <div className="flex items-center gap-2">
+          {/* Wraps rather than overflowing on a 360px phone with a long signed-in name. */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <ThemePicker />
             <MuteToggle />
             <UserHeader />
           </div>
@@ -780,6 +818,17 @@ export default function App() {
                     perfectStreak={perfectStreak}
                   />
                 )}
+                {STREAK_MODES.includes(mode) && (
+                  <JourneyStageCanvas
+                    key={`stage-${mode}`}
+                    theme={mode}
+                    channel={mode}
+                    multiplier={streakToStageMultiplier(score)}
+                    active={streakStageActive}
+                    beat={streakStageBeat}
+                  />
+                )}
+                <CelebrationBadge key={`badge-${mode}`} channel={mode} />
 
                 {isFever && <FeverRulesPanel />}
                 {STREAK_MODES.includes(mode) && <ClassicRulesPanel key={mode} mode={mode} />}
@@ -790,7 +839,10 @@ export default function App() {
                 />
 
                 <div className="relative z-10">
-                  <Timer />
+                  {/* The Classic / Weenie stage centres its halo on this. */}
+                  <div data-stage-anchor>
+                    <Timer />
+                  </div>
                   <GameMessage countingDown={countdown.active} />
                   <PressOffsetReadout />
 
