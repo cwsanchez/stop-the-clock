@@ -437,10 +437,14 @@ describe('Visual Slice 5: boss arenas and the special-boss strip', () => {
   test('special-boss pills share one in-flow strip above the boss slot (no stacked absolute banners)', () => {
     const { SPECIAL_BOSSES } = require('../../stores/useJourneyStore');
     beginJourney();
-    // Nothing to show: no strip at all, so it adds no dead space above the
-    // boss slot and doesn't push the clock down.
-    expect(screen.queryByTestId('special-boss-strip')).not.toBeInTheDocument();
-    expect(screen.getByTestId('boss-slot').previousElementSibling).toBe(screen.getByTestId('journey-hud'));
+    // Nothing to show: the row is still reserved (empty), so a special boss
+    // arriving or leaving never moves the clock or HIT! below it.
+    const emptyStrip = screen.getByTestId('special-boss-strip');
+    expect(emptyStrip).toBeEmptyDOMElement();
+    expect(emptyStrip).toHaveAttribute('data-empty', 'true');
+    expect(emptyStrip.className).toMatch(/\bh-6\b/);
+    expect(emptyStrip.previousElementSibling).toBe(screen.getByTestId('journey-hud'));
+    expect(emptyStrip.nextElementSibling).toBe(screen.getByTestId('boss-slot'));
 
     act(() => useJourneyStore.setState({
       currentSpecialBoss: SPECIAL_BOSSES.powerUps,
@@ -474,6 +478,46 @@ describe('Visual Slice 5: boss arenas and the special-boss strip', () => {
     expect(fx).toHaveAttribute('data-effect', 'psychedelic');
     expect(fx).toBeEmptyDOMElement();
     expect(fx.className).toMatch(/pointer-events-none/);
+  });
+
+  test('HIT! keeps its layout: run-time HUD extras float out of flow and the clock box is fixed', () => {
+    const { SPECIAL_BOSSES } = require('../../stores/useJourneyStore');
+    beginJourney();
+    const hud = screen.getByTestId('journey-hud');
+    const status = screen.getByTestId('journey-hud-status');
+    expect(hud).toContainElement(status);
+    expect(status.className).toMatch(/\babsolute\b/);
+    expect(status.className).toMatch(/pointer-events-none/);
+    const strip = screen.getByTestId('special-boss-strip');
+
+    // A running power-up and a perk show up inside the floating container,
+    // and the special strip row is the same element before and after.
+    act(() => useJourneyStore.setState({
+      powerUpEndsAt: { doublePoints: Date.now() + 10000 },
+      perks: { steadyHand: 1 },
+      currentSpecialBoss: SPECIAL_BOSSES.powerUps,
+      specialBonusBoss: SPECIAL_BOSSES.powerUps,
+      specialBossMultiplierEndMs: Date.now() + 20000,
+    }));
+    advance(300);
+    expect(status).toContainElement(screen.getByTestId('journey-perks'));
+    expect(status).toContainElement(screen.getByTestId('powerup-active-doublePoints'));
+    expect(screen.getByTestId('special-boss-strip')).toBe(strip);
+    expect(strip).toHaveAttribute('data-empty', 'false');
+
+    // The clock's box is held at the ×3 size by a hidden sizer, whatever
+    // the multiplier: only the digits' own font size changes.
+    const sizer = screen.getByTestId('journey-clock-sizer');
+    expect(screen.getByTestId('journey-clock-box')).toContainElement(sizer);
+    expect(sizer).toHaveAttribute('aria-hidden', 'true');
+    expect(sizer.className).toMatch(/\binvisible\b/);
+    act(() => useJourneyStore.setState({ currentMultiplier: 4 }));
+    expect(screen.getByTestId('journey-clock-sizer')).toBe(sizer);
+
+    // The status line under the clock is one fixed-height line.
+    const line = screen.getByTestId('journey-status');
+    expect(line.className).toMatch(/\bh-5\b/);
+    expect(line.className).toMatch(/whitespace-nowrap/);
   });
 
   test('a beaten boss card says "Defeated" instead of spinning away', () => {

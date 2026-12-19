@@ -224,8 +224,8 @@ export function SpecialBossEffects({ boss }) {
 // One compact row just above the boss slot holding everything a special
 // boss needs to say: the ×3 window, the goal (with Phantom Lord's .50
 // target folded in) and an escape notice. It sits in the layout flow (no
-// absolute offsets), has a fixed height while shown, collapses entirely
-// when it has nothing to show, and never wraps or overflows at 360px.
+// absolute offsets), keeps its fixed height for the whole run (empty when
+// it has nothing to show), and never wraps or overflows at 360px.
 const PILL = 'shrink-0 inline-flex items-center gap-1 h-6 px-2.5 rounded-full border text-[10px] font-mono whitespace-nowrap';
 
 export function SpecialMultiplierPill({ boss, endMs, frozen = false }) {
@@ -275,17 +275,23 @@ export function hasSpecialBossStripContent({ boss, bonusBoss, endMs, escapedBoss
 export function SpecialBossStrip({
   boss, bonusBoss, endMs, frozen = false, progress = 0, halfSecond = false, escapedBoss = null,
 }) {
-  // Nothing to say: no row at all, so the clock isn't pushed down by an
-  // empty strip (the boss slot below keeps its fixed height).
-  if (!hasSpecialBossStripContent({ boss, bonusBoss, endMs, escapedBoss })) return null;
+  // The row is always there during a run (empty when there is nothing to
+  // say), so a special boss arriving or leaving never moves the clock or
+  // the HIT! button below it.
+  const show = hasSpecialBossStripContent({ boss, bonusBoss, endMs, escapedBoss });
   return (
     <div
       data-testid="special-boss-strip"
+      data-empty={show ? 'false' : 'true'}
       className="relative z-20 flex items-center justify-center gap-1.5 h-6 mb-1 min-w-0 overflow-hidden pointer-events-none"
     >
-      <SpecialMultiplierPill boss={boss || bonusBoss} endMs={endMs} frozen={frozen} />
-      <SpecialBossGoal boss={boss} progress={progress} halfSecond={halfSecond} />
-      {escapedBoss && <BossEscapedBanner boss={escapedBoss} compact />}
+      {show && (
+        <>
+          <SpecialMultiplierPill boss={boss || bonusBoss} endMs={endMs} frozen={frozen} />
+          <SpecialBossGoal boss={boss} progress={progress} halfSecond={halfSecond} />
+          {escapedBoss && <BossEscapedBanner boss={escapedBoss} compact />}
+        </>
+      )}
     </div>
   );
 }

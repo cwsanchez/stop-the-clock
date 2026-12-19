@@ -124,13 +124,14 @@ export function TempoHUD({ difficulty, level }) {
 /* ─── Perks ─── */
 // One small emoji pill per owned perk (×n when stacked, and Steady Hand's
 // hits left); the name and effect are in the title and the accessible
-// name. Sits under the slots and wraps within their width (three slots
-// with Extra Pocket), so it fits a 360px phone.
+// name. Floats under the pause controls (out of the HUD's layout flow, so
+// a new perk never moves the clock) and wraps within 9rem on phones.
+// The list takes pointer events back so the titles show on hover.
 export function PerkBadges({ owned, steadyHandHits = 0 }) {
   const list = PERKS.filter((p) => owned[p.id]);
   if (list.length === 0) return null;
   return (
-    <ul data-testid="journey-perks" aria-label="Perks" className="flex flex-wrap justify-end gap-1 max-w-[9rem] sm:max-w-xs">
+    <ul data-testid="journey-perks" aria-label="Perks" className="flex flex-wrap justify-start gap-1 max-w-[9rem] sm:max-w-xs pointer-events-auto">
       {list.map((p) => {
         const count = owned[p.id];
         const left = p.id === 'steadyHand' ? steadyHandHits : null;
@@ -273,10 +274,17 @@ export function journeyClockFontSize({ multiplier, active, minutesDigits = 2 }) 
 
 // `pulse` is the hit feedback (a pulse per hit unless motion is reduced);
 // `shake` is true while a life-lost flash shows (never with reduced motion).
+// The clock's row is always as tall as the normal (below ×3) clock: a hidden
+// sizer holds the height and the digits are centred on top of it (absolute,
+// so they never size the row). Growing at ×3 then only paints larger into
+// the gaps around the clock and never moves anything below, such as the
+// HIT! button, while keeping the card short enough to keep HIT! on screen.
+const CLOCK_TEXT = 'font-display tracking-tight';
 export function JourneyTimer({ multiplier, active, pulse = null, shake = false }) {
   const elapsedMs = useTimerStore(state => state.elapsedMs);
   const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
   const fontSize = journeyClockFontSize({ multiplier, active, minutesDigits: minutes.length });
+  const reservedFontSize = journeyClockFontSize({ multiplier: 1, active: true });
   const intensity = Math.min((multiplier - 1) / 4, 1);
   const color = multiplier >= 4
     ? '#c084fc' : multiplier >= 3
@@ -289,20 +297,30 @@ export function JourneyTimer({ multiplier, active, pulse = null, shake = false }
 
   return (
     <div className="select-none" data-testid="journey-clock-fx" style={{ animation }}>
-      <div
-        data-testid="journey-clock"
-        className="flex items-baseline justify-center min-w-0 whitespace-nowrap font-display tracking-tight transition-all duration-300"
-        style={{
-          fontSize,
-          color,
-          textShadow: `0 0 ${15 + intensity * 25}px ${color}`,
-        }}
-      >
-        <span className="tabular-nums">{minutes}</span>
-        <span className="mx-1 opacity-40">:</span>
-        <span className="tabular-nums">{seconds}</span>
-        <span className="mx-1 opacity-40">:</span>
-        <span className="tabular-nums">{centiseconds}</span>
+      <div data-testid="journey-clock-box" className="relative flex justify-center">
+        <span
+          aria-hidden="true"
+          data-testid="journey-clock-sizer"
+          className={`invisible whitespace-nowrap ${CLOCK_TEXT}`}
+          style={{ fontSize: reservedFontSize }}
+        >
+          0
+        </span>
+        <div
+          data-testid="journey-clock"
+          className={`absolute inset-0 flex items-baseline justify-center min-w-0 whitespace-nowrap ${CLOCK_TEXT} transition-all duration-300`}
+          style={{
+            fontSize,
+            color,
+            textShadow: `0 0 ${15 + intensity * 25}px ${color}`,
+          }}
+        >
+          <span className="tabular-nums">{minutes}</span>
+          <span className="mx-1 opacity-40">:</span>
+          <span className="tabular-nums">{seconds}</span>
+          <span className="mx-1 opacity-40">:</span>
+          <span className="tabular-nums">{centiseconds}</span>
+        </div>
       </div>
       {active && (
         <div
