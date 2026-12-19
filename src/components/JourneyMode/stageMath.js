@@ -1,6 +1,6 @@
 // Pure math for the reactive stage canvas (Journey, Fever, Classic, Weenie):
 // beat phase, continuous energy score, 4-band tier mapping, per-theme tuning,
-// background-preset tinting, and palette lerping.
+// and palette lerping.
 // Kept pure with no DOM or React dependencies so it can be unit tested directly.
 
 export function clamp(value, min, max) {
@@ -191,15 +191,11 @@ export function getPalettesForTheme(theme = 'journey') {
 //   bounce     adds a small springy overshoot to the beat halo (Weenie)
 //   aurora     draws the band-2+ flowing ribbons
 //   anchor     follows the element marked data-stage-anchor (the clock)
-//   presetMix  how far the background preset tints this theme's palette:
-//              Journey / Classic take the preset strongly (their own hue is
-//              "the background colour"), Weenie and Fever keep most of their
-//              warm / fiery identity and only pick up a hint of it.
 export const STAGE_TUNING = {
-  journey: { maxEnergy: 1, fx: 1, glow: 1, centerY: 0.48, bounce: 0, aurora: true, anchor: false, presetMix: 0.5 },
-  fever: { maxEnergy: 1, fx: 1, glow: 1, centerY: 0.36, bounce: 0, aurora: false, anchor: false, presetMix: 0.22 },
-  classic: { maxEnergy: 0.3, fx: 0.6, glow: 0.7, centerY: 0.22, bounce: 0, aurora: true, anchor: true, presetMix: 0.55 },
-  weenie: { maxEnergy: 0.45, fx: 0.8, glow: 0.85, centerY: 0.22, bounce: 1, aurora: true, anchor: true, presetMix: 0.28 },
+  journey: { maxEnergy: 1, fx: 1, glow: 1, centerY: 0.48, bounce: 0, aurora: true, anchor: false },
+  fever: { maxEnergy: 1, fx: 1, glow: 1, centerY: 0.36, bounce: 0, aurora: false, anchor: false },
+  classic: { maxEnergy: 0.3, fx: 0.6, glow: 0.7, centerY: 0.22, bounce: 0, aurora: true, anchor: true },
+  weenie: { maxEnergy: 0.45, fx: 0.8, glow: 0.85, centerY: 0.22, bounce: 1, aurora: true, anchor: true },
 };
 
 export function getStageTuning(theme = 'journey') {
@@ -243,36 +239,10 @@ export function getEnergyTier(energy) {
   return 4;
 }
 
-// Pulls every colour of a palette `mix` of the way toward `tint`.
-export function tintPalette(palette, tint, mix) {
-  if (!tint || !(mix > 0)) return palette;
-  return {
-    tier: palette.tier,
-    name: palette.name,
-    primary: lerpRgb(palette.primary, tint, mix),
-    secondary: lerpRgb(palette.secondary, tint, mix),
-    accent: lerpRgb(palette.accent, tint, mix * 0.6),
-    glow: lerpRgb(palette.glow, tint, mix * 0.8),
-  };
-}
-
-// Tinted palettes are cached so the draw loop never allocates for them.
-const tintedCache = new Map();
-
-// `presetTint` is the background preset's [r, g, b] (null for Purple, which
-// returns the untouched palette).
-export function getPaletteForTier(tier, theme = 'journey', presetTint = null) {
+export function getPaletteForTier(tier, theme = 'journey') {
   const palettes = getPalettesForTheme(theme);
   const idx = clamp((tier || 1) - 1, 0, palettes.length - 1);
-  const base = palettes[idx];
-  if (!presetTint) return base;
-  const key = `${theme}:${idx}:${presetTint.join(',')}`;
-  let tinted = tintedCache.get(key);
-  if (!tinted) {
-    tinted = tintPalette(base, presetTint, getStageTuning(theme).presetMix);
-    tintedCache.set(key, tinted);
-  }
-  return tinted;
+  return palettes[idx];
 }
 
 export function clonePalette(p) {

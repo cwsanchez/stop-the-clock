@@ -58,37 +58,6 @@
   }
 }
 
-/*
- * Background colour presets (src/lib/themePresets.js). Purple, the default,
- * sets no data-theme at all and keeps the original colours. The others
- * tint the page background and the first ambient blob (.stc-blob-a in App);
- * the second blob keeps each mode's own hue, so Fever still reads fiery and
- * Weenie Hut Jr still reads warm. The stage canvas picks up the same tint.
- */
-:root {
-  --stc-page-bg: #0a0a0f; /* dark-900, the original page colour */
-}
-body,
-.stc-page {
-  background-color: var(--stc-page-bg);
-  transition: background-color 0.6s ease;
-}
-html[data-theme='blue'] {
-  --stc-page-bg: #070b16;
-  --stc-blob-a: rgba(59, 130, 246, 0.06);
-}
-html[data-theme='ember'] {
-  --stc-page-bg: #0f0a08;
-  --stc-blob-a: rgba(249, 115, 22, 0.055);
-}
-html[data-theme='emerald'] {
-  --stc-page-bg: #06100d;
-  --stc-blob-a: rgba(16, 185, 129, 0.055);
-}
-html[data-theme] .stc-blob-a {
-  background-color: var(--stc-blob-a);
-}
-
 @keyframes ember-float {
   0% {
     transform: translateY(0) translateX(0) scale(1);

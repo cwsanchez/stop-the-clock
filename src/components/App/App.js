@@ -20,7 +20,6 @@ import { emitStageFx } from '../JourneyMode/stageFx';
 import { streakToStageMultiplier } from '../JourneyMode/stageMath';
 import CelebrationBadge from '../CelebrationBadge/CelebrationBadge';
 import MuteToggle from '../MuteToggle/MuteToggle';
-import ThemePicker from '../ThemePicker/ThemePicker';
 import WeenieOptions from '../WeenieOptions/WeenieOptions';
 import FeverDifficultySelect from '../FeverDifficultySelect/FeverDifficultySelect';
 
@@ -712,11 +711,8 @@ export default function App() {
     // reducedMotion="user": with the OS "reduce motion" setting on, framer
     // drops transform animations (clock shake, pulses, slides) and keeps
     // opacity/colour changes, so results are still clearly signalled.
-    // stc-page / stc-blob-* (below) follow the background colour preset in
-    // index.css: Purple keeps today's colours; other presets retint the page
-    // and the first blob while the second keeps the mode's own hue.
     <MotionConfig reducedMotion="user">
-    <div className="stc-page min-h-screen bg-dark-900 text-white overflow-hidden">
+    <div className="min-h-screen bg-dark-900 text-white overflow-hidden">
       <div className="fixed inset-0 pointer-events-none">
         {isFever && feverRunActive ? (
           <>
@@ -743,10 +739,10 @@ export default function App() {
           </>
         ) : (
           <>
-            <div className={`stc-blob-a absolute top-1/4 left-1/4 w-96 h-96 rounded-full blur-3xl transition-colors duration-1000 ${
+            <div className={`absolute top-1/4 left-1/4 w-96 h-96 rounded-full blur-3xl transition-colors duration-1000 ${
               isJourney ? 'bg-purple-500/[0.03]' : isWeenie ? 'bg-amber-400/[0.03]' : isFever ? 'bg-red-500/[0.02]' : 'bg-neon-cyan/[0.02]'
             }`} />
-            <div className={`stc-blob-b absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full blur-3xl transition-colors duration-1000 ${
+            <div className={`absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full blur-3xl transition-colors duration-1000 ${
               isJourney ? 'bg-violet-600/[0.03]' : isWeenie ? 'bg-orange-500/[0.03]' : isFever ? 'bg-orange-600/[0.02]' : 'bg-neon-pink/[0.02]'
             }`} />
           </>
@@ -757,8 +753,7 @@ export default function App() {
         <motion.header
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          // z-30 keeps the background colour popover above the game card.
-          className="relative z-30 flex flex-col sm:flex-row items-center justify-between gap-4 mb-6 sm:mb-8"
+          className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6 sm:mb-8"
         >
           <div className="flex items-center gap-3">
             <TimerIcon size={24} className={isJourney ? 'text-purple-400' : isFever ? 'text-red-400' : isWeenie ? 'text-amber-400' : 'text-neon-cyan'} />
@@ -768,7 +763,6 @@ export default function App() {
           </div>
           {/* Wraps rather than overflowing on a 360px phone with a long signed-in name. */}
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <ThemePicker />
             <MuteToggle />
             <UserHeader />
           </div>

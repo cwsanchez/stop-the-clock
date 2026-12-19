@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { DEFAULT_FEVER_DIFFICULTY, normalizeFeverDifficulty } from '../game/judge';
-import { normalizeThemePreset, applyThemePreset } from '../lib/themePresets';
 
 // Player preferences that survive reloads. Separate from game progress so
 // clearing one never touches the other.
@@ -49,12 +48,6 @@ export function readSettings() {
   };
 }
 
-// The background colour preset lives under the same key but is read on its
-// own, so the gameplay settings above keep their exact shape.
-export function readThemePreset() {
-  return normalizeThemePreset(readStored().themePreset);
-}
-
 // Saves only the keys in `patch`, keeping whatever else is stored, so
 // changing one setting never drops the others.
 function writeSettings(patch) {
@@ -65,14 +58,8 @@ function writeSettings(patch) {
   }
 }
 
-const initialThemePreset = readThemePreset();
-// Applied as the store loads (before React's first render), so a saved
-// preset shows without a flash of the default colours.
-applyThemePreset(initialThemePreset);
-
 const useSettingsStore = create((set, get) => ({
   ...readSettings(),
-  themePreset: initialThemePreset,
   setMuted: (muted) => {
     writeSettings({ muted });
     set({ muted });
@@ -92,12 +79,6 @@ const useSettingsStore = create((set, get) => ({
     const feverDifficulty = normalizeFeverDifficulty(difficulty);
     writeSettings({ feverDifficulty });
     set({ feverDifficulty });
-  },
-  setThemePreset: (preset) => {
-    const themePreset = normalizeThemePreset(preset);
-    writeSettings({ themePreset });
-    applyThemePreset(themePreset);
-    set({ themePreset });
   },
 }));
 
