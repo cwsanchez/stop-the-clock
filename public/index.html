@@ -24,6 +24,18 @@
     -->
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" crossorigin="use-credentials" />
     <title>Stop the Clock!</title>
+    <script>
+      // Apply the saved background colour preset before the first paint, so
+      // there's no flash of the default. Keys mirror src/lib/themePresets.js
+      // (Purple, the default, sets nothing); the app re-applies it on load.
+      try {
+        var stcSettings = JSON.parse(localStorage.getItem('stc:v1:settings') || 'null');
+        var stcTheme = stcSettings && stcSettings.themePreset;
+        if (stcTheme === 'blue' || stcTheme === 'ember' || stcTheme === 'emerald') {
+          document.documentElement.setAttribute('data-theme', stcTheme);
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>

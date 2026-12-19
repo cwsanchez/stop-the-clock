@@ -39,11 +39,11 @@ Stop the timer exactly on `:00`. Each success adds **+1** to your streak. One mi
 
 ### Weenie Hut Jr 🧽
 
-Same rules, but with **±0.05 s forgiveness** (centiseconds 0–5 or 95–99 count as a hit). Extra confetti, SpongeBob vibes.
+Same rules, but with **±0.05 s forgiveness** (centiseconds 0–5 or 95–99 count as a hit). Extra confetti, a warm amber stage, SpongeBob vibes. A stop on exactly :00 still earns a **PERFECT!**.
 
 Two options under the Start button, shown only before a game starts and saved on this device (`stc:v1:settings`):
 
-- **Extra easy** doubles the window to **±0.1 s** (centiseconds 0–10 or 90–99), the same window Journey's Easy starts with. Extra easy runs are **unranked**: there is no Submit button ("Extra easy runs aren't ranked"), they never raise your Weenie Hut Jr best, and a guest's saved streak is left alone (ticking the box starts a fresh streak from 0; unticking it brings the saved one back).
+- **Extra easy** doubles the window to **±0.1 s** (centiseconds 0–10 or 90–99), the same window Journey's Easy starts with. Extra easy runs are **unranked**: there is no Submit button ("Extra easy runs aren't ranked"), they never raise your Weenie Hut Jr best, and a guest's saved streak is left alone (switching it on starts a fresh streak from 0; switching it off brings the saved one back). It's drawn as a pill switch but is a real checkbox underneath: Space toggles it and it shows a focus ring.
 - **Countdown** (0–5 s in 0.5 s steps, default 0) gives you seconds to get ready: Start shows a 3… 2… 1… countdown and the clock starts when it reaches 0. Presses, Space and Enter during the countdown do nothing; Reset or switching mode cancels it. It applies to Start only; Chain restarts the clock straight away as before.
 
 After a hit, **Chain** appears exactly where Stop was (same size, same spot) so a mouse player can keep clicking in rhythm; Submit and Reset sit below it. Stop and Chain each ignore presses for 250 ms after they appear (`SLOT_ARM_DELAY_MS` in `Controls.js`), so a double click or double tap of Space can't stop and then instantly chain, or chain and then instantly stop.
@@ -186,7 +186,10 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 - **Dark Neon Theme** — Glowing timer, neon accents, parallax backgrounds
 - **Sound Effects** — Oscillator-based chimes for success, fail, new-best, multiplier bumps; in Journey a tone per hit tier (PERFECT climbs with the streak), power-up store / use stings and a thud when a boss escapes; mute toggle in the header (remembered)
 - **Hit Juice (Journey)** — the clock pulses on hits and shakes with a red flash on a lost life, the multiplier glows when it steps up, and a miss buzzes on phones that support vibration
-- **Reduced Motion** — honours the OS "reduce motion" setting: no clock pulse / shake, flashes, confetti or large movement; text labels and sounds stay
+- **Reactive Stage** — every mode's game card has a 60 fps `<canvas>` backdrop (`JourneyStageCanvas`, one engine with a theme per mode) that pulses when the clock crosses :00, throws shockwaves and sparks on hits and a soft red cue on a miss. Classic stays calm and cyan, Weenie Hut Jr warm amber and a little bouncy, Fever is the fire overdrive and Journey builds through its four energy bands. Classic / Weenie show a static backdrop while idle and go live from Start (or Weenie's countdown) until Reset. It never takes clicks, keeps a dark halo behind the digits, pauses in hidden tabs, and draws nothing animated with reduced motion
+- **Celebrations** — glowing badges and ring bursts on the stage: **NEW BEST!** (plus confetti), streak milestones every **5 in a row** in Classic / Weenie (a bigger burst every **10**), and **PERFECT!** for a dead-on :00 in Weenie Hut Jr (every Classic hit is a dead-on :00, so Classic has no separate PERFECT) or a Fever PERFECT (**PERFECT ×N** on a streak; a Fever run's first new best shows NEW BEST! instead). Purely visual: decided after a hit is judged and scored
+- **Background Colours** — a palette button in the header picks **Purple** (default, the original look), **Blue**, **Ember** or **Emerald**. The preset tints the page, the ambient glow and the stage canvas in every mode while keeping each mode's identity (Fever still reads fiery, Weenie Hut Jr warm). Saved on this device with the other settings (`stc:v1:settings`) and applied before the first paint
+- **Reduced Motion** — honours the OS "reduce motion" setting: no clock pulse / shake, flashes, confetti, canvas animation or large movement; text labels, celebration badges (fade only) and sounds stay
 - **Confetti** — Canvas Confetti particle explosions on personal bests and boss defeats
 - **Responsive** — Fully playable on mobile and desktop
 - **Smooth Animations** — Framer Motion throughout
@@ -350,7 +353,8 @@ CI=true npm test   # Run tests (non-interactive)
 src/
 ├── lib/
 │   ├── supabaseClient.js          # Supabase client singleton + reconnect helper (`supabaseConfigured` flag)
-│   └── dailyBest.js               # Daily Challenge bests per local date (localStorage, last 7 days)
+│   ├── dailyBest.js               # Daily Challenge bests per local date (localStorage, last 7 days)
+│   └── themePresets.js            # Background colour presets (Purple / Blue / Ember / Emerald)
 ├── game/
 │   ├── judge.js                   # Pure scoring rules for Fever / Journey
 │   ├── accuracy.js                # Press offsets → histogram bins, summary, emoji grid
@@ -369,6 +373,7 @@ src/
 ├── utils/
 │   ├── formatTime.js               # Time formatting + success-check with mode tolerance
 │   ├── pressHandlers.js            # Press-on-pointerdown + Space/Enter primary-action helpers
+│   ├── celebrations.js             # Which celebration a Classic / Weenie hit earns (new best, milestone, PERFECT)
 │   ├── shareCard.js                # Draws the PNG result card on an offscreen canvas
 │   └── shareResult.js              # Web Share (files → text) → clipboard → download
 ├── components/
@@ -378,6 +383,8 @@ src/
 │   ├── ScoreDisplay/ScoreDisplay.js
 │   ├── ModeSwitcher/ModeSwitcher.js # Mode toggle (Classic / Weenie / Fever / Journey)
 │   ├── UserHeader/UserHeader.js    # Auth status + sign in/out
+│   ├── ThemePicker/ThemePicker.js  # Header palette button + background colour popover
+│   ├── CelebrationBadge/CelebrationBadge.js # NEW BEST! / streak / PERFECT badge pop on the stage card
 │   ├── AuthModal/AuthModal.js      # Email/password auth dialog
 │   ├── ChallengeModal/ChallengeModal.js # Quick "what letter is this?" check before submit (not anti-cheat: scores aren't validated)
 │   ├── Leaderboard/Leaderboard.js  # Multi-tab global leaderboard
@@ -393,6 +400,9 @@ src/
 │       ├── JourneyHud.js           # Lives, multiplier, clock, objectives, stats, flashes
 │       ├── BossVisuals.js          # Mini-boss card + orbs, special-boss effects + banners
 │       ├── PowerUps.js             # Power-up slots, running-effect pills, floating power-up orbs
+│       ├── JourneyStageCanvas.js   # Reactive 60 fps stage canvas shared by all modes (themes: journey / fever / classic / weenie)
+│       ├── stageMath.js            # Pure stage maths: beat, energy tiers, palettes, per-theme tuning, preset tint
+│       ├── stageFx.js              # Tiny emitter for hit / miss / orb / celebrate stage events (with a mode channel)
 │       ├── SpecialBossOfferModal.js
 │       ├── PauseOverlay.js         # Pause / End Run buttons, PAUSED and End Run dialogs
 │       ├── DifficultySelect.js

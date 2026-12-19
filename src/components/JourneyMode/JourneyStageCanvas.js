@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getElapsedNow } from '../../stores/useTimerStore';
+import useSettingsStore from '../../stores/useSettingsStore';
+import { getThemePreset } from '../../lib/themePresets';
 import { prefersReducedMotion } from '../../utils/motion';
 import { subscribeStageFx, hexToRgb } from './stageFx';
 import {
@@ -8,6 +10,7 @@ import {
   computeStageEnergy,
   getEnergyTier,
   getPaletteForTier,
+  getStageTuning,
   clonePalette,
   lerpPalette,
   getBeatPhase,
@@ -36,7 +39,25 @@ const STAMP_COLORS = {
   fuchsia: [232, 121, 249],
   rose: [251, 113, 133],
   fire: [255, 110, 32],
+  blue: [96, 165, 250],
 };
+
+const GOLD = [253, 224, 71];
+const MISS_RED = [239, 68, 68];
+
+// Where the clock sits on this stage: Classic / Weenie follow the measured
+// clock (data-stage-anchor); Journey / Fever use their fixed fractions.
+function stageCenterY(theme, eng, h) {
+  const tuning = getStageTuning(theme);
+  if (tuning.anchor && eng.anchorY !== null) return eng.anchorY;
+  return h * tuning.centerY;
+}
+
+// One test id per theme ('classic-stage-canvas', …); Journey and Fever keep
+// the ids they had before Classic / Weenie shared the engine.
+function stageTestId(theme) {
+  return `${theme === 'fever' || theme === 'classic' || theme === 'weenie' ? theme : 'journey'}-stage-canvas`;
+}
 
 function safeGet2dContext(canvas) {
   if (!canvas || typeof canvas.getContext !== 'function') return null;
@@ -176,6 +197,12 @@ function useReducedMotionFlag() {
    Reads getElapsedNow() and latest props through a ref; subscribes to
    stageFx for transient hit/orb/life bursts. Falls back to a calm static
    gradient when prefers-reduced-motion is active.
+
+   Shared by every mode via `theme` ('journey' | 'fever' | 'classic' |
+   'weenie'; see STAGE_TUNING) and tinted by the background preset.
+   `beat` picks what drives the pulse: 'clock' (the game clock's :00),
+   'ambient' (a soft 1 s breath, e.g. Weenie's countdown) or 'off'
+   (clock stopped: calm, no pulse).
    ═══════════════════════════════════════════ */
 export default function JourneyStageCanvas({
   multiplier = 1,
@@ -186,9 +213,13 @@ export default function JourneyStageCanvas({
   perfectStreak = 0,
   theme = 'journey',
   channel = theme,
+  beat = 'clock',
 }) {
   const canvasRef = useRef(null);
   const reducedMotion = useReducedMotionFlag();
+  const themePreset = useSettingsStore((s) => s.themePreset);
+  const presetTint = getThemePreset(themePreset).tint;
+  const tuning = getStageTuning(theme);
 
   // Kept fresh during render so the RAF loop reads live values without restarting.
   const stateRef = useRef(null);
@@ -201,6 +232,8 @@ export default function JourneyStageCanvas({
     perfectStreak,
     theme,
     channel,
+    beat,
+    presetTint,
   };
 
   // Engine state lives strictly in refs: zero React state churn per frame.
@@ -216,7 +249,8 @@ export default function JourneyStageCanvas({
       trails: makeTrailPool(),
       ambientReady: false,
       energy: 0,
-      palette: clonePalette(getPaletteForTier(1, theme)),
+      palette: clonePalette(getPaletteForTier(1, theme, presetTint)),
+      anchorY: null,
       prevPhase: 0,
       edgeTintAlpha: 0,
       edgeTintRgb: [239, 68, 68],
@@ -336,9 +370,99 @@ export default function JourneyStageCanvas({
       const w = eng.width || 400;
       const h = eng.height || 500;
       const cx = w * 0.5;
-      const cy = st.theme === 'fever' ? h * 0.36 : h * 0.48;
+      const cy = stageCenterY(st.theme, eng, h);
       const minDim = Math.min(w, h);
       const digitClearR = Math.max(54, minDim * 0.16);
+      const { fx } = getStageTuning(st.theme);
+      const pal = eng.palette;
+
+      // Classic: one crisp ring in the clock's colour and a few sparks.
+      // Weenie Hut Jr: warm and a little bouncier; a dead-on :00 ('perfect')
+      // gets the gold treatment.
+      if (event.type === 'hit' && (st.theme === 'classic' || st.theme === 'weenie')) {
+        const perfect = event.tier === 'perfect';
+        if (st.theme === 'classic') {
+          spawnRing({
+            x: cx, y: cy, startR: digitClearR * 0.9, endR: minDim * 0.42,
+            maxLife: 0.45, lineWidth: 1.8, rgb: pal.glow, alpha: 0.6 * fx,
+          });
+          spawnRing({
+            x: cx, y: cy, startR: digitClearR * 0.8, endR: minDim * 0.3,
+            maxLife: 0.32, lineWidth: 1.2, rgb: STAMP_COLORS.white, alpha: 0.35 * fx,
+          });
+          spawnRadialSparks({
+            cx, cy, innerR: digitClearR, count: 8, speedMin: 80, speedMax: 160,
+            rgb: pal.accent, colorKey: nearestStampKey(pal.accent, st.theme), streak: false, size: 4.5,
+          });
+          return;
+        }
+        const ringRgb = perfect ? GOLD : pal.glow;
+        spawnRing({
+          x: cx, y: cy, startR: digitClearR * 0.85, endR: minDim * (perfect ? 0.5 : 0.4),
+          maxLife: perfect ? 0.55 : 0.48, lineWidth: perfect ? 2.4 : 1.8, rgb: ringRgb, alpha: 0.62 * fx,
+        });
+        if (perfect) {
+          spawnRing({
+            x: cx, y: cy, startR: digitClearR * 0.6, endR: minDim * 0.6,
+            maxLife: 0.62, lineWidth: 1.6, rgb: pal.secondary, alpha: 0.45 * fx,
+          });
+        }
+        spawnRadialSparks({
+          cx, cy, innerR: digitClearR,
+          count: Math.round((perfect ? 22 : 12) * fx),
+          speedMin: 90, speedMax: perfect ? 230 : 180,
+          rgb: perfect ? GOLD : pal.accent,
+          colorKey: perfect ? 'gold' : nearestStampKey(pal.accent, st.theme),
+          streak: perfect, size: perfect ? 5 : 6,
+        });
+        return;
+      }
+
+      // Classic / Weenie miss: a soft ring folding inward and a faint red edge.
+      if (event.type === 'miss') {
+        spawnRing({
+          x: cx, y: cy, startR: minDim * 0.4, endR: digitClearR * 0.9,
+          maxLife: 0.42, lineWidth: 1.6, rgb: MISS_RED, alpha: 0.32 * fx,
+        });
+        eng.edgeTintRgb = MISS_RED;
+        eng.edgeTintAlpha = 0.04 + 0.12 * fx;
+        return;
+      }
+
+      // New personal best / streak milestone. ('perfect' celebrations are
+      // already drawn by their hit; the DOM badge names them.)
+      if (event.type === 'celebrate') {
+        const boost = Math.max(fx, 0.75); // celebrations still read in calm Classic
+        if (event.kind === 'newBest') {
+          // Rings only: the page-wide confetti already brings the particles.
+          spawnRing({
+            x: cx, y: cy, startR: digitClearR * 0.8, endR: minDim * 0.72,
+            maxLife: 0.8, lineWidth: 3, rgb: GOLD, alpha: 0.7 * boost,
+          });
+          spawnRing({
+            x: cx, y: cy, startR: digitClearR * 0.5, endR: minDim * 0.9,
+            maxLife: 1, lineWidth: 1.8, rgb: pal.glow, alpha: 0.45 * boost,
+          });
+        } else if (event.kind === 'streak') {
+          const major = Boolean(event.major);
+          spawnRing({
+            x: cx, y: cy, startR: digitClearR * 0.8, endR: minDim * (major ? 0.75 : 0.6),
+            maxLife: major ? 0.85 : 0.65, lineWidth: major ? 2.8 : 2.2, rgb: pal.accent, alpha: 0.6 * boost,
+          });
+          if (major) {
+            spawnRing({
+              x: cx, y: cy, startR: digitClearR * 0.6, endR: minDim * 0.9,
+              maxLife: 1, lineWidth: 1.6, rgb: GOLD, alpha: 0.45 * boost,
+            });
+          }
+          spawnRadialSparks({
+            cx, cy, innerR: digitClearR, count: Math.round((major ? 26 : 14) * boost),
+            speedMin: 120, speedMax: major ? 300 : 230,
+            rgb: pal.accent, colorKey: nearestStampKey(pal.accent, st.theme), streak: true, size: 5,
+          });
+        }
+        return;
+      }
 
       if (event.type === 'hit') {
         const tier = event.tier || 'good';
@@ -545,6 +669,17 @@ export default function JourneyStageCanvas({
       const dpr = Math.min(window.devicePixelRatio || 1, w < MOBILE_BREAKPOINT ? 1.5 : 2);
       eng.width = w;
       eng.height = h;
+      // Classic / Weenie: centre the halo on the real clock, whose position
+      // in the card shifts as options / summaries come and go.
+      eng.anchorY = null;
+      const anchor = getStageTuning(stateRef.current.theme).anchor
+        && typeof parent.querySelector === 'function'
+        ? parent.querySelector('[data-stage-anchor]')
+        : null;
+      if (anchor && typeof anchor.getBoundingClientRect === 'function') {
+        const ar = anchor.getBoundingClientRect();
+        if (ar.height > 0) eng.anchorY = ar.top - (rect.top || 0) + ar.height / 2;
+      }
       eng.dpr = dpr;
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
@@ -575,6 +710,10 @@ export default function JourneyStageCanvas({
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => syncSize());
       resizeObserver.observe(canvas.parentElement || canvas);
+      const anchorEl = canvas.parentElement && typeof canvas.parentElement.querySelector === 'function'
+        ? canvas.parentElement.querySelector('[data-stage-anchor]')
+        : null;
+      if (anchorEl && getStageTuning(stateRef.current.theme).anchor) resizeObserver.observe(anchorEl);
     } else if (typeof window !== 'undefined') {
       window.addEventListener('resize', syncSize);
     }
@@ -612,29 +751,40 @@ export default function JourneyStageCanvas({
       const mobile = w < MOBILE_BREAKPOINT;
       const maxParticles = mobile ? MAX_PARTICLES_MOBILE : MAX_PARTICLES_DESKTOP;
       const ambientCount = mobile ? AMBIENT_COUNT_MOBILE : AMBIENT_COUNT_DESKTOP;
+      const tuning = getStageTuning(st.theme);
       const cx = w * 0.5;
-      const cy = st.theme === 'fever' ? h * 0.36 : h * 0.48;
+      const cy = stageCenterY(st.theme, eng, h);
       const minDim = Math.min(w, h);
 
-      // Energy + smooth ~0.8 s palette lerp
-      const targetEnergy = computeStageEnergy({
+      // Energy + smooth ~0.8 s palette lerp (also eases preset changes)
+      const targetEnergy = Math.min(computeStageEnergy({
         multiplier: st.multiplier,
         tempoLevel: st.tempoLevel,
         active: st.active,
-      });
+      }), tuning.maxEnergy);
       const tier = getEnergyTier(targetEnergy);
-      const targetPalette = getPaletteForTier(tier, st.theme);
+      const targetPalette = getPaletteForTier(tier, st.theme, st.presetTint);
       const k = smoothFactor(dt, 0.8);
       eng.energy += (targetEnergy - eng.energy) * k;
       eng.palette = lerpPalette(eng.palette, targetPalette, k);
       const pal = eng.palette;
 
-      // Beat phase from live game clock (:00 normally, .50 during Phantom Lord)
-      const elapsedMs = getElapsedNow();
-      const phase = getBeatPhase(elapsedMs, st.forceHalfSecond);
-      const pulse = getBeatPulse(phase);
-      const beatCrossed = eng.prevPhase > 0.7 && phase < 0.3;
-      eng.prevPhase = phase;
+      // Beat phase from live game clock (:00 normally, .50 during Phantom Lord).
+      // 'ambient' breathes once a second at reduced strength; 'off' rests.
+      let phase;
+      let beatGain = 1;
+      if (st.beat === 'ambient') {
+        phase = eng.timeSec % 1;
+        beatGain = 0.45;
+      } else if (st.beat === 'off') {
+        phase = 0.999;
+        beatGain = 0;
+      } else {
+        phase = getBeatPhase(getElapsedNow(), st.forceHalfSecond);
+      }
+      const pulse = getBeatPulse(phase) * beatGain;
+      const beatCrossed = st.beat === 'clock' && eng.prevPhase > 0.7 && phase < 0.3;
+      eng.prevPhase = st.beat === 'clock' ? phase : 0;
 
       const streakFactor = clamp((st.perfectStreak || 0) / 8, 0, 1);
       const pulseStrength = 0.35 + eng.energy * 0.5 + streakFactor * 0.15;
@@ -653,9 +803,13 @@ export default function JourneyStageCanvas({
       }
 
       // Spawn subtle rising embers at Tier 3+ (Journey) or Fever >= 2x.
-      const emberRate = st.theme === 'fever'
-        ? (st.multiplier >= 1.5 ? 0.18 - eng.energy * 0.1 : 0)
-        : (eng.energy >= 0.45 ? 0.24 - (eng.energy - 0.45) * 0.2 : 0);
+      // Classic / Weenie stay ember-free to keep the stage uncluttered.
+      let emberRate = 0;
+      if (st.theme === 'fever') {
+        emberRate = st.multiplier >= 1.5 ? 0.18 - eng.energy * 0.1 : 0;
+      } else if (st.theme === 'journey') {
+        emberRate = eng.energy >= 0.45 ? 0.24 - (eng.energy - 0.45) * 0.2 : 0;
+      }
       if (emberRate > 0) {
         eng.emberTimer += dt;
         if (eng.emberTimer >= emberRate) {
@@ -693,20 +847,20 @@ export default function JourneyStageCanvas({
       // 1. Soft atmospheric corner washes (keeps overall luminance low & readable)
       if (typeof ctx.createRadialGradient === 'function') {
         const g1 = ctx.createRadialGradient(w * 0.18, h * 0.18, 0, w * 0.18, h * 0.18, minDim * 0.75);
-        g1.addColorStop(0, rgba(pal.primary, 0.1 + eng.energy * 0.08 + pulse * 0.03));
+        g1.addColorStop(0, rgba(pal.primary, (0.1 + eng.energy * 0.08 + pulse * 0.03) * tuning.glow));
         g1.addColorStop(1, rgba(pal.primary, 0));
         ctx.fillStyle = g1;
         ctx.fillRect(0, 0, w, h);
 
         const g2 = ctx.createRadialGradient(w * 0.84, h * 0.84, 0, w * 0.84, h * 0.84, minDim * 0.75);
-        g2.addColorStop(0, rgba(pal.secondary, 0.08 + eng.energy * 0.07 + pulse * 0.025));
+        g2.addColorStop(0, rgba(pal.secondary, (0.08 + eng.energy * 0.07 + pulse * 0.025) * tuning.glow));
         g2.addColorStop(1, rgba(pal.secondary, 0));
         ctx.fillStyle = g2;
         ctx.fillRect(0, 0, w, h);
       }
 
       // 2. Tier 2+ Aurora Flow: dual flowing sine ribbons framing top/bottom edges
-      if (eng.energy >= 0.18 && st.theme !== 'fever') {
+      if (eng.energy >= 0.18 && tuning.aurora) {
         const ribbonAlpha = clamp((eng.energy - 0.18) / 0.25, 0, 1) * (0.14 + pulse * 0.08);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
@@ -752,8 +906,12 @@ export default function JourneyStageCanvas({
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const baseR = minDim * 0.22;
-      const haloR = baseR * (1 + 0.12 * pulse * pulseStrength);
-      ctx.strokeStyle = rgba(pal.glow, 0.11 + pulse * 0.17 * pulseStrength);
+      // Weenie's `bounce` adds a small damped wobble after each beat.
+      const wobble = tuning.bounce
+        ? tuning.bounce * 0.05 * Math.sin(phase * Math.PI * 4) * (1 - phase) * (1 - phase) * beatGain
+        : 0;
+      const haloR = baseR * (1 + 0.12 * pulse * pulseStrength + wobble);
+      ctx.strokeStyle = rgba(pal.glow, (0.11 + pulse * 0.17 * pulseStrength) * tuning.glow);
       ctx.lineWidth = 1.6 + pulse * 1.6;
       ctx.beginPath();
       ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
@@ -761,9 +919,9 @@ export default function JourneyStageCanvas({
 
       // Expanding beat wave (fades cleanly across the beat)
       const waveT = clamp(phase / 0.72, 0, 1);
-      if (waveT < 1) {
+      if (waveT < 1 && beatGain > 0) {
         const waveR = baseR * (1 + waveT * 0.52);
-        const waveAlpha = (1 - waveT) * (1 - waveT) * (0.08 + eng.energy * 0.14);
+        const waveAlpha = (1 - waveT) * (1 - waveT) * (0.08 + eng.energy * 0.14) * beatGain;
         ctx.strokeStyle = rgba(pal.secondary, waveAlpha);
         ctx.lineWidth = 1.3;
         ctx.beginPath();
@@ -972,6 +1130,9 @@ export default function JourneyStageCanvas({
 
     return () => {
       stopLoop();
+      // Going inactive hands over to the static CSS backdrop: drop the last
+      // live frame so it isn't left frozen on top. (A Journey pause keeps it.)
+      if (!stateRef.current || !stateRef.current.active) ctx.clearRect(0, 0, eng.width || 0, eng.height || 0);
       document.removeEventListener('visibilitychange', onVisibility);
       if (resizeObserver) resizeObserver.disconnect();
       else if (typeof window !== 'undefined') window.removeEventListener('resize', syncSize);
@@ -979,10 +1140,11 @@ export default function JourneyStageCanvas({
   }, [reducedMotion, frozen, active]);
 
   // Static gradient reflecting current energy tier when reduced motion is active
-  // (also serves as a calm backdrop while inactive in Fever).
-  const energy = computeStageEnergy({ multiplier, tempoLevel, active });
+  // (also serves as a calm backdrop while inactive: Fever before a run,
+  // Classic / Weenie while idle).
+  const energy = Math.min(computeStageEnergy({ multiplier, tempoLevel, active }), tuning.maxEnergy);
   const tier = getEnergyTier(energy);
-  const staticPalette = getPaletteForTier(tier, theme);
+  const staticPalette = getPaletteForTier(tier, theme, presetTint);
   const showStaticBackdrop = reducedMotion || !active;
   const staticStyle = showStaticBackdrop
     ? {
@@ -995,7 +1157,8 @@ export default function JourneyStageCanvas({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      data-testid={theme === 'fever' ? 'fever-stage-canvas' : 'journey-stage-canvas'}
+      data-testid={stageTestId(theme)}
+      data-theme-preset={themePreset}
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
       data-backdrop={showStaticBackdrop ? 'static' : 'live'}
       data-energy-tier={tier}
