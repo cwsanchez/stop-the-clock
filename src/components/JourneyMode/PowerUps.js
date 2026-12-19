@@ -13,30 +13,57 @@ const FLOAT_PX = 8;
 
 /* ─── Inventory slots ─── */
 // Tap a slot (or press its number key) to use what's in it.
-export function PowerUpSlots({ slots, onUse }) {
+// `fullNotice` counts presses on a power-up orb while every slot was full:
+// each one shakes the slots (amber ring) and shows "Slots full — press …"
+// for a moment, so a refused orb never looks like a dead click.
+export const SLOTS_FULL_NOTICE_MS = 1600;
+export function PowerUpSlots({ slots, onUse, fullNotice = 0 }) {
+  const [showFull, setShowFull] = useState(false);
+  useEffect(() => {
+    if (!fullNotice) return undefined;
+    setShowFull(true);
+    const id = setTimeout(() => setShowFull(false), SLOTS_FULL_NOTICE_MS);
+    return () => clearTimeout(id);
+  }, [fullNotice]);
+  const keys = slots.map((_, i) => i + 1).join(' or ');
   return (
-    <div className="flex items-center gap-1.5" data-testid="powerup-slots">
-      {slots.map((id, i) => {
-        const p = POWERUPS.find((x) => x.id === id);
-        const key = i + 1;
-        return (
-          <button
-            key={key}
-            type="button"
-            disabled={!p}
-            onClick={(e) => { blurAfterPointerClick(e); onUse(i); }}
-            aria-label={p ? `Use ${p.name} (key ${key})` : `Power-up slot ${key} (empty)`}
-            title={p ? `${p.name}: press ${key}` : 'Tap an orb anytime to fill'}
-            className="relative flex items-center justify-center w-11 h-11 rounded-xl border text-xl whitespace-nowrap transition-colors disabled:cursor-default"
-            style={p
-              ? { background: `${p.color}20`, borderColor: `${p.color}70` }
-              : { background: 'rgba(31,41,55,0.4)', borderColor: 'rgba(75,85,99,0.4)', borderStyle: 'dashed' }}
-          >
-            {p ? p.emoji : ''}
-            <span className="absolute bottom-0 right-1 text-[9px] font-mono text-gray-400">{key}</span>
-          </button>
-        );
-      })}
+    <div className="relative flex flex-col items-end">
+      <div
+        key={fullNotice}
+        className={`flex items-center gap-1.5 rounded-xl ${showFull ? 'slots-full-shake ring-2 ring-amber-400/80' : ''}`}
+        data-testid="powerup-slots"
+      >
+        {slots.map((id, i) => {
+          const p = POWERUPS.find((x) => x.id === id);
+          const key = i + 1;
+          return (
+            <button
+              key={key}
+              type="button"
+              disabled={!p}
+              onClick={(e) => { blurAfterPointerClick(e); onUse(i); }}
+              aria-label={p ? `Use ${p.name} (key ${key})` : `Power-up slot ${key} (empty)`}
+              title={p ? `${p.name}: press ${key}` : 'Tap an orb anytime to fill'}
+              className="relative flex items-center justify-center w-11 h-11 rounded-xl border text-xl whitespace-nowrap transition-colors disabled:cursor-default"
+              style={p
+                ? { background: `${p.color}20`, borderColor: `${p.color}70` }
+                : { background: 'rgba(31,41,55,0.4)', borderColor: 'rgba(75,85,99,0.4)', borderStyle: 'dashed' }}
+            >
+              {p ? p.emoji : ''}
+              <span className="absolute bottom-0 right-1 text-[9px] font-mono text-gray-400">{key}</span>
+            </button>
+          );
+        })}
+      </div>
+      {showFull && (
+        <div
+          role="status"
+          data-testid="slots-full-notice"
+          className="absolute right-full top-1/2 -translate-y-1/2 mr-2 z-20 whitespace-nowrap rounded-md border border-amber-400/60 bg-gray-950/90 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide text-amber-200 pointer-events-none"
+        >
+          Slots full — press {keys}
+        </div>
+      )}
     </div>
   );
 }

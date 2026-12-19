@@ -79,6 +79,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   const [hitRippleCount, setHitRippleCount] = useState(0);
   const [collectFlash, setCollectFlash] = useState(null);
   const collectFlashTimer = useRef(null);
+  // Bumped when a power-up orb is pressed with every slot full (the slots say so).
+  const [slotsFullNotice, setSlotsFullNotice] = useState(0);
   const {
     lives, journeyActive, journeyEnded, currentMultiplier, perfectStreak, hitsWithoutMiss,
     currentBoss, bossProgress, bossesDefeated,
@@ -137,6 +139,11 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     const dest = measureCenterInCard(cardRef.current, '[data-testid="powerup-slots"]', { nx: 0.86, ny: 0.16 });
     const result = handleCollectTarget(targetId);
     if (result?.took) celebrateOrb(pos, dest, target?.powerUp?.color || '#a855f7', 'powerUp');
+    // Refused because every slot is full (not frozen, and the orb is still
+    // there): point the player at the slots instead of silently doing nothing.
+    else if (result && target && !useJourneyStore.getState().powerUpSlots.includes(null)) {
+      setSlotsFullNotice((n) => n + 1);
+    }
   }, [handleCollectTarget, celebrateOrb]);
 
   const onClickBossOrb = useCallback((orbId) => {
@@ -232,7 +239,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         <div className="flex flex-col items-end gap-2 min-w-0 pr-5 sm:pr-0">
           <MultiplierHUD multiplier={currentMultiplier} bumps={multiplierBumps} />
           <TempoHUD difficulty={difficulty} level={tempoLevel} />
-          {journeyActive && <PowerUpSlots slots={powerUpSlots} onUse={handleUsePowerUp} />}
+          {journeyActive && <PowerUpSlots slots={powerUpSlots} onUse={handleUsePowerUp} fullNotice={slotsFullNotice} />}
           {journeyActive && <PerkBadges owned={perks} steadyHandHits={steadyHandHits} />}
           {POWERUPS.map((p) => (
             <PowerUpIndicator key={p.id} powerUpId={p.id} endMs={powerUpEndsAt[p.id]} frozen={frozen} />

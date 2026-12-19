@@ -599,3 +599,46 @@ test('boss orbs left on screen during the defeat animation are not presses', () 
   }
   expect(journey()).toMatchObject({ totalHits: 0, lives: 5, lastJudgedWindow: null });
 });
+
+// Regression (Chris's playtest, ~50 s into a run): once both slots were
+// full, pressing a power-up orb played the squash but the orb stayed, with
+// no hint why. A refused press now shakes the slots and says so.
+test('pressing a power-up orb with every slot full shows "Slots full" on the slots, then it clears', () => {
+  beginJourney();
+  advanceClockTo(1400);
+  expect(screen.queryByTestId('slots-full-notice')).not.toBeInTheDocument();
+  act(() => useJourneyStore.setState({ powerUpSlots: ['shield', 'doublePoints'] }));
+  const orb = spawnOrb(40, 'shield');
+
+  mousePress(orb);
+  expect(orb).toBeInTheDocument(); // refused: the orb stays
+  expect(journey().powerUpSlots).toEqual(['shield', 'doublePoints']);
+  const notice = screen.getByTestId('slots-full-notice');
+  expect(notice).toHaveTextContent(/slots full — press 1 or 2/i);
+  expect(screen.getByTestId('powerup-slots')).toHaveClass('slots-full-shake');
+
+  // Pressing again keeps the hint up (and restarts its timer).
+  advance(1000);
+  mousePress(orb);
+  advance(1000);
+  expect(screen.getByTestId('slots-full-notice')).toBeInTheDocument();
+  advance(700);
+  expect(screen.queryByTestId('slots-full-notice')).not.toBeInTheDocument();
+  expect(screen.getByTestId('powerup-slots')).not.toHaveClass('slots-full-shake');
+
+  // Use a slot (key 1), then the same orb collects and no hint appears.
+  fireEvent.keyDown(window, { key: '1' });
+  expect(journey().powerUpSlots[0]).toBeNull();
+  mousePress(orb);
+  expect(journey().powerUpSlots[0]).toBe('shield');
+  expect(screen.queryByRole('button', { name: 'Shield orb' })).not.toBeInTheDocument();
+  expect(screen.queryByTestId('slots-full-notice')).not.toBeInTheDocument();
+});
+
+test('a collected power-up orb never shows the slots-full hint', () => {
+  beginJourney();
+  advanceClockTo(1400);
+  mousePress(spawnOrb(41, 'doublePoints'));
+  expect(journey().powerUpSlots[0]).toBe('doublePoints');
+  expect(screen.queryByTestId('slots-full-notice')).not.toBeInTheDocument();
+});
