@@ -17,6 +17,18 @@ import {
   smoothFactor,
   buildStaticBackdrop,
 } from './stageMath';
+import {
+  pickArenaId,
+  getBossArena,
+  stepArenaMix,
+  easeArenaWeight,
+  arenaMixTotal,
+  blendArenaPalette,
+  arenaEntranceWave,
+  drawBossArena,
+  drawArenaVignette,
+  buildArenaStaticBackdrop,
+} from './bossArenas';
 
 export * from './stageMath';
 
@@ -39,7 +51,11 @@ const STAMP_COLORS = {
   rose: [251, 113, 133],
   fire: [255, 110, 32],
   blue: [96, 165, 250],
+  mint: [110, 231, 183],
 };
+
+// Stamps used only by name (never picked as the "nearest" palette colour).
+const NAMED_ONLY_STAMPS = new Set(['white', 'mint']);
 
 const GOLD = [253, 224, 71];
 const MISS_RED = [239, 68, 68];
@@ -159,7 +175,7 @@ function nearestStampKey(rgb, theme) {
   let bestKey = 'violet';
   let bestDist = Infinity;
   Object.entries(STAMP_COLORS).forEach(([key, c]) => {
-    if (key === 'white') return;
+    if (NAMED_ONLY_STAMPS.has(key)) return;
     const d = (c[0] - rgb[0]) ** 2 + (c[1] - rgb[1]) ** 2 + (c[2] - rgb[2]) ** 2;
     if (d < bestDist) {
       bestDist = d;
@@ -202,6 +218,8 @@ function useReducedMotionFlag() {
    `beat` picks what drives the pulse: 'clock' (the game clock's :00),
    'ambient' (a soft 1 s breath, e.g. Weenie's countdown) or 'off'
    (clock stopped: calm, no pulse).
+   `bossIds` (Journey only): active boss ids in priority order; the first
+   one with an arena (see bossArenas.js) cross-fades in under the flow look.
    ═══════════════════════════════════════════ */
 export default function JourneyStageCanvas({
   multiplier = 1,
@@ -214,10 +232,13 @@ export default function JourneyStageCanvas({
   theme = 'journey',
   channel = theme,
   beat = 'clock',
+  bossIds = null,
 }) {
   const canvasRef = useRef(null);
   const reducedMotion = useReducedMotionFlag();
   const tuning = getStageTuning(theme);
+  // Boss arenas are a Journey feature: other themes never show one.
+  const arenaId = theme === 'journey' && active ? pickArenaId(bossIds) : null;
 
   // Kept fresh during render so the RAF loop reads live values without restarting.
   const stateRef = useRef(null);
@@ -232,6 +253,7 @@ export default function JourneyStageCanvas({
     theme,
     channel,
     beat,
+    arenaId,
   };
 
   // Engine state lives strictly in refs: zero React state churn per frame.
@@ -258,6 +280,10 @@ export default function JourneyStageCanvas({
       emberTimer: 0,
       orbitAngle: 0,
       timeSec: 0,
+      renderPalette: null,
+      arenaMix: {},
+      arenaTarget: null,
+      arenaSince: 0,
     };
   }
 
@@ -375,7 +401,7 @@ export default function JourneyStageCanvas({
       const minDim = Math.min(w, h);
       const digitClearR = Math.max(54, minDim * 0.16);
       const { fx } = getStageTuning(st.theme);
-      const pal = eng.palette;
+      const pal = eng.renderPalette || eng.palette;
       const flowTier = getFlowTier(st.streak);
       const diagR = Math.hypot(w, h) * 0.62;
 
@@ -864,7 +890,23 @@ export default function JourneyStageCanvas({
       const k = smoothFactor(dt, 0.8);
       eng.energy += (targetEnergy - eng.energy) * k;
       eng.palette = lerpPalette(eng.palette, targetPalette, k);
-      const pal = eng.palette;
+
+      // Boss arena cross-fade (~0.6 s in, ~0.6 s out). The arena tints the
+      // flow palette rather than replacing it.
+      if (st.arenaId !== eng.arenaTarget) {
+        eng.arenaTarget = st.arenaId;
+        eng.arenaSince = 0;
+      } else {
+        eng.arenaSince += dt;
+      }
+      eng.arenaMix = stepArenaMix(eng.arenaMix, st.arenaId, dt);
+      const arenaIds = Object.keys(eng.arenaMix);
+      const arenaTotal = arenaMixTotal(eng.arenaMix);
+      let pal = eng.palette;
+      for (let i = 0; i < arenaIds.length; i++) {
+        pal = blendArenaPalette(pal, getBossArena(arenaIds[i]), easeArenaWeight(eng.arenaMix[arenaIds[i]]));
+      }
+      eng.renderPalette = pal;
 
       const targetFlowTier = st.active ? getFlowTier(st.streak) : 0;
       const flowK = smoothFactor(dt, targetFlowTier < eng.flowLevel ? 1.15 : 0.75);
@@ -967,6 +1009,41 @@ export default function JourneyStageCanvas({
         g2.addColorStop(1, rgba(pal.secondary, 0));
         ctx.fillStyle = g2;
         ctx.fillRect(0, 0, w, h);
+      }
+
+      // 1b. Boss arena motif (Journey only), cross-faded by weight.
+      if (arenaIds.length > 0) {
+        const arenaFrame = {
+          w, h, cx, cy, minDim, mobile,
+          t: eng.timeSec,
+          pulse,
+          phase,
+          weight: 0,
+          chain: clamp((st.streak || 0) / 12, 0, 1),
+          drawStamp,
+        };
+        ctx.save();
+        for (let i = 0; i < arenaIds.length; i++) {
+          arenaFrame.weight = easeArenaWeight(eng.arenaMix[arenaIds[i]]);
+          drawArenaVignette(ctx, getBossArena(arenaIds[i]), arenaFrame);
+        }
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < arenaIds.length; i++) {
+          arenaFrame.weight = easeArenaWeight(eng.arenaMix[arenaIds[i]]);
+          drawBossArena(ctx, arenaIds[i], arenaFrame);
+        }
+        // Entrance wave sweeping out when a boss arrives.
+        const wave = st.arenaId ? arenaEntranceWave(eng.arenaSince) : null;
+        const waveArena = wave ? getBossArena(st.arenaId) : null;
+        if (waveArena) {
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = rgba(waveArena.primary, wave.alpha);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, Math.hypot(w, h) * wave.radius, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
       // 2. Aurora Flow (energy >= 0.18 or Flow Tier 4 "Zone"):
@@ -1108,8 +1185,9 @@ export default function JourneyStageCanvas({
       if (typeof ctx.createRadialGradient === 'function') {
         const clarityR = Math.min(w * 0.36, 190);
         const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, clarityR);
-        cg.addColorStop(0, 'rgba(10,10,15,0.52)');
-        cg.addColorStop(0.65, 'rgba(10,10,15,0.22)');
+        // A touch darker while an arena is up, so the digits stay crisp.
+        cg.addColorStop(0, `rgba(10,10,15,${0.52 + arenaTotal * 0.1})`);
+        cg.addColorStop(0.65, `rgba(10,10,15,${0.22 + arenaTotal * 0.06})`);
         cg.addColorStop(1, 'rgba(10,10,15,0)');
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
@@ -1294,12 +1372,20 @@ export default function JourneyStageCanvas({
   const flowTier = active ? getFlowTier(streak) : 0;
   const staticPalette = getPaletteForTier(tier, theme);
   const showStaticBackdrop = reducedMotion || !active;
-  const staticStyle = showStaticBackdrop
-    ? {
-        backgroundColor: rgba(staticPalette.primary, 0.08),
-        backgroundImage: buildStaticBackdrop(staticPalette, active ? energy : 0),
-      }
-    : undefined;
+  const arena = getBossArena(arenaId);
+  let staticStyle;
+  if (showStaticBackdrop && arena) {
+    // Reduced motion: a calm static gradient in the boss's colours.
+    staticStyle = {
+      backgroundColor: rgba(arena.primary, 0.06),
+      backgroundImage: buildArenaStaticBackdrop(arena, staticPalette),
+    };
+  } else if (showStaticBackdrop) {
+    staticStyle = {
+      backgroundColor: rgba(staticPalette.primary, 0.08),
+      backgroundImage: buildStaticBackdrop(staticPalette, active ? energy : 0),
+    };
+  }
 
   return (
     <canvas
@@ -1310,6 +1396,7 @@ export default function JourneyStageCanvas({
       data-backdrop={showStaticBackdrop ? 'static' : 'live'}
       data-energy-tier={tier}
       data-flow-tier={flowTier}
+      data-boss-arena={arenaId || 'none'}
       className="absolute inset-0 w-full h-full pointer-events-none rounded-3xl z-0"
       style={staticStyle}
     />

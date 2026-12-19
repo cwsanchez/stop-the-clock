@@ -118,12 +118,15 @@ export function BossEncounter({ boss, progress, defeated, deadline, frozen = fal
       // Scales in but is fully opaque from the first frame, so the
       // countdown is readable the moment a boss arrives.
       initial={{ opacity: 1, scale: 0.8 }}
+      // Defeat: a clean lift-and-fade with a readable "Defeated" line
+      // (no spin), so the moment reads at a glance on phones too.
       animate={
         defeated
-          ? { opacity: 0, scale: 0, rotate: 720, y: -200 }
+          ? { opacity: [1, 1, 0], scale: [1, 1.06, 1.1], y: [0, 0, -16] }
           : { opacity: 1, scale: 1, y: 0 }
       }
-      transition={defeated ? { duration: 1.2, ease: 'easeIn' } : { duration: 0.4 }}
+      transition={defeated ? { duration: 1.1, times: [0, 0.55, 1], ease: 'easeOut' } : { duration: 0.4 }}
+      data-defeated={defeated ? 'true' : 'false'}
       className="flex items-center gap-3 max-w-full px-3 py-2 rounded-2xl border bg-dark-900/80 backdrop-blur-sm"
       style={{ borderColor: boss.borderColor }}
     >
@@ -143,6 +146,11 @@ export function BossEncounter({ boss, progress, defeated, deadline, frozen = fal
         <span className="text-xs font-display uppercase tracking-wider truncate" style={{ color: boss.color }}>
           {boss.name}
         </span>
+        {defeated && (
+          <span className="text-[11px] font-mono uppercase tracking-wider text-emerald-300">
+            ✓ Defeated
+          </span>
+        )}
         {!defeated && (
           <>
             <span className="text-[11px] font-mono text-gray-300 truncate">{boss.objectiveDesc}</span>
@@ -173,15 +181,18 @@ export function BossEncounter({ boss, progress, defeated, deadline, frozen = fal
 }
 
 /* ─── Boss escaped (ran out of time) ─── */
-export function BossEscapedBanner({ boss, overlay = false }) {
+// `compact`: the slimmer pill used inside the special-boss strip (when a
+// special boss escapes while a mini-boss card holds the boss slot).
+export function BossEscapedBanner({ boss, compact = false }) {
   if (!boss) return null;
   return (
     <div
       role="status"
-      className={`px-4 py-1.5 rounded-full border border-red-500/40 bg-red-950/90 whitespace-nowrap ${
-        overlay ? 'absolute top-0 left-1/2 -translate-x-1/2 z-10' : ''}`}
+      data-testid="boss-escaped"
+      className={`max-w-full truncate whitespace-nowrap rounded-full border border-red-500/40 bg-red-950/90 ${
+        compact ? 'px-2.5 py-0.5' : 'px-4 py-1.5'}`}
     >
-      <span className="text-xs font-display uppercase tracking-wider text-red-300">
+      <span className={`font-display uppercase tracking-wider text-red-300 ${compact ? 'text-[10px]' : 'text-xs'}`}>
         {boss.emoji} {boss.name} escaped!
       </span>
     </div>
@@ -189,143 +200,79 @@ export function BossEscapedBanner({ boss, overlay = false }) {
 }
 
 /* ─── Special Boss Visual Effects ─── */
+// The stage canvas now draws each special boss's arena (prism waves, frost
+// curtains, eclipse + ash; see bossArenas.js), so this is only a faint
+// static rim in the boss colour: no animated overlay doubling the backdrop.
 export function SpecialBossEffects({ boss }) {
   if (!boss) return null;
-
-  if (boss.effect === 'psychedelic') {
-    return (
-      <div className="absolute inset-0 z-[5] pointer-events-none overflow-hidden rounded-3xl">
-        <div
-          className="absolute inset-0"
-          style={{
-            background: 'linear-gradient(45deg, rgba(232,121,249,0.15), rgba(168,85,247,0.12), rgba(56,189,248,0.15), rgba(232,121,249,0.15))',
-            backgroundSize: '400% 400%',
-            animation: 'journey-psychedelic 3s ease-in-out infinite',
-          }}
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background: 'radial-gradient(ellipse at 30% 50%, rgba(232,121,249,0.18), transparent 60%)',
-            animation: 'journey-pulse 2s ease-in-out infinite',
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (boss.effect === 'distortion') {
-    return (
-      <div className="absolute inset-0 z-[5] pointer-events-none overflow-hidden rounded-3xl">
-        <div
-          className="absolute inset-0"
-          style={{
-            background: 'linear-gradient(180deg, rgba(110,231,183,0.12) 0%, rgba(0,0,0,0) 40%, rgba(110,231,183,0.10) 100%)',
-            animation: 'journey-distortion 2s steps(4) infinite',
-          }}
-        />
-        <div
-          className="absolute inset-0 opacity-[0.08]"
-          style={{
-            backgroundImage: 'repeating-linear-gradient(0deg, #6ee7b7 0px, transparent 1px, transparent 3px)',
-            backgroundSize: '100% 3px',
-            animation: 'journey-scanlines 0.1s linear infinite',
-          }}
-        />
-      </div>
-    );
-  }
-
-  if (boss.effect === 'reaperOrbs') {
-    return (
-      <div className="absolute inset-0 z-[5] pointer-events-none overflow-hidden rounded-3xl">
-        <div
-          className="absolute inset-0"
-          style={{
-            background: 'radial-gradient(ellipse at center, rgba(248,113,113,0.12) 0%, transparent 70%)',
-            animation: 'journey-pulse 1.8s ease-in-out infinite',
-          }}
-        />
-        {[0, 1, 2].map(i => (
-          <div
-            key={i}
-            className="absolute text-3xl opacity-30"
-            style={{
-              left: `${20 + i * 30}%`,
-              top: `${30 + (i % 2) * 20}%`,
-              animation: `journey-target-float ${2.5 + i * 0.5}s ease-in-out infinite`,
-              animationDelay: `${i * 0.8}s`,
-            }}
-          >
-            ☠️
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  return null;
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="special-boss-effects"
+      data-effect={boss.effect || 'none'}
+      className="absolute inset-0 z-[5] pointer-events-none rounded-3xl"
+      style={{ boxShadow: `inset 0 0 0 1px ${boss.color}33, inset 0 0 42px ${boss.color}1a` }}
+    />
+  );
 }
 
-/* ─── Special Boss x3 Multiplier Banner ─── */
-export function SpecialMultiplierBanner({ boss, endMs, frozen = false }) {
+/* ─── Special boss strip ─── */
+// One compact row just above the boss slot holding everything a special
+// boss needs to say: the ×3 window, the goal (with Phantom Lord's .50
+// target folded in) and an escape notice. It sits in the layout flow (no
+// absolute offsets), keeps a fixed height so the clock never jumps, and
+// never wraps or overflows at 360px.
+const PILL = 'shrink-0 inline-flex items-center gap-1 h-6 px-2.5 rounded-full border text-[10px] font-mono whitespace-nowrap';
+
+export function SpecialMultiplierPill({ boss, endMs, frozen = false }) {
   const remaining = useRemaining(endMs, frozen);
-
   if (!boss || remaining <= 0) return null;
-
   return (
-    <motion.div
-      initial={{ opacity: 0, y: -20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -20 }}
-      className="absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-1.5 rounded-full border"
-      style={{
-        background: `${boss.color}15`,
-        borderColor: `${boss.color}40`,
-        boxShadow: `0 0 20px ${boss.color}25`,
-      }}
+    <span
+      data-testid="special-multiplier"
+      className={PILL}
+      style={{ background: `${boss.color}14`, borderColor: `${boss.color}40`, color: boss.color }}
     >
-      <span
-        className="text-xs font-display uppercase tracking-[0.2em]"
-        style={{ color: boss.color, textShadow: `0 0 10px ${boss.color}` }}
-      >
-        ×{SPECIAL_BOSS_POINT_FACTOR} MULTIPLIER ACTIVE
-      </span>
-      <span className="text-[10px] font-mono text-gray-400 ml-2">
-        {Math.ceil(remaining / 1000)}s
-      </span>
-    </motion.div>
+      <span className="font-display font-bold tracking-wider">×{SPECIAL_BOSS_POINT_FACTOR}</span>
+      <span className="hidden sm:inline uppercase tracking-wider">multiplier</span>
+      <span className="text-gray-400 tabular-nums">{Math.ceil(remaining / 1000)}s</span>
+    </span>
   );
 }
 
-/* ─── Special boss goal (how close the win is) ─── */
-export function SpecialBossGoal({ boss, progress }) {
+export function SpecialBossGoal({ boss, progress, halfSecond = false }) {
   if (!boss?.goal) return null;
+  const done = Math.min(progress, boss.goal);
+  const phantomTarget = boss.id === 'phantomLord' && halfSecond;
   return (
-    <div
+    <span
       data-testid="special-boss-goal"
-      className="absolute top-[5.5rem] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3 py-1 rounded-full border text-[10px] font-mono"
-      style={{ borderColor: `${boss.color}40`, background: `${boss.color}10`, color: boss.color }}
+      className={`${PILL} min-w-0 shrink`}
+      style={{ background: `${boss.color}10`, borderColor: `${boss.color}40`, color: boss.color }}
     >
-      {boss.emoji} {boss.name}: {Math.min(progress, boss.goal)}/{boss.goal} {boss.goalLabel}
-    </div>
+      {phantomTarget && (
+        <span data-testid="phantom-target" className="font-display font-bold tracking-wider text-fuchsia-200">
+          TARGET .50
+        </span>
+      )}
+      <span aria-hidden="true">{boss.emoji}</span>
+      <span className="tabular-nums">{done}/{boss.goal}</span>
+      <span className="truncate text-gray-300">{phantomTarget ? 'hits' : boss.goalLabel}</span>
+    </span>
   );
 }
 
-/* ─── Phantom Lord .50 Target Banner ─── */
-export function PhantomTargetBanner() {
+export function SpecialBossStrip({
+  boss, bonusBoss, endMs, frozen = false, progress = 0, halfSecond = false, escapedBoss = null,
+}) {
   return (
     <div
-      className="absolute top-12 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-1.5 rounded-full border"
-      style={{
-        background: 'rgba(232,121,249,0.15)',
-        borderColor: 'rgba(232,121,249,0.4)',
-        animation: 'journey-pulse 0.6s ease-in-out infinite',
-      }}
+      data-testid="special-boss-strip"
+      className="relative z-20 flex items-center justify-center gap-1.5 h-6 mb-1 min-w-0 overflow-hidden pointer-events-none"
     >
-      <span className="text-xs font-display uppercase tracking-[0.2em] text-fuchsia-300">
-        ⚠️ TARGET: .50 ⚠️
-      </span>
+      <SpecialMultiplierPill boss={boss || bonusBoss} endMs={endMs} frozen={frozen} />
+      <SpecialBossGoal boss={boss} progress={progress} halfSecond={halfSecond} />
+      {escapedBoss && <BossEscapedBanner boss={escapedBoss} compact />}
     </div>
   );
 }

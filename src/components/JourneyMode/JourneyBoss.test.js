@@ -414,3 +414,81 @@ test('360px HUD: labels never wrap and the clock is capped by the viewport width
   expect(journeyClockFontSize({ multiplier: 1, active: true })).toBe('min(clamp(3.5rem, 10vw, 8rem), 15vw)');
   expect(journeyClockFontSize({ multiplier: 3, active: true, minutesDigits: 3 })).toMatch(/, 14vw\)$/);
 });
+
+describe('Visual Slice 5: boss arenas and the special-boss strip', () => {
+  const arena = () => screen.getByTestId('journey-stage-canvas').getAttribute('data-boss-arena');
+
+  test('the stage shows the active mini-boss arena and dissolves it on defeat', () => {
+    beginJourney();
+    expect(arena()).toBe('none');
+    MINI_BOSSES.forEach((b) => {
+      setBoss(b, 50);
+      expect(arena()).toBe(b.id);
+    });
+    act(() => useJourneyStore.setState({ bossDefeatedAnimation: true }));
+    expect(arena()).toBe('none');
+    act(() => useJourneyStore.setState({ currentBoss: null, bossDefeatedAnimation: false }));
+    expect(arena()).toBe('none');
+  });
+
+  test('a special boss takes the arena over a mini-boss, and leaves with its window', () => {
+    const { SPECIAL_BOSSES } = require('../../stores/useJourneyStore');
+    beginJourney();
+    setBoss(boss('bucky'), 50);
+    Object.values(SPECIAL_BOSSES).forEach((special) => {
+      act(() => useJourneyStore.setState({ currentSpecialBoss: special }));
+      expect(arena()).toBe(special.id);
+    });
+    act(() => useJourneyStore.setState({ currentSpecialBoss: null }));
+    expect(arena()).toBe('bucky');
+  });
+
+  test('special-boss pills share one in-flow strip above the boss slot (no stacked absolute banners)', () => {
+    const { SPECIAL_BOSSES } = require('../../stores/useJourneyStore');
+    beginJourney();
+    const strip = screen.getByTestId('special-boss-strip');
+    expect(strip.className).not.toMatch(/\babsolute\b/);
+    expect(strip.className).toMatch(/\bh-6\b/);
+    expect(strip.className).toMatch(/overflow-hidden/);
+    expect(strip.className).toMatch(/pointer-events-none/);
+    // It sits right before the boss slot, so the clock row never moves.
+    expect(strip.nextElementSibling).toBe(screen.getByTestId('boss-slot'));
+    expect(strip).toBeEmptyDOMElement();
+
+    act(() => useJourneyStore.setState({
+      currentSpecialBoss: SPECIAL_BOSSES.powerUps,
+      specialBonusBoss: SPECIAL_BOSSES.powerUps,
+      specialBossMultiplierEndMs: Date.now() + 20000,
+      specialBossProgress: 2,
+      forceHalfSecond: true,
+    }));
+    advance(300);
+    const pills = [
+      screen.getByTestId('special-multiplier'),
+      screen.getByTestId('special-boss-goal'),
+    ];
+    pills.forEach((p) => {
+      expect(strip).toContainElement(p);
+      expect(p.className).not.toMatch(/\babsolute\b/);
+      expect(p.className).toMatch(/whitespace-nowrap/);
+    });
+    expect(screen.getByTestId('special-multiplier')).toHaveTextContent(/×3.*\d+s/);
+    expect(screen.getByTestId('phantom-target')).toHaveTextContent('TARGET .50');
+    expect(screen.getByTestId('special-boss-goal')).toHaveTextContent(`2/${SPECIAL_BOSSES.powerUps.goal}`);
+    // The old canvas-doubling overlay is now a faint static rim.
+    const fx = screen.getByTestId('special-boss-effects');
+    expect(fx).toHaveAttribute('data-effect', 'psychedelic');
+    expect(fx).toBeEmptyDOMElement();
+    expect(fx.className).toMatch(/pointer-events-none/);
+  });
+
+  test('a beaten boss card says "Defeated" instead of spinning away', () => {
+    beginJourney();
+    setBoss(boss('golem'), 50);
+    act(() => useJourneyStore.setState({ bossDefeatedAnimation: true }));
+    const card = screen.getByTestId('boss-card');
+    expect(card).toHaveAttribute('data-defeated', 'true');
+    expect(card).toHaveTextContent(/stone golem/i);
+    expect(card).toHaveTextContent(/defeated/i);
+  });
+});
