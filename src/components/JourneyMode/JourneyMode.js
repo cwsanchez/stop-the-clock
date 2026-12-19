@@ -20,8 +20,8 @@ import {
 } from './JourneyHud';
 import { PowerUpIndicator, FloatingTarget, PowerUpSlots } from './PowerUps';
 import {
-  BossOrb, BossEncounter, SpecialBossEffects, SpecialMultiplierBanner,
-  PhantomTargetBanner, ReaperOrb, BossEscapedBanner, SpecialBossGoal, BossSlot,
+  BossOrb, BossEncounter, SpecialBossEffects, SpecialBossStrip,
+  ReaperOrb, BossEscapedBanner, BossSlot,
 } from './BossVisuals';
 
 // Measures an element's center in canvas-relative CSS coordinates inside the
@@ -179,6 +179,12 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   }
 
   const journeyFlowTier = journeyActive ? getFlowTier(hitsWithoutMiss) : 0;
+  // Arena priority: the special boss, then a mini-boss still in the fight
+  // (a defeated one dissolves its arena straight away).
+  const arenaBossIds = [
+    currentSpecialBoss?.id,
+    currentBoss && !bossDefeatedAnimation ? currentBoss.id : null,
+  ].filter(Boolean);
 
   return (
     <div
@@ -209,21 +215,18 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         active={journeyActive}
         perfectStreak={perfectStreak}
         streak={journeyActive ? hitsWithoutMiss : 0}
+        bossIds={arenaBossIds}
       />
 
       <ShieldFlash show={shieldFlash} />
       <LifeLostFlash show={lifeLostFlash} />
 
       <SpecialBossEffects boss={currentSpecialBoss} />
-      <SpecialMultiplierBanner boss={currentSpecialBoss || specialBonusBoss} endMs={specialBossMultiplierEndMs} frozen={frozen} />
-
-      {currentSpecialBoss?.id === 'phantomLord' && forceHalfSecond && <PhantomTargetBanner />}
-      <SpecialBossGoal boss={currentSpecialBoss} progress={specialBossProgress} />
 
       <JourneyRulesPanel />
 
       {/* HUD Top Bar */}
-      <div className="relative z-10 flex items-start justify-between gap-2 mb-4">
+      <div className={`relative z-10 flex items-start justify-between gap-2 ${journeyActive ? 'mb-2' : 'mb-4'}`}>
         <div className="flex flex-col gap-2 min-w-0">
           <LivesDisplay lives={lives} />
           {journeyActive && <PauseControls onPause={pause} onEndRun={requestEndRun} />}
@@ -241,6 +244,20 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       </div>
 
       {/* Boss: its own row above the clock, so it never covers the digits */}
+      {/* Special boss: ×3 window, goal (+ Phantom's .50 target) and escape
+          notices, in one fixed-height row above the boss slot. */}
+      {journeyActive && (
+        <SpecialBossStrip
+          boss={currentSpecialBoss}
+          bonusBoss={specialBonusBoss}
+          endMs={specialBossMultiplierEndMs}
+          frozen={frozen}
+          progress={specialBossProgress}
+          halfSecond={forceHalfSecond}
+          escapedBoss={currentBoss ? escapedBoss : null}
+        />
+      )}
+
       {journeyActive && (
         <BossSlot>
           {currentBoss && (
@@ -252,9 +269,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
               frozen={frozen}
             />
           )}
-          {/* A special boss can escape while a mini-boss is up: then the
-              banner sits over the top of the card for a moment. */}
-          <BossEscapedBanner boss={escapedBoss} overlay={Boolean(currentBoss)} />
+          {/* With a mini-boss card up, an escape notice goes to the strip. */}
+          {!currentBoss && <BossEscapedBanner boss={escapedBoss} />}
         </BossSlot>
       )}
 

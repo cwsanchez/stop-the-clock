@@ -6,24 +6,57 @@ import useLeaderboardStore from '../../stores/useLeaderboardStore';
 import useAuthStore from '../../stores/useAuthStore';
 import { supabaseConfigured } from '../../lib/supabaseClient';
 
-function RankBadge({ rank }) {
-  if (rank === 1) return <span className="text-lg">{'\u{1F947}'}</span>;
-  if (rank === 2) return <span className="text-lg">{'\u{1F948}'}</span>;
-  if (rank === 3) return <span className="text-lg">{'\u{1F949}'}</span>;
+// Every rank sits in the same 28px circle so 1–3 line up with 4, 5, 6…;
+// the top three get a gold / silver / bronze tint instead of an emoji.
+const PODIUM = {
+  1: 'bg-amber-400/15 border-amber-400/50 text-amber-300',
+  2: 'bg-slate-300/10 border-slate-300/40 text-slate-200',
+  3: 'bg-orange-500/10 border-orange-400/40 text-orange-300',
+};
+
+export function rankBadgeClass(rank) {
+  return PODIUM[rank] || 'bg-dark-900/40 border-gray-800 text-gray-500';
+}
+
+export function RankBadge({ rank }) {
   return (
-    <span className="text-xs text-gray-500 font-mono w-6 text-center">
+    <span
+      data-testid="rank-badge"
+      data-rank={rank}
+      aria-label={`Rank ${rank}`}
+      className={`flex-shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full border text-[11px] font-mono font-bold tabular-nums ${rankBadgeClass(rank)}`}
+    >
       {rank}
     </span>
   );
 }
 
-function DailyCountdown() {
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// The daily board's day: it resets at 00:00 UTC, so the date is the UTC one
+// ("Sat, Dec 19 UTC"), whatever the player's time zone.
+export function formatDailyBoardDate(now = new Date()) {
+  const d = now instanceof Date ? now : new Date(now);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${DAY_NAMES[d.getUTCDay()]}, ${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCDate()} UTC`;
+}
+
+function DailyInfo() {
   const timeUntilReset = useLeaderboardStore((s) => s.timeUntilReset);
 
   return (
-    <div className="flex items-center gap-1.5 text-[10px] text-gray-500 font-mono">
-      <Clock size={10} className="text-gray-600" />
-      <span>Daily reset in {timeUntilReset}</span>
+    <div
+      data-testid="daily-board-info"
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-3 px-1 text-[10px] text-gray-500 font-mono"
+    >
+      <span className="whitespace-nowrap">
+        Today · <span className="text-gray-300">{formatDailyBoardDate()}</span>
+      </span>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        <Clock size={10} className="text-gray-600" />
+        Resets in <span className="text-gray-300 tabular-nums">{timeUntilReset}</span>
+      </span>
     </div>
   );
 }
@@ -72,29 +105,25 @@ export default function Leaderboard({ iconsOnly = false }) {
 
   return (
     <div className="bg-dark-800/50 border border-gray-800 rounded-2xl p-4 sm:p-5">
-      <div className="flex items-center gap-2 mb-1">
-        <Trophy size={18} className={isJourney ? 'text-purple-400' : isFever ? 'text-red-400' : isWeenie ? 'text-amber-400' : 'text-neon-yellow'} />
-        <h2 className="text-sm font-display uppercase tracking-widest text-gray-300">
+      <div className="flex items-center gap-2 mb-3 min-w-0">
+        <Trophy size={18} className={`flex-shrink-0 ${isJourney ? 'text-purple-400' : isFever ? 'text-red-400' : isWeenie ? 'text-amber-400' : 'text-neon-yellow'}`} />
+        <h2 className="whitespace-nowrap text-xs sm:text-sm font-display uppercase tracking-wider sm:tracking-widest text-gray-300">
           Leaderboard
         </h2>
         <ToggleGroup
           type="single"
           value={period}
           onValueChange={(val) => { if (val) setPeriod(val); }}
-          className="ml-auto"
+          className="ml-auto flex-shrink-0"
         >
           <ToggleGroupItem value="all-time">All Time</ToggleGroupItem>
           <ToggleGroupItem value="daily">Daily</ToggleGroupItem>
         </ToggleGroup>
       </div>
 
-      {period === 'daily' && (
-        <div className="flex justify-end mb-3">
-          <DailyCountdown />
-        </div>
-      )}
+      {period === 'daily' && <DailyInfo />}
 
-      <div className="flex gap-1 mb-4 bg-dark-900/50 rounded-xl p-1">
+      <div className="flex gap-1 mb-3 bg-dark-900/50 rounded-xl p-1">
         {TABS.map(({ key, label, icon: Icon, activeClass }) => (
           <button
             key={key}
@@ -126,7 +155,7 @@ export default function Leaderboard({ iconsOnly = false }) {
       ) : leaderboard.length === 0 ? (
         <div className="text-center py-8 text-gray-600 text-sm font-mono">
           <Medal size={24} className="mx-auto mb-2 opacity-50" />
-          {period === 'daily' ? 'No scores today. Be the first!' : 'No scores yet. Be the first!'}
+          {period === 'daily' ? 'No scores today yet. Be the first!' : 'No scores yet. Be the first!'}
         </div>
       ) : (
         <div className="space-y-1 max-h-80 overflow-y-auto pr-1 scrollbar-thin">
@@ -139,7 +168,8 @@ export default function Leaderboard({ iconsOnly = false }) {
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: idx * 0.03 }}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-mono transition-colors ${
+                  data-testid="leaderboard-row"
+                  className={`flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-sm font-mono transition-colors ${
                     isYou ? highlight.bg : 'hover:bg-dark-700/50'
                   }`}
                 >
@@ -150,7 +180,7 @@ export default function Leaderboard({ iconsOnly = false }) {
                     {entry.displayName}
                     {isYou && <span className="text-[10px] ml-1 opacity-60">(you)</span>}
                   </span>
-                  <span className={`flex-shrink-0 tabular-nums font-display text-base ${scoreColor}`}>
+                  <span className={`flex-shrink-0 tabular-nums font-display text-sm sm:text-base ${scoreColor}`}>
                     {entry.highScore}
                   </span>
                 </motion.div>

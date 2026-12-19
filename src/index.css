@@ -269,25 +269,6 @@
   100% { opacity: 0; }
 }
 
-@keyframes journey-psychedelic {
-  0% { background-position: 0% 50%; filter: hue-rotate(0deg); }
-  50% { background-position: 100% 50%; filter: hue-rotate(90deg); }
-  100% { background-position: 0% 50%; filter: hue-rotate(0deg); }
-}
-
-@keyframes journey-distortion {
-  0% { opacity: 0.5; }
-  25% { opacity: 0.8; }
-  50% { opacity: 0.3; }
-  75% { opacity: 0.7; }
-  100% { opacity: 0.5; }
-}
-
-@keyframes journey-scanlines {
-  0% { background-position: 0 0; }
-  100% { background-position: 0 6px; }
-}
-
 .reaper-orb {
   animation: float 1.2s ease-in-out infinite;
 }
@@ -298,7 +279,7 @@
 
 /*
  * Respect the OS "reduce motion" setting: stop looping/decorative CSS motion
- * (scanlines, fire glow, floating bosses and orbs, screen pulses). Animations
+ * (fire glow, floating bosses and orbs, screen pulses). Animations
  * jump straight to their end state so nothing is left half-visible; colour
  * and text feedback still change, just without movement.
  */
