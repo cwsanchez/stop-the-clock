@@ -398,11 +398,11 @@ describe('power-up inventory', () => {
     spawnTime: wallNow, expiresAt: wallNow + 6000,
   });
 
-  test(`with all ${POWERUP_SLOTS} slots full an orb is not collected, but the press is still the hit`, () => {
+  test(`with all ${POWERUP_SLOTS} slots full an orb is not collected, and a press on :00 is not judged`, () => {
     useJourneyStore.setState({ powerUpSlots: ['shield', 'doublePoints'], floatingTargets: [orb(1)] });
     const r = store().journeyPress(1000, { type: 'powerUp', id: 1 });
-    expect(r).toMatchObject({ outcome: 'hit', took: false, powerUp: null });
-    expect(store().totalHits).toBe(1);
+    expect(r).toMatchObject({ outcome: 'ignored', took: false, powerUp: null });
+    expect(store()).toMatchObject({ totalHits: 0, lives: 5, lastJudgedWindow: null });
     expect(store().powerUpsCollected).toBe(0);
     expect(store().floatingTargets).toHaveLength(1);
   });
