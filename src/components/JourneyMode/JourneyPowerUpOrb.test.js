@@ -184,7 +184,7 @@ test('a mouse press on a power-up orb off :00 collects it immediately with no li
 
 test.each([
   ['off :00', { pressAt: 1400, hitsAfter: 0 }],
-  ['on :00', { pressAt: 1000, hitsAfter: 1 }],
+  ['on :00', { pressAt: 1000, hitsAfter: 0 }], // an orb it can't take is not a press
 ])('after a press %s with both slots full (the orb stays), no life is lost and the next Space presses are HITs', (_name, { pressAt, hitsAfter }) => {
   beginJourney();
   act(() => useJourneyStore.setState({ powerUpSlots: ['shield', 'shield'] }));
@@ -473,4 +473,64 @@ test('reactive stage canvas stays pointer-events-none at z-0 and orb expiry ring
   fireEvent.keyDown(window, { key: 'p' });
   expect(journey().pausedAt).not.toBeNull();
   expect(animatedCircle.style.animationPlayState).toBe('paused');
+});
+
+// Edge / corner boss orbs sit over the power-up orb lanes (left / right 4%).
+// In Chrome a single press takes the boss orb (it is on top), and the next
+// presses land on the power-up orb underneath. With both slots full that
+// orb can't be taken and stays, so its presses must not count as hits
+// either: before, each one on :00 was a HIT that could never miss.
+test.each([
+  ['top-left', 10, 20, 'left'],
+  ['top-right', 90, 20, 'right'],
+  ['bottom-left', 10, 70, 'left'],
+  ['bottom-right', 90, 70, 'right'],
+])('a %s boss orb over a power-up orb with full slots: one press takes it, spamming the spot adds no hits', (_name, x, y, side) => {
+  beginJourney();
+  const bucky = MINI_BOSSES.find((b) => b.id === 'bucky');
+  act(() => useJourneyStore.setState({
+    currentBoss: { ...bucky, requirement: 5, objectiveDesc: '', timeLimitMs: 60000 },
+    bossDeadline: Date.now() + 60000,
+    bossProgress: 0,
+    bossOrbs: [{ id: 9, x, y, spawnTime: Date.now(), expiresAt: Date.now() + 60000 }],
+    lastBossOrbSpawnTime: Date.now() + 60000, // no more boss orbs
+    powerUpSlots: ['shield', 'shield'],
+  }));
+  const powerUpOrb = spawnOrb(4, 'doublePoints', side);
+  const bossOrb = screen.getByRole('button', { name: /boss orb/i });
+
+  advanceClockTo(1400);
+  mousePress(bossOrb);
+  expect(journey().bossProgress).toBe(1);
+  expect(bossOrb).not.toBeInTheDocument();
+
+  for (const ms of [2000, 2010, 3000, 3400, 4000]) {
+    advanceClockTo(ms);
+    mousePress(powerUpOrb);
+  }
+  expect(powerUpOrb).toBeInTheDocument(); // still can't be taken
+  expect(journey()).toMatchObject({ totalHits: 0, lives: 5, lastJudgedWindow: null, perfectStreak: 0 });
+  expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
+
+  // HIT! on :00 is still judged as usual.
+  advanceClockTo(5000);
+  pressSpace(90);
+  expect(journey().totalHits).toBe(1);
+});
+
+test('boss orbs left on screen during the defeat animation are not presses', () => {
+  beginJourney();
+  const bucky = MINI_BOSSES.find((b) => b.id === 'bucky');
+  act(() => useJourneyStore.setState({
+    currentBoss: { ...bucky, requirement: 5, objectiveDesc: '', timeLimitMs: 60000 },
+    bossDefeatedAnimation: true,
+    bossOrbs: [{ id: 9, x: 90, y: 70, spawnTime: Date.now(), expiresAt: Date.now() + 60000 }],
+    lastBossOrbSpawnTime: Date.now() + 60000,
+  }));
+  const bossOrb = screen.getByRole('button', { name: /boss orb/i });
+  for (const ms of [1000, 2000, 3000]) {
+    advanceClockTo(ms);
+    mousePress(bossOrb);
+  }
+  expect(journey()).toMatchObject({ totalHits: 0, lives: 5, lastJudgedWindow: null });
 });

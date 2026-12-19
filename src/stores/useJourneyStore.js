@@ -234,6 +234,8 @@ const useJourneyStore = create((set, get) => ({
   // - If the window was already judged, or the press is outside the window,
   //   it still takes the orb with outcome 'ignored' (no hit, no miss, and
   //   window bookkeeping is left untouched for the next HIT press).
+  // - If it can't take its orb (slots full, boss already beaten), it is not
+  //   judged at all: outcome 'ignored', even on :00.
   //
   // Returns the judgement plus what happened:
   //   'ignored'  not judged as a hit or miss (same window, or off-window orb)
@@ -251,6 +253,11 @@ const useJourneyStore = create((set, get) => ({
     const toleranceCs = perkToleranceCs(getJourneyTolerance(state.difficulty, state.tempoLevel), state);
     const targetCs = phantomActive ? 50 : 0;
     const none = { bossDefeated: null, specialBossDefeated: null, took: false, powerUp: null };
+
+    // An orb press that can't take its orb (all slots full, or the boss
+    // already beaten) is not a press: the orb stays on screen, and judging
+    // it would make it a HIT button that never misses.
+    if (aim && !get().canTakeAim(aim)) return { outcome: 'ignored', ...none };
 
     const result = judgePress({
       pressMs,
@@ -329,12 +336,24 @@ const useJourneyStore = create((set, get) => ({
     return { ...result, bossDefeated, specialBossDefeated, took: aimed.took, powerUp: aimed.powerUp };
   },
 
+  // Whether an aimed press (orb click) would take its orb right now.
+  canTakeAim: (aim) => {
+    const s = get();
+    if (aim.type === 'bossOrb') {
+      return Boolean(s.currentBoss && !s.bossDefeatedAnimation && s.bossOrbs.some((o) => o.id === aim.id));
+    }
+    if (aim.type === 'powerUp') {
+      return s.powerUpSlots.includes(null) && s.floatingTargets.some((t) => t.id === aim.id);
+    }
+    return false;
+  },
+
   // Applies an aimed press (orb click). Returns { took, bossDefeated, powerUp }.
   takeAim: (aim) => {
     const missed = { took: false, bossDefeated: null, powerUp: null };
+    if (!get().canTakeAim(aim)) return missed;
     if (aim.type === 'bossOrb') {
-      const { bossOrbs, bossProgress, currentBoss, bossDefeatedAnimation } = get();
-      if (!bossOrbs.some((o) => o.id === aim.id) || !currentBoss || bossDefeatedAnimation) return missed;
+      const { bossOrbs, bossProgress, currentBoss } = get();
       const newProgress = bossProgress + 1;
       set({ bossOrbs: bossOrbs.filter((o) => o.id !== aim.id), bossProgress: newProgress });
       const bossDefeated = newProgress >= currentBoss.requirement ? get().defeatBoss() : null;
@@ -345,7 +364,6 @@ const useJourneyStore = create((set, get) => ({
       const { floatingTargets, powerUpsCollected, bossPowerUpsCollected, powerUpSlots } = get();
       const target = floatingTargets.find((t) => t.id === aim.id);
       const slot = powerUpSlots.indexOf(null);
-      if (!target || slot === -1) return missed;
       set({
         floatingTargets: floatingTargets.filter((t) => t.id !== aim.id),
         powerUpSlots: powerUpSlots.map((id, i) => (i === slot ? target.powerUp.id : id)),
