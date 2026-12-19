@@ -16,7 +16,7 @@ jest.mock('../../hooks/useSound', () => {
   const mockSounds = {};
   ['playSuccess', 'playFail', 'playNewBest', 'playFeverHit', 'playFeverPerfect',
     'playMultiplierChime', 'playFeverEnd', 'playLifeLost', 'playBossDefeat',
-    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape',
+    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape', 'playOrbPop',
     'playBeatPulse', 'playMilestoneChord'].forEach((name) => {
     mockSounds[name] = jest.fn();
   });

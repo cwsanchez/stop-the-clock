@@ -6,6 +6,7 @@ import {
   isMilestoneStreak,
   getBeatPulseSpec,
   POWER_DOWN_SPEC,
+  ORB_POP_SPEC,
 } from '../utils/harmonicAudio';
 
 let audioCtx = null;
@@ -309,7 +310,40 @@ export default function useSound() {
     playToneImmediate(60, 0.3, 'triangle', 0.14);
   }, [playToneImmediate]);
 
+  // A boss or reaper orb tapped: a short pitch-drop pop.
+  const playOrbPop = useCallback(() => {
+    if (useSettingsStore.getState().muted) return;
+    try {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      const { type, startFreq, endFreq, gain, attack, duration } = ORB_POP_SPEC;
+      const start = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(startFreq, start);
+      if (typeof osc.frequency.exponentialRampToValueAtTime === 'function') {
+        osc.frequency.exponentialRampToValueAtTime(endFreq, start + duration);
+      }
+      if (typeof env.gain.linearRampToValueAtTime === 'function') {
+        env.gain.setValueAtTime(0.0001, start);
+        env.gain.linearRampToValueAtTime(gain, start + attack);
+        env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      } else {
+        env.gain.setValueAtTime(gain, start);
+        env.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      }
+      osc.connect(env);
+      env.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
+    } catch (e) {
+      // Audio may not be available
+    }
+  }, []);
+
   return {
+    playOrbPop,
     playHitTier,
     playPowerUpUse,
     playBossEscape,

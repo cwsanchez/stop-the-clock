@@ -212,3 +212,14 @@ export const POWER_DOWN_SPEC = {
   attack: 0.012,
   duration: 0.36,
 };
+
+// Short bright "pop" for boss / reaper orb clicks: a quick sine pitch drop
+// with a fast attack, so every orb tap answers (on :00 or not).
+export const ORB_POP_SPEC = {
+  type: 'sine',
+  startFreq: 1180,
+  endFreq: 520,
+  gain: 0.13,
+  attack: 0.003,
+  duration: 0.09,
+};

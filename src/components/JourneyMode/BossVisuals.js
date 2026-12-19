@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { fireConfetti as confetti } from '../../utils/motion';
 import { REAPER_ORB_LIFESPAN_MS, SPECIAL_BOSS_POINT_FACTOR } from '../../stores/useJourneyStore';
 import { pressHandlers } from '../../utils/pressHandlers';
 import OrbExpiryRing from './OrbExpiryRing';
+import { replayClass, useOrbTop } from './orbBounds';
 
 // Milliseconds left until `endMs` (a Date.now() time), refreshed every
 // 250 ms. Frozen (paused): holds the last value; endMs moves on when play
@@ -36,23 +37,27 @@ export function fireBossDefeatConfetti(color) {
 
 /* ─── Boss Orb (for orbCollect bosses) ─── */
 export function BossOrb({ orb, bossColor, lifespan, onClick, frozen = false }) {
+  const ref = useRef(null);
+  const topPx = useOrbTop(ref, orb.y, { centered: true });
   const elapsed = Date.now() - orb.spawnTime;
   const fadeStart = lifespan * 0.6;
   const startOpacity = elapsed > fadeStart ? Math.max(1 - (elapsed - fadeStart) / (lifespan - fadeStart), 0.2) : 1;
 
   return (
     <button
+      ref={ref}
       type="button"
       data-boss-orb={orb.id}
       {...pressHandlers((e) => {
         e?.stopPropagation?.();
+        replayClass(e?.currentTarget?.querySelector('[data-orb-squash]'), 'orb-squash');
         onClick(orb.id);
       })}
       aria-label="Boss orb"
-      className="absolute z-30 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full flex items-center justify-center cursor-pointer group select-none"
+      className="orb-tap-boss absolute z-30 -translate-x-1/2 -translate-y-1/2 rounded-full flex items-center justify-center cursor-pointer group select-none"
       style={{
         left: `${orb.x}%`,
-        top: `${orb.y}%`,
+        top: topPx === null ? `${orb.y}%` : `${topPx}px`,
       }}
     >
       <OrbExpiryRing
@@ -62,15 +67,14 @@ export function BossOrb({ orb, bossColor, lifespan, onClick, frozen = false }) {
         frozen={frozen}
       />
       <motion.div
-        initial={{ opacity: 0, scale: 0 }}
-        animate={{ opacity: startOpacity, scale: 1 }}
-        exit={{ opacity: 0, scale: 0 }}
-        transition={{ duration: 0.25 }}
-        className="pointer-events-none"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: startOpacity }}
+        transition={{ duration: 0.12 }}
+        className="orb-pop-in pointer-events-none"
       >
-        <div className="pointer-events-none transition-transform group-hover:scale-125">
+        <div data-orb-squash="" className="pointer-events-none transition-transform group-hover:scale-125">
           <div
-            className="w-11 h-11 rounded-full flex items-center justify-center border-2 pointer-events-none"
+            className="orb-core-boss rounded-full flex items-center justify-center border-2 pointer-events-none"
             style={{
               background: `radial-gradient(circle, ${bossColor}50, ${bossColor}15)`,
               borderColor: `${bossColor}90`,
@@ -79,7 +83,7 @@ export function BossOrb({ orb, bossColor, lifespan, onClick, frozen = false }) {
             }}
           >
             <div
-              className="w-4 h-4 rounded-full pointer-events-none"
+              className="w-5 h-5 rounded-full pointer-events-none"
               style={{ background: bossColor, boxShadow: `0 0 10px ${bossColor}` }}
             />
           </div>
@@ -220,8 +224,8 @@ export function SpecialBossEffects({ boss }) {
 // One compact row just above the boss slot holding everything a special
 // boss needs to say: the ×3 window, the goal (with Phantom Lord's .50
 // target folded in) and an escape notice. It sits in the layout flow (no
-// absolute offsets), keeps a fixed height so the clock never jumps, and
-// never wraps or overflows at 360px.
+// absolute offsets), has a fixed height while shown, collapses entirely
+// when it has nothing to show, and never wraps or overflows at 360px.
 const PILL = 'shrink-0 inline-flex items-center gap-1 h-6 px-2.5 rounded-full border text-[10px] font-mono whitespace-nowrap';
 
 export function SpecialMultiplierPill({ boss, endMs, frozen = false }) {
@@ -262,9 +266,18 @@ export function SpecialBossGoal({ boss, progress, halfSecond = false }) {
   );
 }
 
+// True when the strip has a pill to show: a special boss (its goal), a ×3
+// window still running, or an escape notice.
+export function hasSpecialBossStripContent({ boss, bonusBoss, endMs, escapedBoss }) {
+  return Boolean(boss || (bonusBoss && endMs > 0) || escapedBoss);
+}
+
 export function SpecialBossStrip({
   boss, bonusBoss, endMs, frozen = false, progress = 0, halfSecond = false, escapedBoss = null,
 }) {
+  // Nothing to say: no row at all, so the clock isn't pushed down by an
+  // empty strip (the boss slot below keeps its fixed height).
+  if (!hasSpecialBossStripContent({ boss, bonusBoss, endMs, escapedBoss })) return null;
   return (
     <div
       data-testid="special-boss-strip"
@@ -279,23 +292,28 @@ export function SpecialBossStrip({
 
 /* ─── Reaper Orb (Soul Reaper special boss) ─── */
 export function ReaperOrb({ orb: o, onClick: handleClickReaperOrb, frozen = false }) {
+  const ref = useRef(null);
+  // The .reaper-orb float lifts it 20px.
+  const topPx = useOrbTop(ref, o.y, { centered: true, floatPx: 20 });
   const durationMs = o.expiresAt && o.spawnTime
     ? Math.max(100, o.expiresAt - o.spawnTime)
     : REAPER_ORB_LIFESPAN_MS;
 
   return (
     <button
+      ref={ref}
       type="button"
       data-reaper-orb={o.id}
       {...pressHandlers((e) => {
         e?.stopPropagation?.();
+        replayClass(e?.currentTarget?.querySelector('[data-orb-squash]'), 'orb-squash');
         handleClickReaperOrb(o.id);
       })}
       aria-label="Reaper orb"
-      className="reaper-orb absolute z-30 -ml-8 -mt-8 w-16 h-16 rounded-full flex items-center justify-center cursor-pointer group select-none"
+      className="reaper-orb orb-tap-reaper absolute z-30 rounded-full flex items-center justify-center cursor-pointer group select-none"
       style={{
         left: `${o.x}%`,
-        top: `${o.y}%`,
+        top: topPx === null ? `${o.y}%` : `${topPx}px`,
       }}
     >
       <OrbExpiryRing
@@ -304,24 +322,20 @@ export function ReaperOrb({ orb: o, onClick: handleClickReaperOrb, frozen = fals
         color="#f87171"
         frozen={frozen}
       />
-      <motion.div
-        initial={{ opacity: 0, scale: 0 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0 }}
-        transition={{ duration: 0.25 }}
-        className="pointer-events-none"
-      >
-        <div
-          className="w-12 h-12 rounded-full flex items-center justify-center border-2 group-hover:scale-125 transition-transform pointer-events-none"
-          style={{
-            background: 'radial-gradient(circle, rgba(248,113,113,0.5), rgba(248,113,113,0.15))',
-            borderColor: 'rgba(248,113,113,0.9)',
-            boxShadow: '0 0 18px rgba(248,113,113,0.6), 0 0 36px rgba(248,113,113,0.3)',
-          }}
-        >
-          <span className="text-xl pointer-events-none">☠️</span>
+      <div className="orb-pop-in pointer-events-none">
+        <div data-orb-squash="" className="pointer-events-none">
+          <div
+            className="orb-core-reaper rounded-full flex items-center justify-center border-2 group-hover:scale-125 transition-transform pointer-events-none"
+            style={{
+              background: 'radial-gradient(circle, rgba(248,113,113,0.5), rgba(248,113,113,0.15))',
+              borderColor: 'rgba(248,113,113,0.9)',
+              boxShadow: '0 0 18px rgba(248,113,113,0.6), 0 0 36px rgba(248,113,113,0.3)',
+            }}
+          >
+            <span className="text-2xl pointer-events-none">☠️</span>
+          </div>
         </div>
-      </motion.div>
+      </div>
     </button>
   );
 }

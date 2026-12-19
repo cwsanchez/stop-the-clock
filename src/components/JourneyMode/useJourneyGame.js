@@ -30,7 +30,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   } = useJourneyStore();
   const {
     playHitTier, playMultiplierChime, playFeverEnd,
-    playLifeLost, playBossDefeat, playPowerUp, playShieldBreak, playPowerUpUse, playBossEscape,
+    playLifeLost, playBossDefeat, playPowerUp, playShieldBreak, playPowerUpUse, playBossEscape, playOrbPop,
     playBeatPulse,
   } = useSound();
 
@@ -270,9 +270,12 @@ export default function useJourneyGame({ resetTimerLoop }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [journeyActive, handleUsePowerUp]);
 
+  // Every orb taken pops, on :00 or not (an off-:00 tap is otherwise silent).
   const handleClickBossOrb = useCallback((orbId) => {
-    return press({ type: 'bossOrb', id: orbId });
-  }, [press]);
+    const result = press({ type: 'bossOrb', id: orbId });
+    if (result?.took) playOrbPop();
+    return result;
+  }, [press, playOrbPop]);
 
   const handleClickReaperOrb = useCallback((orbId) => {
     const state = useJourneyStore.getState();
@@ -280,6 +283,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
     const hadOrb = state.currentSpecialBoss?.id === 'soulReaper'
       && state.reaperOrbs.some((o) => o.id === orbId);
     if (!hadOrb) return false;
+    playOrbPop();
     const defeated = clickReaperOrb(orbId);
     if (useJourneyStore.getState().perkDraft) freezeJourney();
     if (defeated) {
@@ -287,7 +291,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
       playBossDefeat();
     }
     return true;
-  }, [clickReaperOrb, playBossDefeat]);
+  }, [clickReaperOrb, playBossDefeat, playOrbPop]);
 
   // End Run: finish now, through the same path as losing the last life, so
   // the end screen, local best and Submit treat it like any finished run.

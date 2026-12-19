@@ -67,10 +67,11 @@ test('the Journey rules list exactly Easy, Normal and Insanity', () => {
   expect(text).not.toMatch(/weenie/i);
 });
 
-test('the Journey objectives are the rebalanced targets (6 / 60 / 4)', () => {
+test('the Journey objectives are the rebalanced targets (4 / 40 / 3)', () => {
   render(<JourneyRulesPanel />);
   const text = panelText('How Journey Mode Works');
-  expect(text).toContain('6 power-ups, 60 hits, 4 bosses');
+  expect(text).toContain('4 power-ups, 40 hits, 3 bosses');
+  expect(text).toContain('appear 3.5s into the run and 4.5s after each defeat');
   expect(text).not.toMatch(/20 power-ups|30 hits/);
 });
 

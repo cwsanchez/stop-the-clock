@@ -720,11 +720,13 @@ export default function JourneyStageCanvas({
         const rgb = hexToRgb(event.color, [168, 85, 247]);
         const colorKey = nearestStampKey(rgb, st.theme);
 
+        // Burst ring sized to the orb (~64-70px visible), then 12 sparks
+        // (8 on phones).
         spawnRing({
           x: ox,
           y: oy,
-          startR: 12,
-          endR: 62,
+          startR: 20,
+          endR: 76,
           maxLife: 0.32,
           lineWidth: 2.2,
           rgb,
@@ -733,7 +735,7 @@ export default function JourneyStageCanvas({
         spawnRadialSparks({
           cx: ox,
           cy: oy,
-          innerR: 6,
+          innerR: 14,
           count: 12,
           speedMin: 80,
           speedMax: 185,

@@ -5,7 +5,7 @@ jest.mock('../../hooks/useSound', () => {
   const mockSounds = {};
   ['playSuccess', 'playFail', 'playNewBest', 'playFeverHit', 'playFeverPerfect',
     'playMultiplierChime', 'playFeverEnd', 'playLifeLost', 'playBossDefeat',
-    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape'].forEach((name) => { mockSounds[name] = jest.fn(); });
+    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape', 'playOrbPop'].forEach((name) => { mockSounds[name] = jest.fn(); });
   return { __esModule: true, default: () => mockSounds, mockSounds };
 });
 
@@ -255,7 +255,7 @@ test('End Run (after confirming) shows the end screen with the score so far', ()
   // Scored like any finished run, over the 2.5 s actually played.
   const expected = journeyFinalScore({
     rawScore,
-    objectiveBonus: (0 / 6 + 2 / 60 + 0 / 4) / 3 * 150,
+    objectiveBonus: (0 / 4 + 2 / 40 + 0 / 3) / 3 * 150,
     efficiency: 2 / 2.5,
     difficulty: 'normal',
   });

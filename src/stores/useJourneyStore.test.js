@@ -104,8 +104,8 @@ describe('mini-boss defeat', () => {
     store().endJourney(3000);
     const { efficiency } = store();
     expect(efficiency).toBe(1);
-    // Objective bonus: hits 3/60, bosses 1/4, power-ups 0/6.
-    const objectiveBonus = ((3 / 60) + (1 / 4)) / 3 * 150;
+    // Objective bonus: hits 3/40, bosses 1/3, power-ups 0/4.
+    const objectiveBonus = ((3 / 40) + (1 / 3)) / 3 * 150;
     expect(store().finalScore).toBeCloseTo((54.5 + objectiveBonus) * 1.5, 2);
   });
 
@@ -722,7 +722,7 @@ describe('Fever store uses the same judge', () => {
 });
 
 describe('power-up spawning', () => {
-  test('a power-up orb appears every 8–12 s, and a pause moves the next one on', () => {
+  test('a power-up orb appears every 5–8 s, and a pause moves the next one on', () => {
     const due = store().nextPowerUpAt - wallNow;
     expect(due).toBeGreaterThanOrEqual(POWERUP_SPAWN_MIN_MS);
     expect(due).toBeLessThan(POWERUP_SPAWN_MIN_MS + POWERUP_SPAWN_JITTER_MS);
@@ -920,9 +920,9 @@ describe('perk effects in play', () => {
 });
 
 describe('boss pacing and special-boss gating', () => {
-  test('first boss is scheduled at FIRST_BOSS_DELAY_MS (6 s) and gap after defeat/escape is BOSS_SPAWN_DELAY_MS (9 s)', () => {
-    expect(FIRST_BOSS_DELAY_MS).toBe(6000);
-    expect(BOSS_SPAWN_DELAY_MS).toBe(9000);
+  test('first boss is scheduled at FIRST_BOSS_DELAY_MS (3.5 s) and gap after defeat/escape is BOSS_SPAWN_DELAY_MS (4.5 s)', () => {
+    expect(FIRST_BOSS_DELAY_MS).toBe(3500);
+    expect(BOSS_SPAWN_DELAY_MS).toBe(4500);
     expect(store().bossSpawnTime - wallNow).toBe(FIRST_BOSS_DELAY_MS);
 
     giveChainBoss(1);
@@ -957,39 +957,39 @@ describe('boss pacing and special-boss gating', () => {
     Math.random.mockRestore();
   });
 
-  test('boss requirements ramp +1 starting at 120 s, then +1 every 75 s', () => {
-    expect(BOSS_RAMP_START_SECS).toBe(120);
-    expect(BOSS_RAMP_STEP_SECS).toBe(75);
+  test('boss requirements ramp +1 starting at 75 s, then +1 every 50 s', () => {
+    expect(BOSS_RAMP_START_SECS).toBe(75);
+    expect(BOSS_RAMP_STEP_SECS).toBe(50);
     jest.spyOn(Math, 'random').mockReturnValue(0); // Sentinel (baseRequirement: 3)
 
-    store().spawnBoss(119900);
+    store().spawnBoss(74900);
     expect(store().currentBoss.requirement).toBe(3);
 
-    store().spawnBoss(120000);
+    store().spawnBoss(75000);
     expect(store().currentBoss.requirement).toBe(4);
 
-    store().spawnBoss(194900);
+    store().spawnBoss(124900);
     expect(store().currentBoss.requirement).toBe(4);
 
-    store().spawnBoss(195000);
+    store().spawnBoss(125000);
     expect(store().currentBoss.requirement).toBe(5);
 
-    store().spawnBoss(270000);
+    store().spawnBoss(175000);
     expect(store().currentBoss.requirement).toBe(6);
     Math.random.mockRestore();
   });
 
-  test('special boss offers gate on > 40 s playtime and > 20 s cooldown after previous special boss', () => {
-    expect(SPECIAL_BOSS_MIN_PLAYTIME_SECS).toBe(40);
-    expect(SPECIAL_BOSS_COOLDOWN_SECS).toBe(20);
+  test('special boss offers gate on > 25 s playtime and > 12 s cooldown after previous special boss', () => {
+    expect(SPECIAL_BOSS_MIN_PLAYTIME_SECS).toBe(25);
+    expect(SPECIAL_BOSS_COOLDOWN_SECS).toBe(12);
     useJourneyStore.setState({ pendingSpecialBosses: ['hits', 'bosses'] });
 
-    // Blocked at <= 40 s playtime.
-    store().tryOfferSpecialBoss(40);
+    // Blocked at <= 25 s playtime.
+    store().tryOfferSpecialBoss(25);
     expect(store().specialBossOffer).toBeNull();
 
-    // Offered at > 40 s.
-    store().tryOfferSpecialBoss(40.1);
+    // Offered at > 25 s.
+    store().tryOfferSpecialBoss(25.1);
     expect(store().specialBossOffer).toMatchObject({ id: 'lichKing' });
 
     // Accept and defeat; cooldown starts now.
@@ -997,14 +997,24 @@ describe('boss pacing and special-boss gating', () => {
     store().defeatSpecialBoss();
     useJourneyStore.setState({ perkDraft: null });
 
-    // Blocked at <= 20 s since defeat.
-    wallNow += 20000;
+    // Blocked at <= 12 s since defeat.
+    wallNow += 12000;
     store().tryOfferSpecialBoss(100);
     expect(store().specialBossOffer).toBeNull();
 
-    // Offered once > 20 s have passed.
+    // Offered once > 12 s have passed.
     wallNow += 1;
     store().tryOfferSpecialBoss(100);
     expect(store().specialBossOffer).toMatchObject({ id: 'soulReaper' });
+  });
+  test('faster pacing: power-ups every 5-8 s and objectives 4 / 40 / 3', () => {
+    expect(POWERUP_SPAWN_MIN_MS).toBe(5000);
+    expect(POWERUP_SPAWN_MIN_MS + POWERUP_SPAWN_JITTER_MS).toBe(8000);
+    expect(Object.fromEntries(OBJECTIVES.map((o) => [o.id, o.target])))
+      .toEqual({ powerUps: 4, hits: 40, bosses: 3 });
+    // Orb lifespans are unchanged.
+    const byId = Object.fromEntries(MINI_BOSSES.map((b) => [b.id, b]));
+    expect(byId.bucky.orbLifespan).toBe(3000);
+    expect(byId.dragon.orbLifespan).toBe(2100);
   });
 });
