@@ -1,8 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { POWERUPS } from '../../stores/useJourneyStore';
 import { pressHandlers } from '../../utils/pressHandlers';
 import { blurAfterPointerClick } from '../../utils/motion';
 import OrbExpiryRing from './OrbExpiryRing';
+import { replayClass, useOrbTop } from './orbBounds';
+
+// How far the journey-target-float animation lifts an orb (index.css).
+const FLOAT_PX = 8;
 
 // Power-up UI: the two inventory slots, a pill per running effect, and the
 // floating orbs that fill a slot.
@@ -75,24 +79,29 @@ export function PowerUpIndicator({ powerUpId, endMs, frozen = false }) {
 /* ─── Floating Target ─── */
 // Collected anytime into a free slot (tapping on :00 also counts as that
 // second's hit). With all slots full it stays put and is never a miss.
+// Drawn below the HUD and never past the bottom of the window (useOrbTop).
 export function FloatingTarget({ target, onCollect, frozen = false }) {
+  const ref = useRef(null);
+  const topPx = useOrbTop(ref, target.y, { floatPx: FLOAT_PX, avoidHud: true });
   const durationMs = target.expiresAt && target.spawnTime
     ? Math.max(100, target.expiresAt - target.spawnTime)
     : 6000;
 
   return (
     <button
+      ref={ref}
       type="button"
       data-powerup-orb={target.id}
       {...pressHandlers((e) => {
         e?.stopPropagation?.();
+        replayClass(e?.currentTarget?.querySelector('[data-orb-squash]'), 'orb-squash');
         onCollect(target.id);
       })}
       aria-label={`${target.powerUp.name} orb`}
-      className="absolute z-30 w-[72px] h-[72px] rounded-full flex items-center justify-center cursor-pointer group select-none"
+      className="orb-tap-powerup absolute z-40 rounded-full flex items-center justify-center cursor-pointer group select-none"
       style={{
         [target.side]: '4%',
-        top: `${target.y}%`,
+        top: topPx === null ? `${target.y}%` : `${topPx}px`,
         animation: 'journey-target-float 3s ease-in-out infinite',
       }}
     >
@@ -102,20 +111,23 @@ export function FloatingTarget({ target, onCollect, frozen = false }) {
         color={target.powerUp.color}
         frozen={frozen}
       />
-      <div className="pointer-events-none transition-transform group-hover:scale-110">
-        <div
-          className="w-14 h-14 rounded-full flex items-center justify-center border-2 pointer-events-none"
-          style={{
-            background: `radial-gradient(circle, ${target.powerUp.color}30, ${target.powerUp.color}10)`,
-            borderColor: `${target.powerUp.color}60`,
-            boxShadow: `0 0 20px ${target.powerUp.color}40, 0 0 40px ${target.powerUp.color}20`,
-            animation: 'journey-target-glow 2s ease-in-out infinite',
-          }}
-        >
-          <span className="text-2xl pointer-events-none">{target.powerUp.emoji}</span>
+      <div className="orb-pop-in pointer-events-none">
+        <div data-orb-squash="" className="pointer-events-none transition-transform group-hover:scale-110">
+          <div
+            className="orb-core-powerup rounded-full flex items-center justify-center border-2 pointer-events-none"
+            style={{
+              background: `radial-gradient(circle, ${target.powerUp.color}30, ${target.powerUp.color}10)`,
+              borderColor: `${target.powerUp.color}60`,
+              boxShadow: `0 0 20px ${target.powerUp.color}40, 0 0 40px ${target.powerUp.color}20`,
+              animation: 'journey-target-glow 2s ease-in-out infinite',
+            }}
+          >
+            <span className="text-3xl pointer-events-none">{target.powerUp.emoji}</span>
+          </div>
         </div>
       </div>
       <span
+        data-orb-label=""
         className="pointer-events-none absolute top-full -mt-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] font-mono opacity-60"
         style={{ color: target.powerUp.color }}
       >

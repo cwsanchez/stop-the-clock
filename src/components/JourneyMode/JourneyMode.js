@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Zap } from 'lucide-react';
 import useJourneyStore, { POWERUPS } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
@@ -44,6 +44,11 @@ function measureCenterInCard(cardEl, selector, fallbackNorm) {
   return { x: fallbackNorm.nx * w, y: fallbackNorm.ny * h };
 }
 
+// The Journey card: full width on phones, capped at 800px from md up so the
+// orbs sit close to the clock as they do on a phone.
+const CARD = 'relative w-full md:max-w-[800px] mx-auto border rounded-3xl p-6 sm:p-10 backdrop-blur-sm bg-purple-950/10 border-purple-500/10';
+const COLLECT_FLASH_MS = 220;
+
 // Energy border glow for the HIT! button scaling cleanly with multiplier (CSS only).
 function hitButtonEnergyStyle(multiplier) {
   const intensity = Math.min(Math.max((multiplier - 1) / 4, 0), 1);
@@ -72,6 +77,8 @@ function hitButtonEnergyStyle(multiplier) {
 export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   const cardRef = useRef(null);
   const [hitRippleCount, setHitRippleCount] = useState(0);
+  const [collectFlash, setCollectFlash] = useState(null);
+  const collectFlashTimer = useRef(null);
   const {
     lives, journeyActive, journeyEnded, currentMultiplier, perfectStreak, hitsWithoutMiss,
     currentBoss, bossProgress, bossesDefeated,
@@ -98,6 +105,29 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     handleHit();
   }, [handleHit]);
 
+  // A taken orb bursts on the stage canvas (ring + sparks + a trail to where
+  // it went). Under reduced motion the canvas draws no FX, so a static bright
+  // ring marks the spot for a moment instead.
+  const celebrateOrb = useCallback((pos, dest, color, targetKind) => {
+    if (prefersReducedMotion()) {
+      clearTimeout(collectFlashTimer.current);
+      setCollectFlash({ x: pos.x, y: pos.y, color });
+      collectFlashTimer.current = setTimeout(() => setCollectFlash(null), COLLECT_FLASH_MS);
+      return;
+    }
+    emitStageFx({
+      type: 'orbCollect',
+      channel: 'journey',
+      x: pos.x,
+      y: pos.y,
+      targetX: dest.x,
+      targetY: dest.y,
+      color,
+      targetKind,
+    });
+  }, []);
+  useEffect(() => () => clearTimeout(collectFlashTimer.current), []);
+
   // Capture each orb's position BEFORE calling the store handler (which removes
   // the orb from the DOM on click). Ignored clicks (frozen / slots full) do not pop.
   const onCollectTarget = useCallback((targetId) => {
@@ -106,19 +136,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     const pos = measureCenterInCard(cardRef.current, `[data-powerup-orb="${targetId}"]`, fallback);
     const dest = measureCenterInCard(cardRef.current, '[data-testid="powerup-slots"]', { nx: 0.86, ny: 0.16 });
     const result = handleCollectTarget(targetId);
-    if (result?.took) {
-      emitStageFx({
-        type: 'orbCollect',
-        channel: 'journey',
-        x: pos.x,
-        y: pos.y,
-        targetX: dest.x,
-        targetY: dest.y,
-        color: target?.powerUp?.color || '#a855f7',
-        targetKind: 'powerUp',
-      });
-    }
-  }, [handleCollectTarget]);
+    if (result?.took) celebrateOrb(pos, dest, target?.powerUp?.color || '#a855f7', 'powerUp');
+  }, [handleCollectTarget, celebrateOrb]);
 
   const onClickBossOrb = useCallback((orbId) => {
     const { bossOrbs: orbs, currentBoss: boss } = useJourneyStore.getState();
@@ -127,19 +146,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     const pos = measureCenterInCard(cardRef.current, `[data-boss-orb="${orbId}"]`, fallback);
     const dest = measureCenterInCard(cardRef.current, '[data-testid="boss-slot"]', { nx: 0.5, ny: 0.22 });
     const result = handleClickBossOrb(orbId);
-    if (result?.took) {
-      emitStageFx({
-        type: 'orbCollect',
-        channel: 'journey',
-        x: pos.x,
-        y: pos.y,
-        targetX: dest.x,
-        targetY: dest.y,
-        color: boss?.color || '#10b981',
-        targetKind: 'boss',
-      });
-    }
-  }, [handleClickBossOrb]);
+    if (result?.took) celebrateOrb(pos, dest, boss?.color || '#10b981', 'boss');
+  }, [handleClickBossOrb, celebrateOrb]);
 
   const onClickReaperOrb = useCallback((orbId) => {
     const orb = useJourneyStore.getState().reaperOrbs.find((o) => o.id === orbId);
@@ -147,23 +155,12 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     const pos = measureCenterInCard(cardRef.current, `[data-reaper-orb="${orbId}"]`, fallback);
     const dest = measureCenterInCard(cardRef.current, '[data-testid="boss-slot"]', { nx: 0.5, ny: 0.22 });
     const destroyed = handleClickReaperOrb(orbId);
-    if (destroyed) {
-      emitStageFx({
-        type: 'orbCollect',
-        channel: 'journey',
-        x: pos.x,
-        y: pos.y,
-        targetX: dest.x,
-        targetY: dest.y,
-        color: '#f87171',
-        targetKind: 'boss',
-      });
-    }
-  }, [handleClickReaperOrb]);
+    if (destroyed) celebrateOrb(pos, dest, '#f87171', 'boss');
+  }, [handleClickReaperOrb, celebrateOrb]);
 
   if (!difficultySelected) {
     return (
-      <div className="relative w-full border rounded-3xl p-6 sm:p-10 backdrop-blur-sm bg-purple-950/10 border-purple-500/10">
+      <div className={CARD}>
         <JourneyRulesPanel />
         <DifficultySelect onStart={handleStart} onStartDaily={handleStartDaily} />
       </div>
@@ -172,7 +169,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
 
   if (journeyEnded) {
     return (
-      <div className="relative w-full border rounded-3xl p-6 sm:p-10 backdrop-blur-sm bg-purple-950/10 border-purple-500/10">
+      <div className={CARD}>
         <JourneyEndScreen onSubmit={onSubmit} onReset={handleReset} />
       </div>
     );
@@ -190,7 +187,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     <div
       ref={cardRef}
       data-flow-tier={journeyFlowTier}
-      className="relative w-full border rounded-3xl p-6 sm:p-10 backdrop-blur-sm bg-purple-950/10 border-purple-500/10 min-h-[500px] overflow-hidden"
+      className={`${CARD} min-h-[500px] overflow-hidden`}
       style={
         journeyActive && currentMultiplier >= 3
           ? { animation: 'journey-glow 1.5s ease-in-out infinite' }
@@ -226,7 +223,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       <JourneyRulesPanel />
 
       {/* HUD Top Bar */}
-      <div className={`relative z-10 flex items-start justify-between gap-2 ${journeyActive ? 'mb-2' : 'mb-4'}`}>
+      <div data-testid="journey-hud" className={`relative z-10 flex items-start justify-between gap-2 ${journeyActive ? 'mb-2' : 'mb-4'}`}>
         <div className="flex flex-col gap-2 min-w-0">
           <LivesDisplay lives={lives} />
           {journeyActive && <PauseControls onPause={pause} onEndRun={requestEndRun} />}
@@ -245,7 +242,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
 
       {/* Boss: its own row above the clock, so it never covers the digits */}
       {/* Special boss: ×3 window, goal (+ Phantom's .50 target) and escape
-          notices, in one fixed-height row above the boss slot. */}
+          notices, in one row above the boss slot (collapsed when empty). */}
       {journeyActive && (
         <SpecialBossStrip
           boss={currentSpecialBoss}
@@ -295,6 +292,21 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
       {currentSpecialBoss?.id === 'soulReaper' && reaperOrbs.map(o => (
         <ReaperOrb key={o.id} orb={o} onClick={onClickReaperOrb} frozen={frozen} />
       ))}
+
+      {collectFlash && (
+        <div
+          aria-hidden="true"
+          data-testid="orb-collect-flash"
+          className="pointer-events-none absolute z-30 w-20 h-20 -ml-10 -mt-10 rounded-full border-4"
+          style={{
+            left: collectFlash.x,
+            top: collectFlash.y,
+            borderColor: collectFlash.color,
+            boxShadow: `0 0 24px ${collectFlash.color}, inset 0 0 18px ${collectFlash.color}`,
+            background: `${collectFlash.color}33`,
+          }}
+        />
+      )}
 
       {/* Center: Timer + Message + Controls */}
       <div className="relative z-10 flex flex-col items-center justify-center mt-2">
