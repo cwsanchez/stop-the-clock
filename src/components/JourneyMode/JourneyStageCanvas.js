@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { getElapsedNow } from '../../stores/useTimerStore';
-import useSettingsStore from '../../stores/useSettingsStore';
-import { getThemePreset } from '../../lib/themePresets';
 import { prefersReducedMotion } from '../../utils/motion';
 import { subscribeStageFx, hexToRgb } from './stageFx';
 import {
@@ -199,7 +197,7 @@ function useReducedMotionFlag() {
    gradient when prefers-reduced-motion is active.
 
    Shared by every mode via `theme` ('journey' | 'fever' | 'classic' |
-   'weenie'; see STAGE_TUNING) and tinted by the background preset.
+   'weenie'; see STAGE_TUNING).
    `beat` picks what drives the pulse: 'clock' (the game clock's :00),
    'ambient' (a soft 1 s breath, e.g. Weenie's countdown) or 'off'
    (clock stopped: calm, no pulse).
@@ -217,8 +215,6 @@ export default function JourneyStageCanvas({
 }) {
   const canvasRef = useRef(null);
   const reducedMotion = useReducedMotionFlag();
-  const themePreset = useSettingsStore((s) => s.themePreset);
-  const presetTint = getThemePreset(themePreset).tint;
   const tuning = getStageTuning(theme);
 
   // Kept fresh during render so the RAF loop reads live values without restarting.
@@ -233,7 +229,6 @@ export default function JourneyStageCanvas({
     theme,
     channel,
     beat,
-    presetTint,
   };
 
   // Engine state lives strictly in refs: zero React state churn per frame.
@@ -249,7 +244,7 @@ export default function JourneyStageCanvas({
       trails: makeTrailPool(),
       ambientReady: false,
       energy: 0,
-      palette: clonePalette(getPaletteForTier(1, theme, presetTint)),
+      palette: clonePalette(getPaletteForTier(1, theme)),
       anchorY: null,
       prevPhase: 0,
       edgeTintAlpha: 0,
@@ -756,14 +751,14 @@ export default function JourneyStageCanvas({
       const cy = stageCenterY(st.theme, eng, h);
       const minDim = Math.min(w, h);
 
-      // Energy + smooth ~0.8 s palette lerp (also eases preset changes)
+      // Energy + smooth ~0.8 s palette lerp
       const targetEnergy = Math.min(computeStageEnergy({
         multiplier: st.multiplier,
         tempoLevel: st.tempoLevel,
         active: st.active,
       }), tuning.maxEnergy);
       const tier = getEnergyTier(targetEnergy);
-      const targetPalette = getPaletteForTier(tier, st.theme, st.presetTint);
+      const targetPalette = getPaletteForTier(tier, st.theme);
       const k = smoothFactor(dt, 0.8);
       eng.energy += (targetEnergy - eng.energy) * k;
       eng.palette = lerpPalette(eng.palette, targetPalette, k);
@@ -1144,7 +1139,7 @@ export default function JourneyStageCanvas({
   // Classic / Weenie while idle).
   const energy = Math.min(computeStageEnergy({ multiplier, tempoLevel, active }), tuning.maxEnergy);
   const tier = getEnergyTier(energy);
-  const staticPalette = getPaletteForTier(tier, theme, presetTint);
+  const staticPalette = getPaletteForTier(tier, theme);
   const showStaticBackdrop = reducedMotion || !active;
   const staticStyle = showStaticBackdrop
     ? {
@@ -1158,7 +1153,6 @@ export default function JourneyStageCanvas({
       ref={canvasRef}
       aria-hidden="true"
       data-testid={stageTestId(theme)}
-      data-theme-preset={themePreset}
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
       data-backdrop={showStaticBackdrop ? 'static' : 'live'}
       data-energy-tier={tier}

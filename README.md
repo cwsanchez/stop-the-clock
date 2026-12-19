@@ -188,7 +188,6 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 - **Hit Juice (Journey)** — the clock pulses on hits and shakes with a red flash on a lost life, the multiplier glows when it steps up, and a miss buzzes on phones that support vibration
 - **Reactive Stage** — every mode's game card has a 60 fps `<canvas>` backdrop (`JourneyStageCanvas`, one engine with a theme per mode) that pulses when the clock crosses :00, throws shockwaves and sparks on hits and a soft red cue on a miss. Classic stays calm and cyan, Weenie Hut Jr warm amber and a little bouncy, Fever is the fire overdrive and Journey builds through its four energy bands. Classic / Weenie show a static backdrop while idle and go live from Start (or Weenie's countdown) until Reset. It never takes clicks, keeps a dark halo behind the digits, pauses in hidden tabs, and draws nothing animated with reduced motion
 - **Celebrations** — glowing badges and ring bursts on the stage: **NEW BEST!** (plus confetti), streak milestones every **5 in a row** in Classic / Weenie (a bigger burst every **10**), and **PERFECT!** for a dead-on :00 in Weenie Hut Jr (every Classic hit is a dead-on :00, so Classic has no separate PERFECT) or a Fever PERFECT (**PERFECT ×N** on a streak; a Fever run's first new best shows NEW BEST! instead). Purely visual: decided after a hit is judged and scored
-- **Background Colours** — a palette button in the header picks **Purple** (default, the original look), **Blue**, **Ember** or **Emerald**. The preset tints the page, the ambient glow and the stage canvas in every mode while keeping each mode's identity (Fever still reads fiery, Weenie Hut Jr warm). Saved on this device with the other settings (`stc:v1:settings`) and applied before the first paint
 - **Reduced Motion** — honours the OS "reduce motion" setting: no clock pulse / shake, flashes, confetti, canvas animation or large movement; text labels, celebration badges (fade only) and sounds stay
 - **Confetti** — Canvas Confetti particle explosions on personal bests and boss defeats
 - **Responsive** — Fully playable on mobile and desktop
@@ -353,8 +352,7 @@ CI=true npm test   # Run tests (non-interactive)
 src/
 ├── lib/
 │   ├── supabaseClient.js          # Supabase client singleton + reconnect helper (`supabaseConfigured` flag)
-│   ├── dailyBest.js               # Daily Challenge bests per local date (localStorage, last 7 days)
-│   └── themePresets.js            # Background colour presets (Purple / Blue / Ember / Emerald)
+│   └── dailyBest.js               # Daily Challenge bests per local date (localStorage, last 7 days)
 ├── game/
 │   ├── judge.js                   # Pure scoring rules for Fever / Journey
 │   ├── accuracy.js                # Press offsets → histogram bins, summary, emoji grid
@@ -383,7 +381,6 @@ src/
 │   ├── ScoreDisplay/ScoreDisplay.js
 │   ├── ModeSwitcher/ModeSwitcher.js # Mode toggle (Classic / Weenie / Fever / Journey)
 │   ├── UserHeader/UserHeader.js    # Auth status + sign in/out
-│   ├── ThemePicker/ThemePicker.js  # Header palette button + background colour popover
 │   ├── CelebrationBadge/CelebrationBadge.js # NEW BEST! / streak / PERFECT badge pop on the stage card
 │   ├── AuthModal/AuthModal.js      # Email/password auth dialog
 │   ├── ChallengeModal/ChallengeModal.js # Quick "what letter is this?" check before submit (not anti-cheat: scores aren't validated)
@@ -401,7 +398,7 @@ src/
 │       ├── BossVisuals.js          # Mini-boss card + orbs, special-boss effects + banners
 │       ├── PowerUps.js             # Power-up slots, running-effect pills, floating power-up orbs
 │       ├── JourneyStageCanvas.js   # Reactive 60 fps stage canvas shared by all modes (themes: journey / fever / classic / weenie)
-│       ├── stageMath.js            # Pure stage maths: beat, energy tiers, palettes, per-theme tuning, preset tint
+│       ├── stageMath.js            # Pure stage maths: beat, energy tiers, palettes, per-theme tuning
 │       ├── stageFx.js              # Tiny emitter for hit / miss / orb / celebrate stage events (with a mode channel)
 │       ├── SpecialBossOfferModal.js
 │       ├── PauseOverlay.js         # Pause / End Run buttons, PAUSED and End Run dialogs

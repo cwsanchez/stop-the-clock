@@ -1,4 +1,4 @@
-import { render, screen, act } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import JourneyStageCanvas, {
   JOURNEY_PALETTES,
   FEVER_PALETTES,
@@ -11,8 +11,6 @@ import JourneyStageCanvas, {
   getEnergyTier,
 } from './JourneyStageCanvas';
 import { emitStageFx } from './stageFx';
-import useSettingsStore from '../../stores/useSettingsStore';
-import { getThemePreset } from '../../lib/themePresets';
 
 function createMockCtx() {
   const grad = { addColorStop: jest.fn() };
@@ -47,16 +45,12 @@ function mockMatchMedia(reduced) {
   }));
 }
 
-beforeEach(() => {
-  act(() => { useSettingsStore.setState({ themePreset: 'purple' }); });
-});
-
 afterEach(() => {
   delete window.matchMedia;
   jest.restoreAllMocks();
 });
 
-describe('stage themes and background presets (pure)', () => {
+describe('stage themes (pure)', () => {
   test('Classic and Weenie have their own palettes; Journey and Fever are unchanged', () => {
     expect(getPaletteForTier(1, 'classic')).toBe(CLASSIC_PALETTES[0]);
     expect(getPaletteForTier(2, 'weenie')).toBe(WEENIE_PALETTES[1]);
@@ -83,25 +77,6 @@ describe('stage themes and background presets (pure)', () => {
     expect(getEnergyTier(capped('classic'))).toBeLessThanOrEqual(2);
     expect(getEnergyTier(capped('weenie'))).toBeLessThanOrEqual(2);
   });
-
-  test('Purple leaves palettes untouched; other presets tint, Weenie / Fever less than Journey / Classic', () => {
-    expect(getPaletteForTier(1, 'journey', getThemePreset('purple').tint)).toBe(JOURNEY_PALETTES[0]);
-
-    const blue = getThemePreset('blue').tint;
-    const tinted = getPaletteForTier(1, 'journey', blue);
-    expect(tinted.primary).not.toEqual(JOURNEY_PALETTES[0].primary);
-    // Cached: the draw loop gets the same object every frame.
-    expect(getPaletteForTier(1, 'journey', blue)).toBe(tinted);
-
-    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    const shift = (theme, palettes) => dist(getPaletteForTier(1, theme, blue).primary, palettes[0].primary)
-      / dist(palettes[0].primary, blue);
-    expect(shift('fever', FEVER_PALETTES)).toBeLessThan(shift('journey', JOURNEY_PALETTES));
-    expect(shift('weenie', WEENIE_PALETTES)).toBeLessThan(shift('classic', CLASSIC_PALETTES));
-    // Fever still reads fiery under Emerald: red stays its strongest channel.
-    const emberFever = getPaletteForTier(4, 'fever', getThemePreset('emerald').tint).primary;
-    expect(emberFever[0]).toBeGreaterThan(emberFever[1]);
-  });
 });
 
 describe('Classic / Weenie stage canvas', () => {
@@ -116,7 +91,7 @@ describe('Classic / Weenie stage canvas', () => {
     expect(() => emitStageFx({ type: 'hit', channel: 'classic', tier: 'perfect' })).not.toThrow();
   });
 
-  test('reduced motion: static backdrop, no loop; the static colours follow the preset', () => {
+  test('reduced motion: static backdrop, no loop; static colours come from the theme palette', () => {
     mockMatchMedia(true);
     jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(createMockCtx());
     const rafSpy = jest.spyOn(window, 'requestAnimationFrame');
@@ -124,12 +99,7 @@ describe('Classic / Weenie stage canvas', () => {
     const canvas = screen.getByTestId('weenie-stage-canvas');
     expect(canvas).toHaveAttribute('data-backdrop', 'static');
     expect(rafSpy).not.toHaveBeenCalled();
-    const purpleBg = canvas.style.backgroundColor;
-
-    act(() => { useSettingsStore.setState({ themePreset: 'emerald' }); });
-    expect(canvas).toHaveAttribute('data-theme-preset', 'emerald');
-    expect(canvas.style.backgroundColor).not.toBe(purpleBg);
-    expect(rafSpy).not.toHaveBeenCalled();
+    expect(canvas.style.backgroundColor).not.toBe('');
   });
 
   test.each(['classic', 'weenie'])('%s draws hit / miss / celebration FX only for its own channel, and stops cleanly', (theme) => {
