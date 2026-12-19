@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, Square, RotateCcw, Trophy, Zap } from 'lucide-react';
 import useTimerStore from '../../stores/useTimerStore';
@@ -9,6 +9,7 @@ import { UNRANKED_NOTE } from '../WeenieOptions/WeenieOptions';
 import { FEVER_EASY_NOTE } from '../FeverDifficultySelect/FeverDifficultySelect';
 import { countdownSeconds } from '../../game/countdown';
 import { pressHandlers } from '../../utils/pressHandlers';
+import { prefersReducedMotion } from '../../utils/motion';
 import { supabaseConfigured } from '../../lib/supabaseClient';
 
 // Weenie Hut Jr's Stop and Chain share one spot on screen, so a quick
@@ -22,14 +23,18 @@ export const SLOT_ARM_DELAY_MS = 250;
 // long after the button mounts.
 function ActionButton({ onClick, icon: Icon, label, variant = 'default', disabled = false, size = 'normal', onPress, primary = false, armDelayMs = 0, className = '', testId }) {
   const armedRef = useRef(armDelayMs === 0);
+  const [rippleCount, setRippleCount] = useState(0);
   useEffect(() => {
     if (!armDelayMs) return undefined;
     armedRef.current = false;
     const timer = setTimeout(() => { armedRef.current = true; }, armDelayMs);
     return () => clearTimeout(timer);
   }, [armDelayMs]);
+
   const guard = (fn) => fn && ((e) => {
-    if (armedRef.current) fn(e);
+    if (!armedRef.current || disabled) return;
+    if (!prefersReducedMotion()) setRippleCount((c) => c + 1);
+    fn(e);
   });
 
   const variants = {
@@ -56,11 +61,20 @@ function ActionButton({ onClick, icon: Icon, label, variant = 'default', disable
       {...(onPress ? pressHandlers(guard(onPress)) : { onClick: guard(onClick) })}
       data-primary-action={primary ? '' : undefined}
       data-testid={testId}
+      data-ripple-count={rippleCount}
       disabled={disabled}
-      className={`flex items-center gap-2 ${sizeClass} border font-mono uppercase tracking-wider transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed ${variants[variant]} ${className}`}
+      className={`relative overflow-hidden flex items-center gap-2 ${sizeClass} border font-mono uppercase tracking-wider transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-offset-2 focus-visible:ring-offset-dark-900 disabled:opacity-30 disabled:cursor-not-allowed ${variants[variant]} ${className}`}
     >
-      <Icon size={size === 'large' ? 22 : 18} />
-      {label}
+      {rippleCount > 0 && (
+        <span
+          key={rippleCount}
+          aria-hidden="true"
+          data-testid="btn-ripple"
+          className="btn-ripple-wave"
+        />
+      )}
+      <Icon size={size === 'large' ? 22 : 18} className="relative z-10" />
+      <span className="relative z-10">{label}</span>
     </motion.button>
   );
 }

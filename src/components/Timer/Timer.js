@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
 import { formatTime } from '../../utils/formatTime';
+import { prefersReducedMotion } from '../../utils/motion';
 
 function TimerDigit({ value, label }) {
   return (
@@ -118,11 +119,21 @@ function getFeverSeparatorColor(multiplier) {
 
 export default function Timer() {
   const { elapsedMs, phase } = useTimerStore();
-  const { mode, currentMultiplier, feverRunActive } = useGameStore();
+  const { mode, score, totalHits, currentMultiplier, feverRunActive } = useGameStore();
   const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
   const multiplier = currentMultiplier;
+  const reducedMotion = prefersReducedMotion();
+
+  // Crisp, brief lock-in pop on a hit (Classic / Weenie stop-success, or Fever hit).
+  // Zero layout shift; disabled when prefers-reduced-motion is enabled.
+  const isLockInActive = !reducedMotion && (
+    phase === 'stopped-success'
+    || (isFever && feverRunActive && totalHits > 0)
+  );
+  const lockInParity = isFever ? totalHits % 2 : score % 2;
+  const lockInClass = isLockInActive ? `timer-lock-in-${lockInParity}` : '';
 
   const getTimerColor = () => {
     if (isFever && (feverRunActive || phase === 'running')) {
@@ -195,7 +206,9 @@ export default function Timer() {
       </div>
 
       <div
-        className={`flex items-baseline justify-center font-display ${timerSizeClass} tracking-tight transition-all duration-300 ${getTimerColor()}`}
+        data-testid="timer-digits"
+        data-lock-in={isLockInActive ? 'true' : 'false'}
+        className={`flex items-baseline justify-center font-display ${timerSizeClass} tracking-tight transition-all duration-300 ${getTimerColor()} ${lockInClass}`}
       >
         <TimerDigit value={minutes} label="min" />
         <TimerSeparator colorClass={getSeparatorColor()} />

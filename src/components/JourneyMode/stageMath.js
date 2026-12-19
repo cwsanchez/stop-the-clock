@@ -208,6 +208,40 @@ export function streakToStageMultiplier(streak = 0) {
   return 1 + clamp(streak || 0, 0, 10) * 0.2;
 }
 
+// Tetris Effect-style Flow Tier (0..4) driven by consecutive hits:
+//   0: idle / 0 hits
+//   1: hits 1–2  (calm drifting light motes + crisp shockwave ring on stop)
+//   2: hits 3–5  (subtle orbital light arcs + beat-synced ambient motes)
+//   3: hits 6–9  (full-stage harmonic wave ripples + prism/gold shimmer on :00)
+//   4: hits 10+  ("Zone" state: flowing aurora ribbons + radiant radial bursts)
+export function getFlowTier(streak = 0) {
+  const n = Number(streak);
+  const s = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  if (s <= 0) return 0;
+  if (s <= 2) return 1;
+  if (s <= 5) return 2;
+  if (s <= 9) return 3;
+  return 4;
+}
+
+// Detects crossing upward into a waking flow tier (2, 3, or 4).
+// Tier 0 -> 1 stays calm so the first stop doesn't flash a tier-up swell.
+export function didFlowTierUp(prevStreak = 0, nextStreak = 0) {
+  const prevTier = getFlowTier(prevStreak);
+  const nextTier = getFlowTier(nextStreak);
+  return {
+    tieredUp: nextTier > prevTier && nextTier >= 2,
+    prevTier,
+    nextTier,
+  };
+}
+
+// Returns a mode-appropriate translucent glow color for card-level tier-up swells.
+export function getFlowGlowColor(theme = 'journey', flowTier = 1, alpha = 0.35) {
+  const palette = getPaletteForTier(clamp(flowTier || 1, 1, 4), theme);
+  return rgba(palette.glow, clamp(alpha, 0, 1));
+}
+
 // Maps tempo level onto [0, 1] so tier boundaries match the design table:
 //   Tempo 0–2  -> [0.00, 0.25)  Band 1
 //   Tempo 3–5  -> [0.25, 0.50)  Band 2

@@ -4,6 +4,7 @@ import useJourneyStore from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useSound from '../../hooks/useSound';
+import useBeatPulse from '../../hooks/useBeatPulse';
 import { fireBossDefeatConfetti } from './BossVisuals';
 import { prefersReducedMotion } from '../../utils/motion';
 import useJourneyPause, { freezeJourney, isJourneyFrozen, TYPING } from './useJourneyPause';
@@ -13,6 +14,7 @@ import { perfectChainPoints } from '../../game/perks';
 import { getDailyRun } from '../../game/daily';
 import { recordDailyScore } from '../../lib/dailyBest';
 import { emitStageFx } from './stageFx';
+import { didFlowTierUp, getFlowTier } from './stageMath';
 
 // Journey's timers and input wiring: the 250 ms game loop (the store's
 // tick(), which also spawns bosses and power-ups), the handlers for HIT,
@@ -29,9 +31,12 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const {
     playHitTier, playMultiplierChime, playFeverEnd,
     playLifeLost, playBossDefeat, playPowerUp, playShieldBreak, playPowerUpUse, playBossEscape,
+    playBeatPulse,
   } = useSound();
 
   const frozen = useJourneyStore((s) => s.pausedAt !== null);
+  const hitsWithoutMiss = useJourneyStore((s) => s.hitsWithoutMiss);
+  const forceHalfSecond = useJourneyStore((s) => s.forceHalfSecond);
   const journeyIntervalRef = useRef(null);
   const [shieldFlash, setShieldFlash] = useState(false);
   const [lifeLostFlash, setLifeLostFlash] = useState(false);
@@ -40,6 +45,16 @@ export default function useJourneyGame({ resetTimerLoop }) {
   // `motion` is false when the player asked for reduced motion.
   const [hitFeedback, setHitFeedback] = useState(null);
   const [multiplierBumps, setMultiplierBumps] = useState(0); // glow restarts
+  const [tierSwell, setTierSwell] = useState({ n: 0, tier: 0 });
+
+  useBeatPulse({
+    running: journeyActive,
+    paused: frozen,
+    streak: hitsWithoutMiss,
+    flowTier: getFlowTier(hitsWithoutMiss),
+    forceHalfSecond,
+    playBeatPulse,
+  });
 
   useEffect(() => {
     if (journeyEnded) {
@@ -132,6 +147,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
     // The rules panel is modal: nothing starts until it's closed.
     if (isRulesPanelOpen()) return;
     setHitFeedback(null);
+    setTierSwell({ n: 0, tier: 0 });
     useRunStatsStore.getState().clear('journey');
     resetTimerLoop();
     resetTimer();
@@ -151,6 +167,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const press = useCallback((aim = null) => {
     if (!useJourneyStore.getState().journeyActive || isJourneyFrozen()) return null;
 
+    const prevHitsWithoutMiss = useJourneyStore.getState().hitsWithoutMiss;
     // Judge the exact moment of input, not the last painted frame.
     const currentMs = getElapsedNow();
     const result = journeyPress(currentMs, aim);
@@ -190,7 +207,13 @@ export default function useJourneyGame({ resetTimerLoop }) {
 
     playHitTier(tier, perfectStreak);
     emitStageFx({ type: 'hit', channel: 'journey', tier, perfectStreak });
+    const nextHitsWithoutMiss = useJourneyStore.getState().hitsWithoutMiss;
+    const flowStep = didFlowTierUp(prevHitsWithoutMiss, nextHitsWithoutMiss);
     const motion = !prefersReducedMotion();
+    if (flowStep.tieredUp) {
+      emitStageFx({ type: 'tierUp', channel: 'journey', tier: flowStep.nextTier });
+      if (motion) setTierSwell((prev) => ({ n: prev.n + 1, tier: flowStep.nextTier }));
+    }
     setHitFeedback((prev) => ({
       n: (prev?.n || 0) + 1,
       tier,
@@ -285,6 +308,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
     const nextDaily = daily ? getDailyRun(daily.date) : null;
     const wasRunning = useTimerStore.getState().running;
     setHitFeedback(null);
+    setTierSwell({ n: 0, tier: 0 });
     setEscapedBoss(null);
     setShieldFlash(false);
     setLifeLostFlash(false);
@@ -301,6 +325,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const handleReset = useCallback(() => {
     resetJourney();
     setHitFeedback(null);
+    setTierSwell({ n: 0, tier: 0 });
     resetTimerLoop();
     resetTimer();
   }, [resetJourney, resetTimerLoop, resetTimer]);
@@ -311,6 +336,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
     escapedBoss,
     hitFeedback,
     multiplierBumps,
+    tierSwell,
     handleStart,
     handleStartDaily,
     handleHit,

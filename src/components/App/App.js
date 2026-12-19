@@ -17,7 +17,12 @@ import FeverEndScreen from '../FeverEndScreen/FeverEndScreen';
 import JourneyMode from '../JourneyMode/JourneyMode';
 import JourneyStageCanvas from '../JourneyMode/JourneyStageCanvas';
 import { emitStageFx } from '../JourneyMode/stageFx';
-import { streakToStageMultiplier } from '../JourneyMode/stageMath';
+import {
+  streakToStageMultiplier,
+  getFlowTier,
+  didFlowTierUp,
+  getFlowGlowColor,
+} from '../JourneyMode/stageMath';
 import CelebrationBadge from '../CelebrationBadge/CelebrationBadge';
 import MuteToggle from '../MuteToggle/MuteToggle';
 import WeenieOptions from '../WeenieOptions/WeenieOptions';
@@ -32,12 +37,13 @@ import useSettingsStore from '../../stores/useSettingsStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
+import useBeatPulse from '../../hooks/useBeatPulse';
 import useStartCountdown from '../../hooks/useStartCountdown';
 import { isStopSuccess, csToSeconds, getStopToleranceCs } from '../../utils/formatTime';
 import { shouldDecay } from '../../game/judge';
 import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseClient';
 import { handlePrimaryActionKey, handlePrimaryActionKeyUp } from '../../utils/pressHandlers';
-import { fireConfetti as launchConfetti } from '../../utils/motion';
+import { fireConfetti as launchConfetti, prefersReducedMotion } from '../../utils/motion';
 import { formatPressOffset, getPressOffset } from '../../utils/pressOffset';
 import { pickStreakCelebration } from '../../utils/celebrations';
 import { getModeProgress, recordStreak, recordScore } from '../../lib/localProgress';
@@ -197,7 +203,7 @@ export default function App() {
   const {
     mode, score, incrementScore, failAttempt, resetGame, setPersonalBest, setBestStreak,
     isNewBest, clearResult,
-    feverRunActive, feverEnded, feverRunDifficulty, currentMultiplier, perfectStreak, lastHitElapsedMs,
+    feverRunActive, feverEnded, feverRunDifficulty, currentMultiplier, perfectStreak, feverHitStreak, lastHitElapsedMs,
     startFeverRun, feverPress, feverResetMultiplier, endFeverRun, resetFever,
   } = useGameStore();
   const {
@@ -215,12 +221,13 @@ export default function App() {
   const { start: startCountdown, cancel: cancelCountdown } = countdown;
   const {
     playSuccess, playFail, playNewBest,
-    playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd,
+    playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd, playBeatPulse,
   } = useSound();
 
   const [activeTab, setActiveTab] = useState('leaderboard');
   const [showChallenge, setShowChallenge] = useState(false);
   const [rateLimitMsg, setRateLimitMsg] = useState('');
+  const [tierSwell, setTierSwell] = useState({ n: 0, tier: 0 });
   const feverIntervalRef = useRef(null);
   // The Fever "NEW BEST!" badge shows once per run (later PERFECTs get theirs).
   const feverBestCelebratedRef = useRef(false);
@@ -247,6 +254,7 @@ export default function App() {
   // a fresh log.
   useEffect(() => {
     useRunStatsStore.getState().clearAll();
+    setTierSwell({ n: 0, tier: 0 });
   }, [mode]);
 
   useEffect(() => {
@@ -500,18 +508,26 @@ export default function App() {
     useRunStatsStore.getState().record(mode, pressEntry(judgedMs, { hit: success }));
 
     if (success) {
+      const prevScore = useGameStore.getState().score;
       incrementScore({ ranked });
+      const after = useGameStore.getState();
       if (ranked && usesLocalProgress() && STREAK_MODES.includes(mode)) {
-        recordStreak(mode, useGameStore.getState().score);
+        recordStreak(mode, after.score);
       }
-      playSuccess();
+      playSuccess(after.score);
       // Stage FX and celebration badges: decided after judging and scoring,
       // never read by either. Classic only scores dead-on :00 stops, so its
       // hits are all 'perfect'; in Weenie a :00 stop is a PERFECT among its
       // forgiving 'good' hits.
-      const after = useGameStore.getState();
       const perfect = mode === 'weenie' && getPressOffset(judgedMs).kind === 'perfect';
       emitStageFx({ type: 'hit', channel: mode, tier: mode === 'classic' || perfect ? 'perfect' : 'good' });
+      const flowStep = didFlowTierUp(prevScore, after.score);
+      if (flowStep.tieredUp) {
+        emitStageFx({ type: 'tierUp', channel: mode, tier: flowStep.nextTier });
+        if (!prefersReducedMotion()) {
+          setTierSwell((prev) => ({ n: prev.n + 1, tier: flowStep.nextTier }));
+        }
+      }
       const celebration = pickStreakCelebration({ streak: after.score, newBest: after.isNewBest, perfect });
       if (celebration) emitStageFx({ type: 'celebrate', channel: mode, ...celebration });
       // incrementScore() has already raised personalBest to this score, so
@@ -538,6 +554,7 @@ export default function App() {
   const handleFeverHit = useCallback(() => {
     if (!feverRunActive) return;
 
+    const prevFeverStreak = useGameStore.getState().feverHitStreak;
     const currentMs = getElapsedNow();
     const result = feverPress(currentMs);
 
@@ -553,6 +570,7 @@ export default function App() {
     }
 
     const { isPerfect, multiplier: newMultiplier, oldMultiplier } = result;
+    const nextFeverStreak = useGameStore.getState().feverHitStreak;
 
     emitStageFx({
       type: 'hit',
@@ -561,10 +579,18 @@ export default function App() {
       perfectStreak: result.perfectStreak,
     });
 
+    const flowStep = didFlowTierUp(prevFeverStreak, nextFeverStreak);
+    if (flowStep.tieredUp) {
+      emitStageFx({ type: 'tierUp', channel: 'fever', tier: flowStep.nextTier });
+      if (!prefersReducedMotion()) {
+        setTierSwell((prev) => ({ n: prev.n + 1, tier: flowStep.nextTier }));
+      }
+    }
+
     if (isPerfect) {
-      playFeverPerfect();
+      playFeverPerfect(result.perfectStreak, nextFeverStreak);
     } else {
-      playFeverHit();
+      playFeverHit(nextFeverStreak);
     }
 
     if (newMultiplier > oldMultiplier && newMultiplier !== oldMultiplier) {
@@ -670,6 +696,7 @@ export default function App() {
 
   const handleReset = useCallback(() => {
     cancelCountdown();
+    setTierSwell({ n: 0, tier: 0 });
     const chosenFeverDiff = useSettingsStore.getState().feverDifficulty;
     if (isFever) {
       resetFever();
@@ -706,6 +733,21 @@ export default function App() {
   // while the clock is stopped.
   const streakStageActive = phase !== 'idle' || countdown.active;
   const streakStageBeat = phase === 'running' ? 'clock' : countdown.active ? 'ambient' : 'off';
+  const activeFlowStreak = isFever
+    ? (feverRunActive ? feverHitStreak : 0)
+    : STREAK_MODES.includes(mode)
+      ? (phase === 'stopped-fail' ? 0 : score)
+      : 0;
+  const activeFlowTier = getFlowTier(activeFlowStreak);
+
+  // Subtle rhythmic :00 audio pulse while Classic / Weenie / Fever clock is ticking.
+  useBeatPulse({
+    running: !isJourney && phase === 'running' && (!isFever || feverRunActive),
+    paused: false,
+    streak: activeFlowStreak,
+    flowTier: activeFlowTier,
+    playBeatPulse,
+  });
 
   return (
     // reducedMotion="user": with the OS "reduce motion" setting on, framer
@@ -783,6 +825,7 @@ export default function App() {
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 lg:gap-8">
             <div className="flex flex-col items-center">
               <motion.div
+                data-flow-tier={activeFlowTier}
                 className={`relative w-full border rounded-3xl p-6 sm:p-10 backdrop-blur-sm transition-all duration-500 ${
                   isFever
                     ? feverRunActive
@@ -801,6 +844,16 @@ export default function App() {
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.5 }}
               >
+                {tierSwell.n > 0 && (
+                  <div
+                    key={tierSwell.n}
+                    aria-hidden="true"
+                    data-testid="tier-swell-glow"
+                    data-tier={tierSwell.tier}
+                    className={`pointer-events-none absolute inset-0 rounded-3xl z-0 card-tier-swell-${tierSwell.n % 2}`}
+                    style={{ '--flow-glow': getFlowGlowColor(mode, tierSwell.tier, 0.36) }}
+                  />
+                )}
                 {isFever && (
                   <JourneyStageCanvas
                     theme="fever"
@@ -810,6 +863,7 @@ export default function App() {
                     active={feverRunActive}
                     frozen={false}
                     perfectStreak={perfectStreak}
+                    streak={activeFlowStreak}
                   />
                 )}
                 {STREAK_MODES.includes(mode) && (
@@ -820,6 +874,7 @@ export default function App() {
                     multiplier={streakToStageMultiplier(score)}
                     active={streakStageActive}
                     beat={streakStageBeat}
+                    streak={activeFlowStreak}
                   />
                 )}
                 <CelebrationBadge key={`badge-${mode}`} channel={mode} />

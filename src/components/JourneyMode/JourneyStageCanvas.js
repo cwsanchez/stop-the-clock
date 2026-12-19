@@ -7,6 +7,7 @@ import {
   rgba,
   computeStageEnergy,
   getEnergyTier,
+  getFlowTier,
   getPaletteForTier,
   getStageTuning,
   clonePalette,
@@ -23,7 +24,7 @@ const MAX_PARTICLES_DESKTOP = 80;
 const MAX_PARTICLES_MOBILE = 45;
 const AMBIENT_COUNT_DESKTOP = 20;
 const AMBIENT_COUNT_MOBILE = 12;
-const MAX_RINGS = 6;
+const MAX_RINGS = 10;
 const MAX_TRAILS = 6;
 const MOBILE_BREAKPOINT = 640;
 
@@ -209,6 +210,7 @@ export default function JourneyStageCanvas({
   frozen = false,
   active = false,
   perfectStreak = 0,
+  streak = 0,
   theme = 'journey',
   channel = theme,
   beat = 'clock',
@@ -226,6 +228,7 @@ export default function JourneyStageCanvas({
     frozen,
     active,
     perfectStreak,
+    streak,
     theme,
     channel,
     beat,
@@ -244,6 +247,9 @@ export default function JourneyStageCanvas({
       trails: makeTrailPool(),
       ambientReady: false,
       energy: 0,
+      flowLevel: 0,
+      tierSwell: 0,
+      tierArcAngle: 0,
       palette: clonePalette(getPaletteForTier(1, theme)),
       anchorY: null,
       prevPhase: 0,
@@ -370,6 +376,96 @@ export default function JourneyStageCanvas({
       const digitClearR = Math.max(54, minDim * 0.16);
       const { fx } = getStageTuning(st.theme);
       const pal = eng.palette;
+      const flowTier = getFlowTier(st.streak);
+      const diagR = Math.hypot(w, h) * 0.62;
+
+      // Helper for Flow Tier 3+ harmonic wave ripples, exact :00 prism/gold
+      // shimmer, and Tier 4 "Zone" radiant radial bursts across all modes.
+      const emitFlowHitLayers = (isExactPerfect) => {
+        if (flowTier < 3) return;
+        const flowFx = Math.max(fx, 0.7);
+        // Tier 3+: full-stage harmonic wave ripple sweeping across the canvas
+        spawnRing({
+          x: cx,
+          y: cy,
+          startR: digitClearR * 0.9,
+          endR: diagR,
+          maxLife: 0.85,
+          lineWidth: 1.5,
+          rgb: pal.secondary,
+          alpha: 0.34 * flowFx,
+        });
+        // Tier 3+: subtle prism/gold shimmer on exact :00 hits
+        if (isExactPerfect) {
+          spawnRing({
+            x: cx,
+            y: cy,
+            startR: digitClearR * 0.75,
+            endR: minDim * 0.56,
+            maxLife: 0.64,
+            lineWidth: 1.4,
+            rgb: GOLD,
+            alpha: 0.34 * flowFx,
+          });
+          spawnRadialSparks({
+            cx,
+            cy,
+            innerR: digitClearR,
+            count: 8,
+            speedMin: 110,
+            speedMax: 210,
+            rgb: GOLD,
+            colorKey: 'gold',
+            streak: false,
+            size: 4.2,
+          });
+        }
+        // Tier 4 ("Zone"): radiant radial burst + second sweeping wave
+        if (flowTier >= 4) {
+          spawnRing({
+            x: cx,
+            y: cy,
+            startR: digitClearR * 0.7,
+            endR: diagR * 1.12,
+            maxLife: 0.96,
+            lineWidth: 1.3,
+            rgb: pal.accent,
+            alpha: 0.26 * flowFx,
+          });
+          const burstRgb = isExactPerfect ? GOLD : pal.accent;
+          const burstKey = isExactPerfect ? 'gold' : nearestStampKey(pal.accent, st.theme);
+          spawnRadialSparks({
+            cx,
+            cy,
+            innerR: digitClearR,
+            count: Math.round(16 * flowFx),
+            speedMin: 130,
+            speedMax: 265,
+            rgb: burstRgb,
+            colorKey: burstKey,
+            streak: true,
+            size: 4.8,
+          });
+        }
+      };
+
+      // Gentle halo swell when entering a new flow tier (no jarring flash).
+      if (event.type === 'tierUp') {
+        eng.tierSwell = 1;
+        const tierNum = event.tier || flowTier || 2;
+        const swellRgb = tierNum >= 4 ? GOLD : pal.accent;
+        spawnRing({
+          x: cx,
+          y: cy,
+          startR: minDim * 0.2,
+          endR: minDim * 0.58,
+          maxLife: 0.78,
+          lineWidth: 2.2,
+          rgb: swellRgb,
+          alpha: 0.42 * Math.max(fx, 0.75),
+        });
+        return;
+      }
 
       // Classic: one crisp ring in the clock's colour and a few sparks.
       // Weenie Hut Jr: warm and a little bouncier; a dead-on :00 ('perfect')
@@ -389,6 +485,7 @@ export default function JourneyStageCanvas({
             cx, cy, innerR: digitClearR, count: 8, speedMin: 80, speedMax: 160,
             rgb: pal.accent, colorKey: nearestStampKey(pal.accent, st.theme), streak: false, size: 4.5,
           });
+          emitFlowHitLayers(true);
           return;
         }
         const ringRgb = perfect ? GOLD : pal.glow;
@@ -410,11 +507,13 @@ export default function JourneyStageCanvas({
           colorKey: perfect ? 'gold' : nearestStampKey(pal.accent, st.theme),
           streak: perfect, size: perfect ? 5 : 6,
         });
+        emitFlowHitLayers(perfect);
         return;
       }
 
       // Classic / Weenie miss: a soft ring folding inward and a faint red edge.
       if (event.type === 'miss') {
+        eng.tierSwell = 0;
         spawnRing({
           x: cx, y: cy, startR: minDim * 0.4, endR: digitClearR * 0.9,
           maxLife: 0.42, lineWidth: 1.6, rgb: MISS_RED, alpha: 0.32 * fx,
@@ -550,10 +649,12 @@ export default function JourneyStageCanvas({
             size: 5,
           });
         }
+        emitFlowHitLayers(tier === 'perfect');
         return;
       }
 
       if (event.type === 'lifeLost') {
+        eng.tierSwell = 0;
         const red = [239, 68, 68];
         spawnRing({
           x: cx,
@@ -751,7 +852,8 @@ export default function JourneyStageCanvas({
       const cy = stageCenterY(st.theme, eng, h);
       const minDim = Math.min(w, h);
 
-      // Energy + smooth ~0.8 s palette lerp
+      // Energy + smooth ~0.8 s palette lerp + smooth flow-tier glide
+      // (rises cleanly on streak, settles gracefully back to calm on miss).
       const targetEnergy = Math.min(computeStageEnergy({
         multiplier: st.multiplier,
         tempoLevel: st.tempoLevel,
@@ -763,6 +865,17 @@ export default function JourneyStageCanvas({
       eng.energy += (targetEnergy - eng.energy) * k;
       eng.palette = lerpPalette(eng.palette, targetPalette, k);
       const pal = eng.palette;
+
+      const targetFlowTier = st.active ? getFlowTier(st.streak) : 0;
+      const flowK = smoothFactor(dt, targetFlowTier < eng.flowLevel ? 1.15 : 0.75);
+      eng.flowLevel += (targetFlowTier - eng.flowLevel) * flowK;
+      if (eng.flowLevel < 0.005 && targetFlowTier === 0) eng.flowLevel = 0;
+      eng.tierSwell = Math.max(0, eng.tierSwell - dt * 1.15);
+
+      const tier2Alpha = clamp(eng.flowLevel - 1, 0, 1);
+      const tier3Alpha = clamp(eng.flowLevel - 2, 0, 1);
+      const zoneAlpha = clamp(eng.flowLevel - 3, 0, 1);
+      const swellBoost = eng.tierSwell > 0 ? Math.sin(eng.tierSwell * Math.PI) : 0;
 
       // Beat phase from live game clock (:00 normally, .50 during Phantom Lord).
       // 'ambient' breathes once a second at reduced strength; 'off' rests.
@@ -782,11 +895,13 @@ export default function JourneyStageCanvas({
       eng.prevPhase = st.beat === 'clock' ? phase : 0;
 
       const streakFactor = clamp((st.perfectStreak || 0) / 8, 0, 1);
-      const pulseStrength = 0.35 + eng.energy * 0.5 + streakFactor * 0.15;
+      const pulseStrength = 0.35 + eng.energy * 0.5 + streakFactor * 0.15 + tier2Alpha * 0.12;
 
-      // Nudge ambient dust motes outward on each beat crossing.
+      // Nudge ambient dust motes outward on each beat crossing; motes wake up
+      // and synchronize more noticeably to the :00 beat at Flow Tier 2+.
       if (beatCrossed) {
-        const nudge = 18 + pulseStrength * 34;
+        const beatSyncScale = eng.energy >= 0.25 ? 1 : 0.45 + 0.55 * tier2Alpha;
+        const nudge = (18 + pulseStrength * 34) * beatSyncScale;
         for (let i = 0; i < ambientCount; i++) {
           const p = eng.particles[i];
           const dx = p.x - cx;
@@ -854,18 +969,26 @@ export default function JourneyStageCanvas({
         ctx.fillRect(0, 0, w, h);
       }
 
-      // 2. Tier 2+ Aurora Flow: dual flowing sine ribbons framing top/bottom edges
-      if (eng.energy >= 0.18 && tuning.aurora) {
-        const ribbonAlpha = clamp((eng.energy - 0.18) / 0.25, 0, 1) * (0.14 + pulse * 0.08);
+      // 2. Aurora Flow (energy >= 0.18 or Flow Tier 4 "Zone"):
+      // dual flowing sine ribbons framing top/bottom edges in the mode's palette.
+      const energyRibbon = eng.energy >= 0.18 && tuning.aurora
+        ? clamp((eng.energy - 0.18) / 0.25, 0, 1)
+        : 0;
+      const ribbonStrength = Math.max(energyRibbon, zoneAlpha * 0.92);
+      if (ribbonStrength > 0.01) {
+        const ribbonAlpha = ribbonStrength * (0.14 + pulse * 0.08) * Math.max(tuning.glow, 0.75);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.6 + zoneAlpha * 0.4;
         const steps = mobile ? 20 : 32;
-        for (let band = 0; band < 2; band++) {
-          const baseY = band === 0 ? h * 0.11 : h * 0.89;
-          const amp = (10 + eng.energy * 10) * (1 + pulse * 0.25);
-          const speed = band === 0 ? 1.15 : -0.95;
-          ctx.strokeStyle = rgba(band === 0 ? pal.secondary : pal.primary, ribbonAlpha);
+        const bandCount = zoneAlpha > 0.05 ? 3 : 2;
+        for (let band = 0; band < bandCount; band++) {
+          const baseY = band === 0 ? h * 0.11 : band === 1 ? h * 0.89 : h * 0.16;
+          const amp = (10 + Math.max(eng.energy, zoneAlpha * 0.8) * 10) * (1 + pulse * 0.25);
+          const speed = band === 0 ? 1.15 : band === 1 ? -0.95 : 0.72;
+          const bandCol = band === 0 ? pal.secondary : band === 1 ? pal.primary : pal.accent;
+          const bandAlpha = band === 2 ? ribbonAlpha * zoneAlpha * 0.55 : ribbonAlpha;
+          ctx.strokeStyle = rgba(bandCol, bandAlpha);
           ctx.beginPath();
           for (let s = 0; s <= steps; s++) {
             const u = s / steps;
@@ -897,7 +1020,7 @@ export default function JourneyStageCanvas({
         ctx.restore();
       }
 
-      // 4. Beat-synced luminous halo / expanding beat ring behind the clock
+      // 4. Beat-synced luminous halo / expanding beat ring + Flow Tier orbital arcs
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const baseR = minDim * 0.22;
@@ -905,12 +1028,40 @@ export default function JourneyStageCanvas({
       const wobble = tuning.bounce
         ? tuning.bounce * 0.05 * Math.sin(phase * Math.PI * 4) * (1 - phase) * (1 - phase) * beatGain
         : 0;
-      const haloR = baseR * (1 + 0.12 * pulse * pulseStrength + wobble);
-      ctx.strokeStyle = rgba(pal.glow, (0.11 + pulse * 0.17 * pulseStrength) * tuning.glow);
-      ctx.lineWidth = 1.6 + pulse * 1.6;
+      const haloR = baseR * (1 + 0.12 * pulse * pulseStrength + wobble + 0.09 * swellBoost);
+      ctx.strokeStyle = rgba(pal.glow, (0.11 + pulse * 0.17 * pulseStrength + swellBoost * 0.18) * tuning.glow);
+      ctx.lineWidth = 1.6 + pulse * 1.6 + swellBoost * 1.2;
       ctx.beginPath();
       ctx.arc(cx, cy, haloR, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Flow Tier 2+: subtle orbital light arcs wake up around the clock halo
+      if (tier2Alpha > 0.01) {
+        eng.tierArcAngle += dt * (0.45 + 0.18 * eng.flowLevel);
+        const arcR = baseR * (1.16 + 0.06 * pulse + 0.06 * swellBoost);
+        const arcSpan = 0.56 + tier3Alpha * 0.14;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 1.5 + pulse * 0.5;
+        ctx.strokeStyle = rgba(pal.accent, tier2Alpha * (0.16 + pulse * 0.14 + swellBoost * 0.1) * tuning.glow);
+        for (let i = 0; i < 2; i++) {
+          const a0 = eng.tierArcAngle + i * Math.PI;
+          ctx.beginPath();
+          ctx.arc(cx, cy, arcR, a0, a0 + arcSpan);
+          ctx.stroke();
+        }
+        // Flow Tier 3+: delicate counter-rotating outer harmonic arcs
+        if (tier3Alpha > 0.01) {
+          const outerR = baseR * (1.33 + 0.08 * pulse);
+          ctx.lineWidth = 1.15;
+          ctx.strokeStyle = rgba(pal.secondary, tier3Alpha * (0.12 + pulse * 0.11) * tuning.glow);
+          for (let i = 0; i < 2; i++) {
+            const a0 = -eng.tierArcAngle * 0.72 + Math.PI * 0.5 + i * Math.PI;
+            ctx.beginPath();
+            ctx.arc(cx, cy, outerR, a0, a0 + 0.42);
+            ctx.stroke();
+          }
+        }
+      }
 
       // Expanding beat wave (fades cleanly across the beat)
       const waveT = clamp(phase / 0.72, 0, 1);
@@ -1045,11 +1196,12 @@ export default function JourneyStageCanvas({
           if (p.y < -10) p.y = h + 10;
           if (p.y > h + 10) p.y = -10;
 
-          // Keep dust soft near the central clock digits
+          // Keep dust soft near the central clock digits; synchronize pulse at Flow Tier 2+
           const distToCenter = Math.hypot(p.x - cx, p.y - cy);
           const centerAtten = clamp(distToCenter / (minDim * 0.24), 0.2, 1);
-          const a = p.alpha * centerAtten * (0.7 + eng.energy * 0.4 + pulse * 0.25);
-          drawStamp(p.x, p.y, p.size * (1 + pulse * 0.15), a, dustKey, pal.accent);
+          const motePulse = pulse * (0.18 + 0.34 * tier2Alpha);
+          const a = p.alpha * centerAtten * (0.7 + eng.energy * 0.4 + motePulse);
+          drawStamp(p.x, p.y, p.size * (1 + motePulse * 0.75), a, dustKey, pal.accent);
         } else {
           p.life += dt;
           if (p.life >= p.maxLife) {
@@ -1139,6 +1291,7 @@ export default function JourneyStageCanvas({
   // Classic / Weenie while idle).
   const energy = Math.min(computeStageEnergy({ multiplier, tempoLevel, active }), tuning.maxEnergy);
   const tier = getEnergyTier(energy);
+  const flowTier = active ? getFlowTier(streak) : 0;
   const staticPalette = getPaletteForTier(tier, theme);
   const showStaticBackdrop = reducedMotion || !active;
   const staticStyle = showStaticBackdrop
@@ -1156,6 +1309,7 @@ export default function JourneyStageCanvas({
       data-reduced-motion={reducedMotion ? 'true' : 'false'}
       data-backdrop={showStaticBackdrop ? 'static' : 'live'}
       data-energy-tier={tier}
+      data-flow-tier={flowTier}
       className="absolute inset-0 w-full h-full pointer-events-none rounded-3xl z-0"
       style={staticStyle}
     />
