@@ -269,6 +269,45 @@
   100% { opacity: 0; }
 }
 
+/* Journey orb sizes: tap area (button) and visible core. ~90% on phones
+   under 400px so orbs don't crowd the clock and boss banner. */
+.orb-tap-boss, .orb-tap-reaper { width: 84px; height: 84px; }
+.orb-tap-reaper { margin-left: -42px; margin-top: -42px; }
+.orb-tap-powerup { width: 88px; height: 88px; }
+.orb-core-boss { width: 64px; height: 64px; }
+.orb-core-reaper { width: 66px; height: 66px; }
+.orb-core-powerup { width: 70px; height: 70px; }
+@media (max-width: 399px) {
+  .orb-tap-boss, .orb-tap-reaper { width: 76px; height: 76px; }
+  .orb-tap-reaper { margin-left: -38px; margin-top: -38px; }
+  .orb-tap-powerup { width: 79px; height: 79px; }
+  .orb-core-boss { width: 58px; height: 58px; }
+  .orb-core-reaper { width: 59px; height: 59px; }
+  .orb-core-powerup { width: 63px; height: 63px; }
+}
+
+/* Orb spawn: a crisp pop-in with a little overshoot. Only on the visual
+   (pointer-events-none) layer, so the tap area is full size from the first
+   frame. `backwards` hands the transform back to hover/press afterwards. */
+.orb-pop-in {
+  animation: orb-pop-in 160ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+@keyframes orb-pop-in {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* Orb press: a quick squash, bottoming out ~70 ms in (replayed from JS on
+   pointerdown, so it shows even where :active doesn't). */
+.orb-squash {
+  animation: orb-squash 140ms ease-out;
+}
+@keyframes orb-squash {
+  0% { transform: scale(1); }
+  50% { transform: scale(0.84, 0.88); }
+  100% { transform: scale(1); }
+}
+
 .reaper-orb {
   animation: float 1.2s ease-in-out infinite;
 }

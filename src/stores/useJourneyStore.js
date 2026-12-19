@@ -12,14 +12,14 @@ import { createDailyRngs, DAILY_DIFFICULTY } from '../game/daily';
 // numbers players see are the numbers the game uses.
 export const STARTING_LIVES = 5;
 export const INACTIVITY_PENALTY_MS = 5000; // no hit for this long costs a life
-export const FIRST_BOSS_DELAY_MS = 6000; // first mini-boss after the run starts
-export const BOSS_SPAWN_DELAY_MS = 9000; // gap after a mini-boss is defeated or escapes
-export const BOSS_RAMP_START_SECS = 120; // +1 requirement starting here
-export const BOSS_RAMP_STEP_SECS = 75; // then +1 every this many seconds
-export const SPECIAL_BOSS_MIN_PLAYTIME_SECS = 40;
-export const SPECIAL_BOSS_COOLDOWN_SECS = 20;
-export const POWERUP_SPAWN_MIN_MS = 8000; // a power-up orb every 8–12 s
-export const POWERUP_SPAWN_JITTER_MS = 4000;
+export const FIRST_BOSS_DELAY_MS = 3500; // first mini-boss after the run starts
+export const BOSS_SPAWN_DELAY_MS = 4500; // gap after a mini-boss is defeated or escapes
+export const BOSS_RAMP_START_SECS = 75; // +1 requirement starting here
+export const BOSS_RAMP_STEP_SECS = 50; // then +1 every this many seconds
+export const SPECIAL_BOSS_MIN_PLAYTIME_SECS = 25;
+export const SPECIAL_BOSS_COOLDOWN_SECS = 12;
+export const POWERUP_SPAWN_MIN_MS = 5000; // a power-up orb every 5–8 s
+export const POWERUP_SPAWN_JITTER_MS = 3000;
 
 // Every random draw in a run goes through rand(stream). In a Daily Challenge
 // run each stream ('bosses', 'powerUps', 'orbs', 'perks') is a seeded PRNG
@@ -67,12 +67,12 @@ const MINI_BOSSES = [
   },
 ];
 
-// Each objective unlocks a special boss. Hits is a minute of steady play,
-// not a tutorial; Power-ups is a handful of orbs, not five perfect minutes.
+// Each objective unlocks a special boss within roughly the first minute of
+// steady play: a handful of orbs, a few dozen hits, a few bosses.
 const OBJECTIVES = [
-  { id: 'powerUps', label: 'Power-ups', target: 6, emoji: '🔮', color: '#a855f7' },
-  { id: 'hits', label: 'Hits', target: 60, emoji: '🎯', color: '#3b82f6' },
-  { id: 'bosses', label: 'Bosses', target: 4, emoji: '⚔️', color: '#f59e0b' },
+  { id: 'powerUps', label: 'Power-ups', target: 4, emoji: '🔮', color: '#a855f7' },
+  { id: 'hits', label: 'Hits', target: 40, emoji: '🎯', color: '#3b82f6' },
+  { id: 'bosses', label: 'Bosses', target: 3, emoji: '⚔️', color: '#f59e0b' },
 ];
 
 const SPECIAL_BOSSES = {

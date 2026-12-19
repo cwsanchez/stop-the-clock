@@ -5,7 +5,7 @@ jest.mock('../../hooks/useSound', () => {
   const mockSounds = {};
   ['playSuccess', 'playFail', 'playNewBest', 'playFeverHit', 'playFeverPerfect',
     'playMultiplierChime', 'playFeverEnd', 'playLifeLost', 'playBossDefeat',
-    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape'].forEach((name) => { mockSounds[name] = jest.fn(); });
+    'playPowerUp', 'playShieldBreak', 'playHitTier', 'playPowerUpUse', 'playBossEscape', 'playOrbPop'].forEach((name) => { mockSounds[name] = jest.fn(); });
   return { __esModule: true, default: () => mockSounds, mockSounds };
 });
 
@@ -446,14 +446,10 @@ describe('Visual Slice 5: boss arenas and the special-boss strip', () => {
   test('special-boss pills share one in-flow strip above the boss slot (no stacked absolute banners)', () => {
     const { SPECIAL_BOSSES } = require('../../stores/useJourneyStore');
     beginJourney();
-    const strip = screen.getByTestId('special-boss-strip');
-    expect(strip.className).not.toMatch(/\babsolute\b/);
-    expect(strip.className).toMatch(/\bh-6\b/);
-    expect(strip.className).toMatch(/overflow-hidden/);
-    expect(strip.className).toMatch(/pointer-events-none/);
-    // It sits right before the boss slot, so the clock row never moves.
-    expect(strip.nextElementSibling).toBe(screen.getByTestId('boss-slot'));
-    expect(strip).toBeEmptyDOMElement();
+    // Nothing to show: no strip at all, so it adds no dead space above the
+    // boss slot and doesn't push the clock down.
+    expect(screen.queryByTestId('special-boss-strip')).not.toBeInTheDocument();
+    expect(screen.getByTestId('boss-slot').previousElementSibling).toBe(screen.getByTestId('journey-hud'));
 
     act(() => useJourneyStore.setState({
       currentSpecialBoss: SPECIAL_BOSSES.powerUps,
@@ -463,6 +459,13 @@ describe('Visual Slice 5: boss arenas and the special-boss strip', () => {
       forceHalfSecond: true,
     }));
     advance(300);
+    const strip = screen.getByTestId('special-boss-strip');
+    expect(strip.className).not.toMatch(/\babsolute\b/);
+    expect(strip.className).toMatch(/\bh-6\b/);
+    expect(strip.className).toMatch(/overflow-hidden/);
+    expect(strip.className).toMatch(/pointer-events-none/);
+    // It sits right before the boss slot.
+    expect(strip.nextElementSibling).toBe(screen.getByTestId('boss-slot'));
     const pills = [
       screen.getByTestId('special-multiplier'),
       screen.getByTestId('special-boss-goal'),

@@ -4,7 +4,7 @@ import useSound, { __resetAudioContextForTests } from './useSound';
 import useBeatPulse from './useBeatPulse';
 import useSettingsStore from '../stores/useSettingsStore';
 import { timerClock } from '../stores/useTimerStore';
-import { getPentatonicFrequency } from '../utils/harmonicAudio';
+import { getPentatonicFrequency, ORB_POP_SPEC } from '../utils/harmonicAudio';
 
 function createMockAudioContext({ withFilter = true, state = 'running' } = {}) {
   const oscillators = [];
@@ -173,6 +173,23 @@ describe('useSound Web Audio escalation & safety', () => {
     expect(minimal.oscillators[0].connect).toHaveBeenCalledWith(minimal.gains[0]);
   });
 
+  test('playOrbPop is one short, quick pitch-drop pop', () => {
+    const mock = createMockAudioContext();
+    window.AudioContext = jest.fn(() => mock.ctx);
+
+    let sound;
+    render(<SoundHarness onReady={(api) => { sound = api; }} />);
+    sound.playOrbPop();
+
+    expect(mock.oscillators).toHaveLength(1);
+    const [osc] = mock.oscillators;
+    expect(osc.frequency.setValueAtTime).toHaveBeenCalledWith(ORB_POP_SPEC.startFreq, 0);
+    expect(osc.frequency.exponentialRampToValueAtTime).toHaveBeenCalledWith(ORB_POP_SPEC.endFreq, ORB_POP_SPEC.duration);
+    expect(ORB_POP_SPEC.endFreq).toBeLessThan(ORB_POP_SPEC.startFreq);
+    expect(ORB_POP_SPEC.duration).toBeLessThanOrEqual(0.12);
+    expect(osc.stop).toHaveBeenCalledWith(ORB_POP_SPEC.duration + 0.02);
+  });
+
   test('playBeatPulse gates below tier 2 / streak 2 and escalates layers at tiers 2, 3, and 4', () => {
     const mock = createMockAudioContext();
     window.AudioContext = jest.fn(() => mock.ctx);
@@ -211,6 +228,7 @@ describe('useSound Web Audio escalation & safety', () => {
     sound.playFeverPerfect(3);
     sound.playBeatPulse(4, 12);
     sound.playHitTier('perfect', 4);
+    sound.playOrbPop();
     expect(window.AudioContext).not.toHaveBeenCalled();
 
     // Unmuted with suspended AudioContext: resumes safely

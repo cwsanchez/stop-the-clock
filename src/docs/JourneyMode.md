@@ -1,8 +1,8 @@
 # ⚔️ Journey Mode — Developer Deep-Dive
 
-Journey Mode is a gauntlet layered on top of the core timer mechanic. The player starts with **5 lives**, a nonstop timer, and three difficulty tiers. The first mini-boss spawns 6 seconds in, and subsequent mini-bosses spawn 9 seconds after each defeat or escape; every boss must be beaten within a time limit, and every boss defeated raises the **tempo**, which narrows the hit window. Floating power-up orbs drift across the screen, every boss beaten offers a **perk draft** (pick 1 of 3 run modifiers), and three run objectives track your progress. The final score is efficiency-weighted, and the end screen shows it step by step.
+Journey Mode is a gauntlet layered on top of the core timer mechanic. The player starts with **5 lives**, a nonstop timer, and three difficulty tiers. The first mini-boss spawns 3.5 seconds in, and subsequent mini-bosses spawn 4.5 seconds after each defeat or escape; every boss must be beaten within a time limit, and every boss defeated raises the **tempo**, which narrows the hit window. Floating power-up orbs drift across the screen, every boss beaten offers a **perk draft** (pick 1 of 3 run modifiers), and three run objectives track your progress. The final score is efficiency-weighted, and the end screen shows it step by step.
 
-Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms, drafting perks at random) lasts a median of about **4 minutes on Normal (244 s)** and **5 minutes on Easy (305 s)**, and even a near-perfect player (SD 5 ms) about **8½ minutes (506 s)** (see [Tempo](#-tempo-escalation)).
+Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms, drafting perks at random) lasts a median of about **3½ minutes on Normal (217 s)** and **4 minutes on Easy (240 s)**, and even a near-perfect player (SD 5 ms) about **8 minutes (492 s)** (see [Tempo](#-tempo-escalation)).
 
 This document is the single source of truth for every Journey Mode constant, formula, and code path. All references point to the actual source files — search for the quoted strings or line ranges to jump straight into the code.
 
@@ -117,8 +117,8 @@ The values are fractional centiseconds: `classifyPress()` works in milliseconds 
 
 | Player timing SD | Normal median (with perks) | Easy median (with perks) |
 |---|---|---|
-| **5 ms (the "elite player")** | **506 s** (427–670), 27 bosses | **512 s** (433–775), 27 bosses |
-| **20 ms (the "steady average player")** | **244 s** (155–301), 15 bosses | **305 s** (241–339), 17 bosses |
+| **5 ms (the "elite player")** | **492 s** (330–844), 31 bosses | **510 s** (330–789), 31 bosses |
+| **20 ms (the "steady average player")** | **217 s** (167–257), 17 bosses | **240 s** (190–286), 18 bosses |
 
 (5 ms without the 5b post-cap ramp never ended: the 30-minute cap.) The tests assert the steady Normal median is within 180–360 s, the elite Normal median within about 10 minutes (≤ 660 s), and that every run ends. Over a long run the sim player owns every perk (median 11 picks). Run `SIM_REPORT=1 CI=true npx react-scripts test src/stores/journeySim` to print the numbers.
 
@@ -179,10 +179,11 @@ Glowing orbs drift on the left or right edge of the screen. Tap one to attempt c
 
 | Property | Value |
 |---|---|
-| Spawn interval | **8 – 12 seconds** (`POWERUP_SPAWN_MIN_MS` + up to `POWERUP_SPAWN_JITTER_MS`) |
+| Spawn interval | **5 – 8 seconds** (`POWERUP_SPAWN_MIN_MS` + up to `POWERUP_SPAWN_JITTER_MS`) |
 | Max simultaneous targets | **2** |
 | Expiry time | **6 seconds** after spawn |
-| Spawn position | Random side (`left` / `right`), random Y between 20–70% |
+| Spawn position | Random side (`left` / `right`), random Y between 20–70%. Drawn below the HUD and never past the bottom of the window or card, label included (`useOrbTop()` / `clampOrbAnchor()` in `orbBounds.js`; the stored Y and the seeded draws are unchanged) |
+| Size | 88 px tap area, 70 px orb (~90% under 400 px wide); boss orbs 84 / 64 px, reaper orbs 84 / 66 px |
 
 **Code ref:** `src/stores/useJourneyStore.js` → `tick()` (spawns when `Date.now() >= nextPowerUpAt`), `spawnFloatingTarget()`
 
@@ -261,7 +262,7 @@ Scoring is otherwise unchanged: Perfect Chain's points are the only direct score
 
 ### Spawn Timing
 
-The first boss appears at **t = 6 s** (`FIRST_BOSS_DELAY_MS`) after the journey starts. After each boss is defeated or escapes, the next spawns **9 seconds** (`BOSS_SPAWN_DELAY_MS`) later.
+The first boss appears at **t = 3.5 s** (`FIRST_BOSS_DELAY_MS`) after the journey starts. After each boss is defeated or escapes, the next spawns **4.5 seconds** (`BOSS_SPAWN_DELAY_MS`) later.
 
 ### Time Limit
 
@@ -271,7 +272,7 @@ Every mini-boss must be beaten before its timer runs out (shown on the boss card
 timeLimit = requirement × (1 s for chain bosses | orbSpawnInterval for orb bosses) + BOSS_TIME_SLACK_MS (10 s)
 ```
 
-Sentinel (3): 13 s · Bucky (4): 18 s · Stone Golem (6): 16 s · Chrono Dragon (8): 21.2 s, longer as the requirement ramps. If the timer runs out, the boss **escapes**: `tick()` reports `bossEscaped`, the run loses a life through `journeyMiss()` (the shield blocks it) with the life-lost flash and sound, an "escaped!" banner shows, and the next boss comes 9 s later. An escape does not raise the tempo. The deadline (`bossDeadline`) is a `Date.now()` time, so pausing moves it on.
+Sentinel (3): 13 s · Bucky (4): 18 s · Stone Golem (6): 16 s · Chrono Dragon (8): 21.2 s, longer as the requirement ramps. If the timer runs out, the boss **escapes**: `tick()` reports `bossEscaped`, the run loses a life through `journeyMiss()` (the shield blocks it) with the life-lost flash and sound, an "escaped!" banner shows, and the next boss comes 4.5 s later. An escape does not raise the tempo. The deadline (`bossDeadline`) is a `Date.now()` time, so pausing moves it on.
 
 **Code ref:** `src/stores/useJourneyStore.js` → `FIRST_BOSS_DELAY_MS`, `BOSS_SPAWN_DELAY_MS`, `getBossTimeLimitMs()`, `BOSS_TIME_SLACK_MS`, `spawnBoss()`, `tick()`
 
@@ -284,26 +285,26 @@ Sentinel (3): 13 s · Bucky (4): 18 s · Stone Golem (6): 16 s · Chrono Dragon 
 | **Bucky** | 🦌 | `orbCollect` — Tap 4 spawning orbs | **4** | 0 s |
 | **Chrono Dragon** | 🐉 | `orbCollect` — Tap 8 spawning orbs (spawn/fade 30% faster) | **8** | 35 s |
 
-Sentinel & Bucky are available from t = 0 s (gated by the 6 s first-boss delay). Stone Golem & Chrono Dragon unlock at t = 35 s. Requirements ramp +1 starting at 120 s, then +1 every 75 s.
+Sentinel & Bucky are available from t = 0 s (gated by the 3.5 s first-boss delay). Stone Golem & Chrono Dragon unlock at t = 35 s. Requirements ramp +1 starting at 75 s, then +1 every 50 s.
 
 ### Phase-based Unlocking
 
 | Time Window | Available Bosses |
 |---|---|
-| **6 – 35 s** | Sentinel, Bucky |
-| **35 – 120 s** | All 4 bosses |
-| **120 s+** | All 4 bosses, requirements ramp |
+| **3.5 – 35 s** | Sentinel, Bucky |
+| **35 – 75 s** | All 4 bosses |
+| **75 s+** | All 4 bosses, requirements ramp |
 
 ### Progressive Difficulty Ramp
 
-After the run reaches **120 s** (`BOSS_RAMP_START_SECS`), boss requirements increase by +1, then +1 more every **75 s** (`BOSS_RAMP_STEP_SECS`):
+After the run reaches **75 s** (`BOSS_RAMP_START_SECS`), boss requirements increase by +1, then +1 more every **50 s** (`BOSS_RAMP_STEP_SECS`):
 
 ```
-ramp = survivedSeconds >= 120 ? Math.floor((survivedSeconds - 120) / 75) + 1 : 0
+ramp = survivedSeconds >= 75 ? Math.floor((survivedSeconds - 75) / 50) + 1 : 0
 requirement = baseRequirement + ramp
 ```
 
-Example for Sentinel (base 3): 0–119 s → 3, 120–194 s → 4, 195–269 s → 5, …
+Example for Sentinel (base 3): 0–74 s → 3, 75–124 s → 4, 125–174 s → 5, …
 
 ### Objective Mechanics
 
@@ -314,7 +315,9 @@ Example for Sentinel (base 3): 0–119 s → 3, 120–194 s → 4, 195–269 s �
 
 ### Orb-Click Bosses (Bucky & Chrono Dragon)
 
-When an `orbCollect` boss is active, glowing orbs spawn at random positions on the play area. Tap an orb **anytime** to score one point of boss progress (never a miss); if the tap lands on `:00`, it is also that second's hit.
+When an `orbCollect` boss is active, glowing orbs spawn at random positions on the play area. Tap an orb **anytime** to score one point of boss progress (never a miss); if the tap lands on `:00`, it is also that second's hit. Every orb taken (boss or reaper) plays a short pop (`playOrbPop()`), on `:00` or not.
+
+**Orb juice** (visual and sound only; the clock never pauses): orbs pop in over 160 ms with a little overshoot (on their visual layer, so the tap area is live from the first frame), squash for ~70 ms when pressed, and burst into a ring and 12 sparks (8 on phones) on the stage canvas when taken. Under reduced motion a static bright ring marks the spot for a moment instead.
 
 | Property | Bucky | Chrono Dragon |
 |---|---|---|
@@ -338,13 +341,13 @@ When `progress >= requirement`:
 
 ### Special Bosses
 
-Each objective unlocks one specific special boss (queued). The boss is offered only after total playtime > **40 s** (`SPECIAL_BOSS_MIN_PLAYTIME_SECS`) AND > **20 s** (`SPECIAL_BOSS_COOLDOWN_SECS`) since the last special boss was defeated.
+Each objective unlocks one specific special boss (queued). The boss is offered only after total playtime > **25 s** (`SPECIAL_BOSS_MIN_PLAYTIME_SECS`) AND > **12 s** (`SPECIAL_BOSS_COOLDOWN_SECS`) since the last special boss was defeated.
 
 | Objective | Special Boss | Effect | Win condition |
 |---|---|---|---|
-| 6 Power-ups | **Phantom Lord** 👻 | Psychedelic background; the target is `.50`, not `:00` | **8** hits on `.50` (`PHANTOM_LORD_HITS`) |
-| 60 Hits | **Lich King** 💀 | Scary distortion | **10** hits in a row; a miss resets (`LICH_KING_STREAK`) |
-| 4 Mini-bosses | **Soul Reaper** ☠️ | Waves of 2–3 reaper orbs, 8 s each | destroy **6** orbs (`SOUL_REAPER_ORBS`); any click works |
+| 4 Power-ups | **Phantom Lord** 👻 | Psychedelic background; the target is `.50`, not `:00` | **8** hits on `.50` (`PHANTOM_LORD_HITS`) |
+| 40 Hits | **Lich King** 💀 | Scary distortion | **10** hits in a row; a miss resets (`LICH_KING_STREAK`) |
+| 3 Mini-bosses | **Soul Reaper** ☠️ | Waves of 2–3 reaper orbs, 8 s each | destroy **6** orbs (`SOUL_REAPER_ORBS`); any click works |
 
 Progress toward the goal shows under the ×3 banner. Winning ends the challenge early (the `.50` target goes back to `:00`, reaper orbs vanish) and celebrates, but the ×3 keeps running for its full 60 s, so winning never costs reward. **If the 60 s run out first, the special boss escapes and costs one life** (a Shield blocks it), with the same "escaped!" banner and thud as a mini-boss. The offer says so before you accept.
 
@@ -364,13 +367,13 @@ Three run-wide objectives replace the old soul system. Progress bars are shown a
 
 | Objective | Target | Emoji |
 |---|---|---|
-| Collect power-ups | **6** | 🔮 |
-| Land successful hits | **60** | 🎯 |
-| Defeat mini-bosses | **4** | ⚔️ |
+| Collect power-ups | **4** | 🔮 |
+| Land successful hits | **40** | 🎯 |
+| Defeat mini-bosses | **3** | ⚔️ |
 
 Each completed objective contributes **+50** to the final score calculation (max **+150** for all three, `OBJECTIVE_BONUS_MAX`). Partial progress contributes proportionally (`getObjectiveBonus()`).
 
-The targets were 20 / 30. Hits 30 finished in ~30 s for anyone (a tutorial, not an objective); 60 is a minute of steady play and still unlocks the Lich King inside a typical run. Power-ups 20 needed 5+ minutes of perfect collection, so Phantom Lord was effectively unreachable; at 6 (about one orb in three over a run) it is reachable, and collecting no longer costs a hit.
+The targets were 20 / 30, then 6 / 60 / 4. Hits 30 finished in ~30 s for anyone (a tutorial, not an objective); Power-ups 20 needed 5+ minutes of perfect collection, so Phantom Lord was effectively unreachable. With the faster pacing (power-up orbs every 5–8 s, bosses 4.5 s apart) the targets are now 4 / 40 / 3: each special boss unlocks within the first minute or so of steady play, and collecting never costs a hit.
 
 **Code ref:** `src/stores/useJourneyStore.js` → `OBJECTIVES`, `getObjectiveBonus()`
 
@@ -532,7 +535,7 @@ Full initial state from `src/stores/useJourneyStore.js`:
 | Action | Purpose |
 |---|---|
 | `setDifficulty(d)` | Set difficulty before starting |
-| `startJourney(ms)` | Reset state, mark active, set first boss spawn (6 s) |
+| `startJourney(ms)` | Reset state, mark active, set first boss spawn (3.5 s) |
 | `journeyPress(ms, aim)` | Judge a press (one per window) for HIT or an orb click: on-window orb clicks also count as that second's hit; off-window orb clicks take the orb with outcome `'ignored'` (never a miss). Returns any boss defeated by this press |
 | `takeAim(aim)` | Take the aimed boss orb, or store the aimed power-up orb in a free slot (called by `journeyPress` for aimed clicks) |
 | `activatePowerUp(slot)` | Use the power-up in a slot (not a press); refused while frozen, or for a Shield while one is up |
@@ -541,7 +544,7 @@ Full initial state from `src/stores/useJourneyStore.js`:
 | `endJourney(ms)` | Compute `scoreBreakdown` and `finalScore`, mark ended |
 | `spawnBoss(elapsedMs)` | Pick mini-boss by survived time, apply difficulty ramp, set its deadline |
 | `checkBossProgress()` | Evaluate boss objective progress for chainHit bosses; returns the boss if defeated |
-| `defeatBoss()` | Apply boss rewards (+50, +1×, tempo +1), schedule next spawn (9 s) |
+| `defeatBoss()` | Apply boss rewards (+50, +1×, tempo +1), schedule next spawn (4.5 s) |
 | `spawnBossOrb()` | Add a clickable boss orb for orbCollect bosses |
 | `removeExpiredBossOrbs()` | GC expired boss orbs |
 | `spawnFloatingTarget()` | Add a floating orb (if < 2 exist) |
@@ -584,10 +587,10 @@ Quick-reference for every constant you'd want to tweak:
 | Multiplier decay time | `src/game/judge.js` | `DECAY_AFTER_MS` | `1500` ms |
 | Inactivity penalty time | `useJourneyStore.js` | `INACTIVITY_PENALTY_MS` | `5000` ms |
 | Game loop tick rate | `useJourneyGame.js` | `setInterval` → `tick()` | `250` ms |
-| First boss spawn delay | `useJourneyStore.js` | `FIRST_BOSS_DELAY_MS` | `6 000` ms |
-| Boss spawn delay (gap) | `useJourneyStore.js` | `BOSS_SPAWN_DELAY_MS` | `9 000` ms |
+| First boss spawn delay | `useJourneyStore.js` | `FIRST_BOSS_DELAY_MS` | `3 500` ms |
+| Boss spawn delay (gap) | `useJourneyStore.js` | `BOSS_SPAWN_DELAY_MS` | `4 500` ms |
 | Boss time limit slack | `useJourneyStore.js` | `BOSS_TIME_SLACK_MS` (`getBossTimeLimitMs()`) | `10 000` ms on top of the boss's work |
-| Boss difficulty ramp | `useJourneyStore.js` | `BOSS_RAMP_START_SECS` / `BOSS_RAMP_STEP_SECS` (`spawnBoss()`) | `+1 every 75 s after 120 s` |
+| Boss difficulty ramp | `useJourneyStore.js` | `BOSS_RAMP_START_SECS` / `BOSS_RAMP_STEP_SECS` (`spawnBoss()`) | `+1 every 50 s after 75 s` |
 | Sentinel base requirement | `useJourneyStore.js` | `MINI_BOSSES[0].baseRequirement` | `3` hits |
 | Bucky base requirement | `useJourneyStore.js` | `MINI_BOSSES[1].baseRequirement` | `4` orbs |
 | Stone Golem base requirement | `useJourneyStore.js` | `MINI_BOSSES[2].baseRequirement` | `6` hits |
@@ -597,18 +600,18 @@ Quick-reference for every constant you'd want to tweak:
 | Boss defeat score bonus | `useJourneyStore.js` | `BOSS_DEFEAT_POINTS` | `+50` |
 | Boss defeat mult bonus | `useJourneyStore.js` | `defeatBoss()` | `+1` (max 5) |
 | Boss defeat anim duration | `useJourneyStore.js` | `defeatBoss()` setTimeout | `2000` ms |
-| Objective: Power-ups | `useJourneyStore.js` | `OBJECTIVES[0].target` | `6` |
-| Objective: Hits | `useJourneyStore.js` | `OBJECTIVES[1].target` | `60` |
-| Objective: Bosses | `useJourneyStore.js` | `OBJECTIVES[2].target` | `4` |
+| Objective: Power-ups | `useJourneyStore.js` | `OBJECTIVES[0].target` | `4` |
+| Objective: Hits | `useJourneyStore.js` | `OBJECTIVES[1].target` | `40` |
+| Objective: Bosses | `useJourneyStore.js` | `OBJECTIVES[2].target` | `3` |
 | Max objective bonus | `useJourneyStore.js` | `OBJECTIVE_BONUS_MAX` | `150` pts |
-| Target spawn interval | `useJourneyStore.js` | `POWERUP_SPAWN_MIN_MS` / `POWERUP_SPAWN_JITTER_MS` | `8 000 – 12 000` ms |
+| Target spawn interval | `useJourneyStore.js` | `POWERUP_SPAWN_MIN_MS` / `POWERUP_SPAWN_JITTER_MS` | `5 000 – 8 000` ms |
 | Max floating targets | `useJourneyStore.js` | `spawnFloatingTarget()` | `2` |
 | Target expiry | `useJourneyStore.js` | `spawnFloatingTarget()` | `6000` ms |
 | Target collect window | — | Clickable anytime (on `:00` also counts as a HIT press) | — |
 | 2× Points duration | `useJourneyStore.js` | `POWERUPS[0].duration` | `10 000` ms |
 | Shield duration | `useJourneyStore.js` | `POWERUPS[1].duration` | `15 000` ms |
 | Special boss ×3 / duration | `useJourneyStore.js` | `SPECIAL_BOSS_POINT_FACTOR` / `SPECIAL_BOSS_DURATION_MS` | `3` / `60 000` ms |
-| Special boss offer gating | `useJourneyStore.js` | `SPECIAL_BOSS_MIN_PLAYTIME_SECS` / `SPECIAL_BOSS_COOLDOWN_SECS` | `> 40` s playtime, `> 20` s cooldown |
+| Special boss offer gating | `useJourneyStore.js` | `SPECIAL_BOSS_MIN_PLAYTIME_SECS` / `SPECIAL_BOSS_COOLDOWN_SECS` | `> 25` s playtime, `> 12` s cooldown |
 | Lich King streak | `useJourneyStore.js` | `LICH_KING_STREAK` | `10` hits |
 | Phantom Lord goal | `useJourneyStore.js` | `PHANTOM_LORD_HITS` | `8` hits on `.50` |
 | Soul Reaper goal | `useJourneyStore.js` | `SOUL_REAPER_ORBS` | `6` orbs |
