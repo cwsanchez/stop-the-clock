@@ -1,6 +1,7 @@
-// Pure musical data for the background music: a 4-bar, 120 BPM loop on a
-// 16th-note grid, in G major to sit under the G pentatonic SFX chimes.
-// No Web Audio here, so every step can be unit tested.
+// Pure musical data for the groove (Fever and Journey; Classic / Weenie use
+// the ambient bed in musicAmbient.js): a 4-bar, 120 BPM loop on a 16th-note
+// grid, in G major to sit under the G pentatonic SFX chimes. No Web Audio
+// here, so every step can be unit tested.
 import { semitoneToFreq } from './harmonicAudio';
 
 export const BPM = 120;

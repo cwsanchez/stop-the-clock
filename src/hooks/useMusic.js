@@ -13,6 +13,8 @@ function isHidden() {
 
 // Background music for the whole app (mount once, in App). Silent until a
 // run starts, so the AudioContext is only touched after a user gesture.
+// Fever / Journey get the 120 BPM groove; Classic / Weenie a beatless
+// ambient pad that carries on across stops and chains (see musicState.js).
 // The Music toggle (musicMuted) is separate from the SFX mute (muted).
 export default function useMusic() {
   const musicMuted = useSettingsStore((s) => s.musicMuted);
@@ -43,7 +45,9 @@ export default function useMusic() {
     };
   }, []);
 
-  const { playing, ducked, intensity } = getMusicState({
+  const {
+    playing, ducked, intensity, style, lingerMs,
+  } = getMusicState({
     musicMuted,
     hidden,
     mode,
@@ -65,8 +69,20 @@ export default function useMusic() {
   });
 
   useEffect(() => {
-    if (!playing && !engineRef.current) return; // never played: nothing to stop
+    if (!playing && !engineRef.current) return undefined; // never played: nothing to stop
     if (!engineRef.current) engineRef.current = createMusicEngine(getAudioContext);
-    engineRef.current.update({ playing, ducked, intensity, fast: hidden });
-  }, [playing, ducked, intensity, hidden]);
+    const engine = engineRef.current;
+    const apply = () => engine.update({
+      playing, ducked, intensity, style, fast: hidden,
+    });
+    // A stop that may be a Chain's brief idle gap waits `lingerMs`: if the
+    // clock runs again first, this effect re-runs, the timer is cleared and
+    // the music carries on untouched.
+    if (!playing && lingerMs > 0 && engine.isPlaying()) {
+      const id = setTimeout(apply, lingerMs);
+      return () => clearTimeout(id);
+    }
+    apply();
+    return undefined;
+  }, [playing, ducked, intensity, style, lingerMs, hidden]);
 }

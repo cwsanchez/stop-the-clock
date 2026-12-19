@@ -192,14 +192,14 @@ describe('orb bosses are clickable anytime (and on :00 also count as a hit)', ()
     expect(store().lives).toBe(4);
   });
 
-  test('an off-window orb click can defeat Bucky and Chrono Dragon and open a perk draft', () => {
+  test('an off-window orb click can defeat Bucky and Chrono Dragon (no perk draft for a mini-boss)', () => {
     giveOrbBoss(1, [7], dragon);
     const r = store().journeyPress(1400, { type: 'bossOrb', id: 7 });
     expect(r).toMatchObject({ outcome: 'ignored', took: true, bossDefeated: { id: 'dragon' } });
     expect(store().bossesDefeated).toBe(1);
     expect(store().lives).toBe(5);
     expect(store().totalHits).toBe(0);
-    expect(store().perkDraft).not.toBeNull();
+    expect(store().perkDraft).toBeNull();
   });
 
   test('an off-window click on a missing boss orb does nothing', () => {
@@ -746,23 +746,49 @@ describe('power-up spawning', () => {
 describe('perk draft', () => {
   const perks = require('../game/perks');
 
-  test('a beaten mini-boss opens a draft of 3 distinct perks', () => {
+  test('a beaten regular mini-boss does not open a perk draft', () => {
     giveChainBoss(2);
+    const [, defeating] = hitEverySecond(1, 2);
+    expect(defeating.bossDefeated).toMatchObject({ id: 'sentinel' });
+    expect(store().bossesDefeated).toBe(1);
     expect(store().perkDraft).toBeNull();
-    hitEverySecond(1, 2);
+    // Nor does an orb boss, nor several mini-bosses in a row.
+    jest.advanceTimersByTime(2000);
+    giveOrbBoss(1, [3]);
+    store().journeyPress(4000, { type: 'bossOrb', id: 3 });
+    expect(store().bossesDefeated).toBe(2);
+    expect(store().perkDraft).toBeNull();
+  });
+
+  test('accepting and beating a special boss opens a draft of 3 distinct perks', () => {
+    useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.hits, objectiveId: 'hits' } });
+    store().acceptSpecialBoss();
+    expect(store().perkDraft).toBeNull();
+    const results = hitEverySecond(1, LICH_KING_STREAK);
+    expect(results[LICH_KING_STREAK - 1].specialBossDefeated).toMatchObject({ id: 'lichKing' });
+    expect(store().currentSpecialBoss).toBeNull();
     const draft = store().perkDraft;
     expect(draft).toHaveLength(perks.PERK_DRAFT_SIZE);
     expect(new Set(draft).size).toBe(perks.PERK_DRAFT_SIZE);
   });
 
-  test('a beaten special boss opens a draft too; one that escapes does not', () => {
-    useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.hits, objectiveId: 'hits' } });
-    store().acceptSpecialBoss();
-    hitEverySecond(1, LICH_KING_STREAK);
-    expect(store().currentSpecialBoss).toBeNull();
-    expect(store().perkDraft).toHaveLength(3);
+  test('every special / mega boss, accepted and beaten, opens a draft', () => {
+    Object.keys(SPECIAL_BOSSES).forEach((objectiveId) => {
+      useJourneyStore.setState({ perkDraft: null, specialBossOffer: { ...SPECIAL_BOSSES[objectiveId], objectiveId } });
+      store().acceptSpecialBoss();
+      expect(store().currentSpecialBoss).not.toBeNull();
+      store().defeatSpecialBoss();
+      expect(store().perkDraft).toHaveLength(perks.PERK_DRAFT_SIZE);
+    });
+  });
 
-    useJourneyStore.setState({ perkDraft: null, specialBossOffer: { ...SPECIAL_BOSSES.powerUps, objectiveId: 'powerUps' } });
+  test('a declined offer or an escaped special boss opens no draft', () => {
+    useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.hits, objectiveId: 'hits' } });
+    store().declineSpecialBoss();
+    expect(store().specialBossOffer).toBeNull();
+    expect(store().perkDraft).toBeNull();
+
+    useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.powerUps, objectiveId: 'powerUps' } });
     store().acceptSpecialBoss();
     wallNow += SPECIAL_BOSS_DURATION_MS;
     store().tick(LICH_KING_STREAK * 1000 + 100);
@@ -788,13 +814,13 @@ describe('perk draft', () => {
 
   test('with every perk owned there is no draft', () => {
     useJourneyStore.setState({ perks: Object.fromEntries(perks.PERKS.map((p) => [p.id, p.maxStacks])) });
-    giveChainBoss(1);
-    store().journeyPress(1000);
-    expect(store().bossesDefeated).toBe(1);
+    useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.hits, objectiveId: 'hits' } });
+    store().acceptSpecialBoss();
+    store().defeatSpecialBoss();
     expect(store().perkDraft).toBeNull();
   });
 
-  test('two bosses beaten on one press give two drafts, one after the other', () => {
+  test('one press beating a mini-boss and a special boss gives exactly one draft', () => {
     useJourneyStore.setState({ specialBossOffer: { ...SPECIAL_BOSSES.hits, objectiveId: 'hits' } });
     store().acceptSpecialBoss();
     useJourneyStore.setState({ specialBossProgress: LICH_KING_STREAK - 1 });
@@ -802,10 +828,6 @@ describe('perk draft', () => {
     const r = store().journeyPress(1000);
     expect(r.bossDefeated).not.toBeNull();
     expect(r.specialBossDefeated).not.toBeNull();
-    const taken = store().perkDraft.find((id) => id !== 'steadyHand'); // one that doesn't stack
-    store().pickPerk(taken);
-    expect(store().perkDraft).toHaveLength(3);
-    expect(store().perkDraft).not.toContain(taken);
     store().pickPerk(store().perkDraft[0]);
     expect(store().perkDraft).toBeNull();
   });

@@ -1,8 +1,8 @@
 # ⚔️ Journey Mode — Developer Deep-Dive
 
-Journey Mode is a gauntlet layered on top of the core timer mechanic. The player starts with **5 lives**, a nonstop timer, and three difficulty tiers. The first mini-boss spawns 3.5 seconds in, and subsequent mini-bosses spawn 4.5 seconds after each defeat or escape; every boss must be beaten within a time limit, and every boss defeated raises the **tempo**, which narrows the hit window. Floating power-up orbs drift across the screen, every boss beaten offers a **perk draft** (pick 1 of 3 run modifiers), and three run objectives track your progress. The final score is efficiency-weighted, and the end screen shows it step by step.
+Journey Mode is a gauntlet layered on top of the core timer mechanic. The player starts with **5 lives**, a nonstop timer, and three difficulty tiers. The first mini-boss spawns 3.5 seconds in, and subsequent mini-bosses spawn 4.5 seconds after each defeat or escape; every boss must be beaten within a time limit, and every boss defeated raises the **tempo**, which narrows the hit window. Floating power-up orbs drift across the screen, beating an accepted special boss offers a **perk draft** (pick 1 of 3 run modifiers), and three run objectives track your progress. The final score is efficiency-weighted, and the end screen shows it step by step.
 
-Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms, drafting perks at random) lasts a median of about **3½ minutes on Normal (217 s)** and **4 minutes on Easy (240 s)**, and even a near-perfect player (SD 5 ms) about **8 minutes (492 s)** (see [Tempo](#-tempo-escalation)).
+Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms, accepting special bosses and drafting perks at random) lasts a median of about **3 minutes on Normal (183 s)** and **3½ minutes on Easy (219 s)**, and even a near-perfect player (SD 5 ms) about **7 minutes (406 s)** (see [Tempo](#-tempo-escalation)).
 
 This document is the single source of truth for every Journey Mode constant, formula, and code path. All references point to the actual source files — search for the quoted strings or line ranges to jump straight into the code.
 
@@ -113,14 +113,14 @@ Normal goes 2 → 1.8 → … → 0.6 → 0.5 cs (level 23 is the floor, ±5 ms 
 
 The values are fractional centiseconds: `classifyPress()` works in milliseconds (a tolerance of N cs is the range `[-10N, 10N + 10)` ms around the target), which judges whole-cs tolerances exactly as before. With whole steps Normal would only have four real levels; with 0.2 cs steps, every boss is a real step.
 
-**Run length** (`src/stores/journeySim.test.js`: 41 seeded runs through the real store, a player pressing once a second with normally distributed timing error, clicking boss and power-up orbs, using stored power-ups at once (all slots), declining special bosses, and taking a seeded random card from every perk draft):
+**Run length** (`src/stores/journeySim.test.js`: 41 seeded runs through the real store, a player pressing once a second with normally distributed timing error, clicking boss and power-up orbs, using stored power-ups at once (all slots), accepting every special boss and playing it (aiming at .50 under the Phantom Lord, tapping reaper orbs), and taking a seeded random card from every perk draft):
 
 | Player timing SD | Normal median (with perks) | Easy median (with perks) |
 |---|---|---|
-| **5 ms (the "elite player")** | **492 s** (330–844), 31 bosses | **510 s** (330–789), 31 bosses |
-| **20 ms (the "steady average player")** | **217 s** (167–257), 17 bosses | **240 s** (190–286), 18 bosses |
+| **5 ms (the "elite player")** | **406 s** (291–639), 27 bosses | **415 s** (293–639), 28 bosses |
+| **20 ms (the "steady average player")** | **183 s** (119–255), 14 bosses | **219 s** (159–283), 17 bosses |
 
-(5 ms without the 5b post-cap ramp never ended: the 30-minute cap.) The tests assert the steady Normal median is within 180–360 s, the elite Normal median within about 10 minutes (≤ 660 s), and that every run ends. Over a long run the sim player owns every perk (median 11 picks). Run `SIM_REPORT=1 CI=true npx react-scripts test src/stores/journeySim` to print the numbers.
+(5 ms without the 5b post-cap ramp never ended: the 30-minute cap.) The tests assert the steady Normal median is within 180–360 s, the elite Normal median within about 10 minutes (≤ 660 s), and that every run ends. Perks come only from beaten special bosses (at most 3 accepted per run), so the sim player drafts a median of 3. (When every boss, mini-bosses included, opened a draft, the steady Normal median was 217 s with 11 picks.) Run `SIM_REPORT=1 CI=true npx react-scripts test src/stores/journeySim` to print the numbers.
 
 ---
 
@@ -230,11 +230,11 @@ const POWERUPS = [
 
 ## 🃏 Perk Draft
 
-After **every boss beaten**, mini-bosses and accepted special bosses alike, the run freezes and a draft of **3 perks** opens (`PERK_DRAFT_SIZE`). The player picks one; it lasts for the rest of the run. Escaped bosses give nothing.
+Only when the player **accepts a special (mega) boss offer and then beats that special boss** (`defeatSpecialBoss()`) does the run freeze and a draft of **3 perks** open (`PERK_DRAFT_SIZE`). The player picks one; it lasts for the rest of the run. Regular mini-boss defeats (`defeatBoss()`) never open a draft; declined offers and escaped special bosses give nothing.
 
-- **Why both kinds of boss:** mini-bosses are the backbone of the run, so each one is a regular step of build-up; a special boss is opt-in and costs a life if it escapes, so a perk is part of the reward for taking that risk.
+- **Why only special bosses:** a pop-up after every mini-boss broke the run's flow. A special boss is opt-in and costs a life if it escapes, so the perk is the reward for taking that risk, and the draft stays a rare, earned moment (at most 3 per run).
 - **Draw:** `drawPerkDraft(owned, rand)` takes distinct perks the run can still take (owned perks only below their `maxStacks`; only Steady Hand stacks, up to 3 picks) in random order. Fewer than 3 left → it offers what's left; none left → no draft. `rand` defaults to `Math.random`, which the seeded sim stubs.
-- **Order with other modals:** the draft opens on the press that beat the boss (the press handler freezes the run at once; the game loop also freezes whenever `perkDraft` is set). No special-boss offer opens while a draft is open (`tryOfferSpecialBoss()`); one that is due comes on the first tick after the pick. If one press beats both a mini-boss and a special boss, the second draft opens right after the first pick (`queuedPerkDrafts`). If the tab is hidden while drafting, the run is paused too and the PAUSED screen shows after the pick.
+- **Order with other modals:** the draft opens on the press (or reaper-orb tap) that beat the special boss (the handler freezes the run at once; the game loop also freezes whenever `perkDraft` is set). No special-boss offer opens while a draft is open (`tryOfferSpecialBoss()`); one that is due comes on the first tick after the pick (the special-boss cooldown usually delays it further). Only one special boss runs at a time and none is offered while a draft is open, so drafts never overlap: one press beating both a mini-boss and a special boss opens exactly one draft. If the tab is hidden while drafting, the run is paused too and the PAUSED screen shows after the pick.
 - **Frozen while open:** exactly like pause: the game clock stops and `settleWallClock()` shifts every wall-clock timer on the pick, so presses, slots, boss timers, inactivity and power-up effects stand still. Reading the cards never costs a life.
 - **Keys:** 1 / 2 / 3 pick that card; arrows move between cards; Enter / Space pick the focused card. Focus starts on the dialog, so Enter / Space mashed as HIT pick nothing. The keys are caught on `window` in the capture phase and stopped, so they never also use a slot or HIT. Escape and P do nothing. The dialog traps Tab (`useFocusTrap`) and is portalled to `<body>`, so it is centred on a phone. Its pop-in is skipped with reduced motion.
 - **HUD:** owned perks are small pills under the slots (×n when stacked; Steady Hand shows its hits left), with the name and effect in `title` / `aria-label`.
@@ -523,7 +523,6 @@ Full initial state from `src/stores/useJourneyStore.js`:
   // Perks (src/game/perks.js)
   perks: {},                 // perk id -> times picked this run
   perkDraft: null,           // perk ids on offer, while a draft is open
-  queuedPerkDrafts: 0,       // drafts earned while one was open
   steadyHandHits: 0,         // hits left with Steady Hand's wider window
   tempoHolds: 0,             // boss defeats left that don't raise the tempo
   secondChanceUsed: false,   // Second Chance used in this boss fight
@@ -544,7 +543,7 @@ Full initial state from `src/stores/useJourneyStore.js`:
 | `endJourney(ms)` | Compute `scoreBreakdown` and `finalScore`, mark ended |
 | `spawnBoss(elapsedMs)` | Pick mini-boss by survived time, apply difficulty ramp, set its deadline |
 | `checkBossProgress()` | Evaluate boss objective progress for chainHit bosses; returns the boss if defeated |
-| `defeatBoss()` | Apply boss rewards (+50, +1×, tempo +1), schedule next spawn (4.5 s) |
+| `defeatBoss()` | Apply boss rewards (+50, +1×, tempo +1), schedule next spawn (4.5 s); no perk draft |
 | `spawnBossOrb()` | Add a clickable boss orb for orbCollect bosses |
 | `removeExpiredBossOrbs()` | GC expired boss orbs |
 | `spawnFloatingTarget()` | Add a floating orb (if < 2 exist) |
@@ -554,10 +553,11 @@ Full initial state from `src/stores/useJourneyStore.js`:
 | `acceptSpecialBoss()` | Accept offer → ×3 multiplier for 60 s + visual effects |
 | `declineSpecialBoss()` | Decline offer → continue normally |
 | `advanceSpecialBoss()` | One step toward the special boss's goal; defeats it at the goal |
+| `defeatSpecialBoss()` | Win the special boss early (×3 keeps running) and open the perk draft (the only trigger) |
 | `clickReaperOrb(id)` | Destroy a reaper orb (counts toward the Soul Reaper's goal) |
 | `removeExpiredReaperOrbs()` | Drop expired reaper orbs; at most one `journeyMiss()` |
-| `openPerkDraft()` | Draw up to 3 perks the run can still take into `perkDraft` (queued if one is open; nothing if none are left). Called by `defeatBoss()` and `defeatSpecialBoss()` |
-| `pickPerk(id)` | Take a perk from the open draft (`applyPerkPick()`), close it, open a queued one |
+| `openPerkDraft()` | Draw up to 3 perks the run can still take into `perkDraft` (nothing if one is already open or none are left). Called only by `defeatSpecialBoss()` |
+| `pickPerk(id)` | Take a perk from the open draft (`applyPerkPick()`), close it |
 | `resetJourney()` | Full state reset |
 
 ---

@@ -19,6 +19,7 @@ let timerClock;
 let getElapsedNow;
 let useJourneyStore;
 let MINI_BOSSES;
+let SPECIAL_BOSSES;
 let isEffectOn;
 let RULES_SEEN_KEY;
 let perks;
@@ -30,7 +31,7 @@ beforeAll(() => {
   App = require('../App/App').default;
   useGameStore = require('../../stores/useGameStore').default;
   ({ default: useTimerStore, timerClock, getElapsedNow } = require('../../stores/useTimerStore'));
-  ({ default: useJourneyStore, MINI_BOSSES, isEffectOn } = require('../../stores/useJourneyStore'));
+  ({ default: useJourneyStore, MINI_BOSSES, SPECIAL_BOSSES, isEffectOn } = require('../../stores/useJourneyStore'));
   ({ RULES_SEEN_KEY } = require('../../lib/rulesSeen'));
   perks = require('../../game/perks');
 });
@@ -80,10 +81,8 @@ function advanceClockTo(ms) {
   expect(getElapsedNow()).toBe(ms);
 }
 
-// Beats a one-hit Sentinel with a HIT at `ms`. Math.random is pinned for
-// that press, so the draft is the first three perks: Steady Hand, Extra
-// Pocket, Long Shield.
-function beatBossAt(ms) {
+// Beats a one-hit Sentinel (a regular mini-boss) with a HIT at `ms`.
+function beatMiniBossAt(ms) {
   const sentinel = MINI_BOSSES.find((b) => b.id === 'sentinel');
   const before = journey().bossesDefeated;
   advanceClockTo(ms); // (lets an earlier boss's defeat animation finish first)
@@ -95,15 +94,42 @@ function beatBossAt(ms) {
     bossSpawnTime: 0,
     bossDefeatedAnimation: false,
   }));
+  fireEvent.click(hitButton());
+  expect(journey().bossesDefeated).toBe(before + 1);
+}
+
+// Accepts the Lich King (a special boss) one hit from its goal, then beats
+// it with a HIT at `ms`. Only a beaten special boss opens a perk draft.
+// Math.random is pinned for that press, so the draft is the first three
+// perks: Steady Hand, Extra Pocket, Long Shield.
+function beatBossAt(ms) {
+  advanceClockTo(ms);
+  act(() => {
+    useJourneyStore.setState({
+      specialBossOffer: { ...SPECIAL_BOSSES.hits, objectiveId: 'hits' },
+      pendingSpecialBosses: ['hits'],
+    });
+    useJourneyStore.getState().acceptSpecialBoss();
+    useJourneyStore.setState({ specialBossProgress: SPECIAL_BOSSES.hits.goal - 1 });
+  });
   const spy = jest.spyOn(Math, 'random').mockReturnValue(0);
   fireEvent.click(hitButton());
   spy.mockRestore();
-  expect(journey().bossesDefeated).toBe(before + 1);
+  expect(journey().currentSpecialBoss).toBeNull();
 }
 
 const FIRST_THREE = ['steadyHand', 'extraPocket', 'longShield'];
 
-test('a beaten boss opens a draft of three cards, and the run is frozen until a pick', () => {
+test('a beaten regular mini-boss opens no draft and the run keeps going', () => {
+  beginJourney();
+  beatMiniBossAt(1000);
+  expect(journey().perkDraft).toBeNull();
+  expect(draftDialog()).not.toBeInTheDocument();
+  advance(1000);
+  expect(getElapsedNow()).toBe(2000); // not frozen
+});
+
+test('an accepted special boss, beaten, opens a draft of three cards, and the run is frozen until a pick', () => {
   beginJourney();
   beatBossAt(1000);
   expect(journey().perkDraft).toEqual(FIRST_THREE);

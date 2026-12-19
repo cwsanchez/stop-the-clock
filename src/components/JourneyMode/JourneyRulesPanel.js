@@ -79,7 +79,7 @@ export default function JourneyRulesPanel() {
         <strong className="text-red-300">Special bosses</strong> are offered for objectives: accept for ×{SPECIAL_BOSS_POINT_FACTOR} points for {secs(SPECIAL_BOSS_DURATION_MS)}s, but if you haven't beaten it by then it escapes and costs 1 life. Declining is free
       </RuleRow>
       <RuleRow icon="🃏" iconClass="text-amber-300">
-        <strong className="text-amber-300">Perks</strong>: after every boss you beat (mini or special) the run pauses and you pick 1 of {PERK_DRAFT_SIZE} — keys {Array.from({ length: PERK_DRAFT_SIZE }, (_, i) => i + 1).join(' / ')} or tap. It lasts the rest of the run:
+        <strong className="text-amber-300">Perks</strong>: when you accept a special boss and beat it, the run pauses and you pick 1 of {PERK_DRAFT_SIZE} — keys {Array.from({ length: PERK_DRAFT_SIZE }, (_, i) => i + 1).join(' / ')} or tap. It lasts the rest of the run:
         {PERKS.map((p) => (
           <span key={p.id} className="block mt-0.5">
             {p.emoji} <strong className="text-amber-200">{p.name}</strong> — {p.description}{p.maxStacks > 1 ? ` (stacks ×${p.maxStacks})` : ''}

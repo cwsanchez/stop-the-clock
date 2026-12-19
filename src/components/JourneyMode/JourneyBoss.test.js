@@ -89,17 +89,6 @@ function setBoss(b, requirement, extra = {}) {
 
 const hitButton = () => screen.getByRole('button', { name: /hit!/i });
 
-// A beaten boss opens the perk draft (5c), which freezes the run: take a
-// card so play carries on. The draw is random, so the cards are pinned to
-// perks that can't change what these tests check (Heart at a Price's extra
-// life would, for one); key 1 takes Extra Time.
-function pickNeutralPerk() {
-  expect(journey().perkDraft).not.toBeNull();
-  act(() => useJourneyStore.setState({ perkDraft: ['extraTime', 'longDouble', 'perfectChain'] }));
-  fireEvent.keyDown(document.activeElement, { key: '1' });
-  expect(journey().perkDraft).toBeNull();
-}
-
 test('a chain boss celebrates on the defeating HIT, every time', () => {
   beginJourney();
   for (let round = 0; round < 3; round++) {
@@ -116,7 +105,9 @@ test('a chain boss celebrates on the defeating HIT, every time', () => {
     expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(round + 1);
     expect(confetti.mock.calls.length).toBeGreaterThan(confettiBefore);
     expect(journey().bossesDefeated).toBe(round + 1);
-    pickNeutralPerk();
+    // A regular mini-boss opens no perk draft: play carries straight on.
+    expect(journey().perkDraft).toBeNull();
+    expect(journey().pausedAt).toBeNull();
 
     advance(2500); // the defeat animation clears the boss
     expect(journey().currentBoss).toBeNull();
@@ -136,7 +127,7 @@ test('an orb boss celebrates on the defeating :00 orb click', () => {
   expect(confetti).toHaveBeenCalled();
 });
 
-test('an orb boss celebrates and freezes for the perk draft on an off-:00 defeating orb click, with no life lost or accuracy miss', () => {
+test('an orb boss celebrates on an off-:00 defeating orb click, with no life lost, accuracy miss or perk draft', () => {
   const useRunStatsStore = require('../../stores/useRunStatsStore').default;
   beginJourney();
   advanceClockTo(2400);
@@ -148,8 +139,8 @@ test('an orb boss celebrates and freezes for the perk draft on an off-:00 defeat
   expect(journey().bossesDefeated).toBe(1);
   expect(journey().lives).toBe(5);
   expect(journey().totalHits).toBe(0);
-  expect(journey().perkDraft).not.toBeNull();
-  expect(journey().pausedAt).not.toBeNull();
+  expect(journey().perkDraft).toBeNull();
+  expect(journey().pausedAt).toBeNull();
   expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
   expect(confetti).toHaveBeenCalled();
   expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
@@ -249,8 +240,8 @@ test('the end screen shows the breakdown the final score was computed from', () 
   advanceClockTo(1000);
   fireEvent.click(hitButton());
   advanceClockTo(2000);
-  fireEvent.click(hitButton()); // defeats the boss
-  pickNeutralPerk();
+  fireEvent.click(hitButton()); // defeats the boss (no perk draft for a mini-boss)
+  expect(journey().perkDraft).toBeNull();
   advanceClockTo(3300);
   fireEvent.click(hitButton()); // a miss
   advanceClockTo(4000);
@@ -365,7 +356,7 @@ describe('hit feedback (juice)', () => {
     expect(mockSounds.playHitTier).toHaveBeenCalledWith('perfect', 1);
     expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
     expect(confetti).not.toHaveBeenCalled();
-    pickNeutralPerk();
+    expect(journey().perkDraft).toBeNull(); // a mini-boss opens no draft
 
     advanceClockTo(2400);
     fireEvent.click(hitButton());

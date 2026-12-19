@@ -7,7 +7,7 @@ import { prefersReducedMotion } from '../../utils/motion';
 const ARROWS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
 /* ─── Perk draft ─── */
-// Opens after a beaten boss, on a frozen run. Keys 1 / 2 / 3 pick a card,
+// Opens after an accepted special boss is beaten, on a frozen run. Keys 1 / 2 / 3 pick a card,
 // arrows move between cards, Enter / Space pick the focused card. Focus
 // starts on the dialog, not a card, so Space / Enter mashed as hits can't
 // pick by accident. Escape does nothing: picking is a game decision.

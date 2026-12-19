@@ -4,6 +4,10 @@ import useMusic from './useMusic';
 import { __resetAudioContextForTests } from './useSound';
 import { createMusicEngine, SCHEDULER_INTERVAL_MS } from '../utils/musicEngine';
 import { MUSIC_MASTER_GAIN, MUSIC_DUCK_GAIN, MUSIC_FADE_SEC } from '../utils/musicPattern';
+import {
+  AMBIENT_MASTER_GAIN, AMBIENT_WAIT_GAIN, AMBIENT_FADE_SEC, AMBIENT_STEP_SEC, AMBIENT_LOOP_STEPS,
+} from '../utils/musicAmbient';
+import { CHAIN_LINGER_MS } from '../utils/musicState';
 import MusicToggle from '../components/MusicToggle/MusicToggle';
 import useSettingsStore, { SETTINGS_KEY } from '../stores/useSettingsStore';
 import useTimerStore from '../stores/useTimerStore';
@@ -128,6 +132,65 @@ describe('musicEngine', () => {
     engine.dispose();
   });
 
+  const triangles = (sources) => sources.filter((src) => src.type === 'triangle');
+  const startTime = (src) => src.start.mock.calls[0][0];
+
+  test('picked back up during a fade-out, it carries on in the loop instead of restarting from the top', () => {
+    const { ctx, sources } = createMockAudioContext();
+    const engine = createMusicEngine(() => ctx);
+    engine.update({ playing: true, intensity: 1 });
+    expect(triangles(sources)).toHaveLength(3); // the bar-1 pad chord
+    ctx.currentTime = 0.9;
+    act(() => { jest.advanceTimersByTime(SCHEDULER_INTERVAL_MS); });
+    engine.update({ playing: false });
+    ctx.currentTime = 1.0;
+    const before = sources.length;
+    engine.update({ playing: true, intensity: 1 });
+    // Restarting from step 0 would strike the pad chord again right now.
+    expect(triangles(sources.slice(before))).toHaveLength(0);
+    expect(sources.length).toBeGreaterThanOrEqual(before);
+    engine.dispose();
+  });
+
+  test('ambient: a step missed by a busy main thread still plays a moment late; the groove skips it', () => {
+    const ambient = createMockAudioContext();
+    const a = createMusicEngine(() => ambient.ctx);
+    a.update({ playing: true, intensity: 1, style: 'ambient' });
+    const before = ambient.sources.length;
+    ambient.ctx.currentTime = 1.6; // the 1.55 s pad entry was missed
+    act(() => { jest.advanceTimersByTime(SCHEDULER_INTERVAL_MS); });
+    const late = triangles(ambient.sources.slice(before));
+    expect(late).toHaveLength(1);
+    expect(startTime(late[0])).toBeGreaterThanOrEqual(1.6);
+    a.dispose();
+
+    const groove = createMockAudioContext();
+    const g = createMusicEngine(() => groove.ctx);
+    g.update({ playing: true, intensity: 1 });
+    const gBefore = groove.sources.length;
+    groove.ctx.currentTime = 2.2; // the bar-2 pad at 2.05 s was missed
+    act(() => { jest.advanceTimersByTime(SCHEDULER_INTERVAL_MS); });
+    expect(triangles(groove.sources.slice(gBefore))).toHaveLength(0);
+    g.dispose();
+  });
+
+  test('ambient fades in and out slowly; a hidden tab still cuts it fast', () => {
+    const { ctx, gains } = createMockAudioContext();
+    const engine = createMusicEngine(() => ctx);
+    engine.update({ playing: true, style: 'ambient' });
+    const ramp = () => gains[0].gain.linearRampToValueAtTime.mock.calls.slice(-1)[0];
+    expect(ramp()).toEqual([AMBIENT_MASTER_GAIN, AMBIENT_FADE_SEC]);
+    engine.update({ playing: true, ducked: true, style: 'ambient' });
+    expect(ramp()[0]).toBe(AMBIENT_WAIT_GAIN);
+    engine.update({ playing: false });
+    expect(ramp()).toEqual([0, AMBIENT_FADE_SEC]);
+    engine.update({ playing: false, fast: true });
+    expect(ramp()[0]).toBe(0);
+    expect(ramp()[1]).toBeLessThan(0.1);
+    act(() => { jest.advanceTimersByTime(200); });
+    expect(gains[0].disconnect).toHaveBeenCalled();
+  });
+
   test('a suspended context is resumed without throwing', () => {
     const { ctx } = createMockAudioContext({ state: 'suspended' });
     ctx.resume = jest.fn(() => Promise.reject(new Error('no gesture')));
@@ -195,16 +258,110 @@ describe('useMusic', () => {
     expect(AudioCtor).not.toHaveBeenCalled();
     act(() => { useTimerStore.setState({ phase: 'running', running: true }); });
     expect(AudioCtor).toHaveBeenCalledTimes(1);
-    expect(lastRamp(master())).toBe(MUSIC_MASTER_GAIN);
+    expect(lastRamp(master())).toBe(AMBIENT_MASTER_GAIN);
   });
 
-  test('Classic: success ducks, a miss fades out', () => {
+  test('Classic: the ambient bed stays on (a little softer) after a success, a miss fades it out', () => {
     render(<MusicHarness />);
     act(() => { useTimerStore.setState({ phase: 'running', running: true }); });
     act(() => { useTimerStore.setState({ phase: 'stopped-success', running: false }); });
-    expect(lastRamp(master())).toBe(MUSIC_DUCK_GAIN);
+    expect(lastRamp(master())).toBe(AMBIENT_WAIT_GAIN);
     act(() => { useTimerStore.setState({ phase: 'stopped-fail' }); });
     expect(lastRamp(master())).toBe(0);
+  });
+
+  // App's handleChain: resetTimer() (phase 'idle') and startTimer() 50 ms later.
+  const chain = () => {
+    act(() => { useTimerStore.setState({ phase: 'idle', running: false }); });
+    act(() => { jest.advanceTimersByTime(50); });
+    act(() => { useTimerStore.setState({ phase: 'running', running: true }); });
+  };
+  const masterRampsTo = (value) => master().gain.linearRampToValueAtTime.mock.calls.filter(([v]) => v === value).length;
+
+  test.each(['classic', 'weenie'])('%s: a Chain carries the bed straight through, never stopping or restarting it', (mode) => {
+    act(() => { useGameStore.getState().setMode(mode); });
+    render(<MusicHarness />);
+    act(() => { useTimerStore.setState({ phase: 'running', running: true }); });
+    for (let i = 1; i <= 12; i += 1) {
+      act(() => { useGameStore.setState({ score: i }); useTimerStore.setState({ phase: 'stopped-success', running: false }); });
+      mock.ctx.currentTime += 1;
+      act(() => { jest.advanceTimersByTime(1000); });
+      chain();
+      mock.ctx.currentTime += 1;
+      act(() => { jest.advanceTimersByTime(1000); });
+    }
+    expect(masterRampsTo(0)).toBe(0); // never faded out
+    expect(master().disconnect).not.toHaveBeenCalled();
+    expect(AudioCtor).toHaveBeenCalledTimes(1);
+    // One graph throughout: the master made once, connected once.
+    expect(mock.gains.filter((g) => g.connect.mock.calls.some(([d]) => d === mock.ctx.destination))).toHaveLength(1);
+    expect(lastRamp(master())).toBe(AMBIENT_MASTER_GAIN);
+  });
+
+  test('Weenie: waiting on Chain keeps the bed clearly audible and playing, well past 45 s', () => {
+    act(() => { useGameStore.getState().setMode('weenie'); });
+    render(<MusicHarness />);
+    act(() => { useTimerStore.setState({ phase: 'running', running: true }); });
+    mock.ctx.currentTime = 8;
+    act(() => { jest.advanceTimersByTime(8000); });
+    act(() => { useGameStore.setState({ score: 3 }); useTimerStore.setState({ phase: 'stopped-success', running: false }); });
+    const before = mock.sources.length;
+    // 60 s on the Chain screen, the audio clock moving with the timers.
+    for (let t = 0; t < 60; t += 0.5) {
+      mock.ctx.currentTime += 0.5;
+      act(() => { jest.advanceTimersByTime(500); });
+    }
+    const loops = (60 / AMBIENT_STEP_SEC) / AMBIENT_LOOP_STEPS;
+    expect(loops).toBeGreaterThan(1.5);
+    expect(mock.sources.length - before).toBeGreaterThan(20); // still scheduling
+    expect(lastRamp(master())).toBe(AMBIENT_WAIT_GAIN);
+    expect(AMBIENT_WAIT_GAIN).toBeGreaterThan(MUSIC_DUCK_GAIN);
+    expect(masterRampsTo(0)).toBe(0);
+  });
+
+  test('Reset (idle that stays idle) fades the bed out once the Chain linger passes', () => {
+    render(<MusicHarness />);
+    act(() => { useTimerStore.setState({ phase: 'running', running: true }); });
+    act(() => { useTimerStore.setState({ phase: 'stopped-success', running: false }); });
+    act(() => { useTimerStore.setState({ phase: 'idle' }); });
+    expect(masterRampsTo(0)).toBe(0);
+    act(() => { jest.advanceTimersByTime(CHAIN_LINGER_MS); });
+    expect(lastRamp(master())).toBe(0);
+    act(() => { jest.advanceTimersByTime(AMBIENT_FADE_SEC * 1000 + 100); });
+    expect(master().disconnect).toHaveBeenCalled();
+  });
+
+  test('muting or hiding the tab during the Chain linger stops at once', () => {
+    render(<MusicHarness />);
+    act(() => { useTimerStore.setState({ phase: 'running', running: true }); });
+    act(() => { useTimerStore.setState({ phase: 'idle', running: false }); });
+    act(() => { useSettingsStore.setState({ musicMuted: true }); });
+    expect(lastRamp(master())).toBe(0);
+  });
+
+  test('a Weenie countdown stays silent; the bed fades in when the clock starts', () => {
+    act(() => { useGameStore.getState().setMode('weenie'); });
+    render(<MusicHarness />);
+    // The countdown is App-local state; the clock phase stays 'idle'.
+    act(() => { jest.advanceTimersByTime(3000); });
+    expect(AudioCtor).not.toHaveBeenCalled();
+    act(() => { useTimerStore.setState({ phase: 'running', running: true }); });
+    expect(lastRamp(master())).toBe(AMBIENT_MASTER_GAIN);
+  });
+
+  test('leaving Classic for Fever switches from the ambient bed to the groove', () => {
+    render(<MusicHarness />);
+    act(() => { useTimerStore.setState({ phase: 'running', running: true }); });
+    const ambientMaster = master();
+    act(() => { useGameStore.getState().setMode('fever'); });
+    expect(lastRamp(ambientMaster)).toBe(0); // leaving the mode fades it out
+    act(() => { useGameStore.setState({ feverRunActive: true }); });
+    const masters = mock.gains.filter((g) => g.connect.mock.calls.some(([d]) => d === mock.ctx.destination));
+    expect(masters).toHaveLength(2);
+    expect(lastRamp(masters[1])).toBe(MUSIC_MASTER_GAIN);
+    act(() => { jest.advanceTimersByTime(AMBIENT_FADE_SEC * 1000 + 100); });
+    expect(ambientMaster.disconnect).toHaveBeenCalled();
+    expect(masters[1].disconnect).not.toHaveBeenCalled();
   });
 
   test('Journey pause and perk draft duck; run end stops', () => {
@@ -232,7 +389,7 @@ describe('useMusic', () => {
     const ramps = master().gain.linearRampToValueAtTime.mock.calls;
     expect(ramps[ramps.length - 1][1]).toBeLessThan(0.1); // fast fade
     setVisibility('visible');
-    expect(lastRamp(master())).toBe(MUSIC_MASTER_GAIN);
+    expect(lastRamp(master())).toBe(AMBIENT_MASTER_GAIN);
   });
 
   test('the Music toggle stops and resumes music and persists', () => {
@@ -244,7 +401,7 @@ describe('useMusic', () => {
     // SFX mute is untouched.
     expect(useSettingsStore.getState().muted).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Turn music on' }));
-    expect(lastRamp(master())).toBe(MUSIC_MASTER_GAIN);
+    expect(lastRamp(master())).toBe(AMBIENT_MASTER_GAIN);
   });
 
   test('SFX mute does not stop the music', () => {

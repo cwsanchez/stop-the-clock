@@ -185,8 +185,7 @@ const INITIAL_STATE = {
   pausedAt: null, // Date.now() when the run froze, while it is frozen
   // Perks (src/game/perks.js)
   perks: {}, // perk id -> times picked this run
-  perkDraft: null, // perk ids on offer after a beaten boss, while open
-  queuedPerkDrafts: 0, // drafts earned while one was open (two bosses on one press)
+  perkDraft: null, // perk ids on offer after a beaten special boss, while open
   steadyHandHits: 0, // hits left with Steady Hand's wider window
   tempoHolds: 0, // boss defeats left that don't raise the tempo (Slow Creep)
   secondChanceUsed: false, // Second Chance already spared a life this boss
@@ -439,7 +438,6 @@ const useJourneyStore = create((set, get) => ({
       powerUpEndsAt: NO_EFFECTS,
       perks: {},
       perkDraft: null,
-      queuedPerkDrafts: 0,
       steadyHandHits: 0,
       tempoHolds: 0,
       totalSeconds: totalSecs,
@@ -501,9 +499,10 @@ const useJourneyStore = create((set, get) => ({
   },
 
   // Defeats the current boss once: +BOSS_DEFEAT_POINTS, +1 multiplier, the tempo
-  // rises one level (the hit window narrows; Slow Creep may hold it) and a
-  // perk draft opens. Hits during the 2 s defeat animation can't defeat it
-  // again. Returns the boss, or null if there was nothing to defeat.
+  // rises one level (the hit window narrows; Slow Creep may hold it). No
+  // perk draft: only an accepted special boss, beaten, earns one (see
+  // defeatSpecialBoss). Hits during the 2 s defeat animation can't defeat
+  // it again. Returns the boss, or null if there was nothing to defeat.
   defeatBoss: () => {
     const {
       currentBoss, bossesDefeated, currentMultiplier, journeyScore, bossBonus, bossDefeatedAnimation, tempoLevel, difficulty,
@@ -530,19 +529,17 @@ const useJourneyStore = create((set, get) => ({
     }, 2000);
 
     get().checkObjectiveCompletion('bosses');
-    get().openPerkDraft();
     return currentBoss;
   },
 
   // Offers PERK_DRAFT_SIZE perks the run can still take (fewer if fewer are
-  // left; nothing if none are). A draft earned while one is open waits its
-  // turn. The UI freezes the run while `perkDraft` is set.
+  // left; nothing if none are). Only one special boss runs at a time and no
+  // offer opens while a draft is open, so drafts never overlap; a call while
+  // one is open changes nothing. The UI freezes the run while `perkDraft` is
+  // set.
   openPerkDraft: () => {
-    const { perkDraft, queuedPerkDrafts, perks } = get();
-    if (perkDraft) {
-      set({ queuedPerkDrafts: queuedPerkDrafts + 1 });
-      return;
-    }
+    const { perkDraft, perks } = get();
+    if (perkDraft) return;
     const draft = drawPerkDraft(perks, () => rand('perks'));
     if (draft.length > 0) set({ perkDraft: draft });
   },
@@ -552,10 +549,6 @@ const useJourneyStore = create((set, get) => ({
     const state = get();
     if (!state.perkDraft || !state.perkDraft.includes(id)) return false;
     set({ ...applyPerkPick(state, id), perkDraft: null });
-    if (state.queuedPerkDrafts > 0) {
-      set({ queuedPerkDrafts: state.queuedPerkDrafts - 1 });
-      get().openPerkDraft();
-    }
     return true;
   },
 
@@ -687,6 +680,8 @@ const useJourneyStore = create((set, get) => ({
 
   // Ends the special boss's challenge early (a win). The ×3 it granted keeps
   // running until its original end time, so winning never costs reward.
+  // Beating an accepted special boss is the only thing that opens a perk
+  // draft.
   defeatSpecialBoss: () => {
     const state = get();
     if (!state.currentSpecialBoss) return;
