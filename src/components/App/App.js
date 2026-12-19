@@ -25,6 +25,7 @@ import {
 } from '../JourneyMode/stageMath';
 import CelebrationBadge from '../CelebrationBadge/CelebrationBadge';
 import MuteToggle from '../MuteToggle/MuteToggle';
+import MusicToggle from '../MusicToggle/MusicToggle';
 import WeenieOptions from '../WeenieOptions/WeenieOptions';
 import FeverDifficultySelect from '../FeverDifficultySelect/FeverDifficultySelect';
 
@@ -38,6 +39,7 @@ import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
 import useBeatPulse from '../../hooks/useBeatPulse';
+import useMusic from '../../hooks/useMusic';
 import useStartCountdown from '../../hooks/useStartCountdown';
 import { isStopSuccess, csToSeconds, getStopToleranceCs } from '../../utils/formatTime';
 import { shouldDecay } from '../../game/judge';
@@ -749,6 +751,9 @@ export default function App() {
     playBeatPulse,
   });
 
+  // Adaptive background music, following the run in every mode.
+  useMusic();
+
   return (
     // reducedMotion="user": with the OS "reduce motion" setting on, framer
     // drops transform animations (clock shake, pulses, slides) and keeps
@@ -806,6 +811,7 @@ export default function App() {
           {/* Wraps rather than overflowing on a 360px phone with a long signed-in name. */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <MuteToggle />
+            <MusicToggle />
             <UserHeader />
           </div>
         </motion.header>

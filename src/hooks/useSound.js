@@ -19,7 +19,8 @@ export function __resetAudioContextForTests() {
   audioCtx = null;
 }
 
-function getAudioContext() {
+// Shared with the background music (useMusic) so the app keeps one context.
+export function getAudioContext() {
   if (typeof window === 'undefined') return null;
   const AudioCtor = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtor) return null;
