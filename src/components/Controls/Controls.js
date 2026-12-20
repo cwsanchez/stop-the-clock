@@ -5,8 +5,11 @@ import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useSettingsStore from '../../stores/useSettingsStore';
+import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
 import { UNRANKED_NOTE } from '../WeenieOptions/WeenieOptions';
 import { FEVER_EASY_NOTE } from '../FeverDifficultySelect/FeverDifficultySelect';
+import { MUTATORS_UNRANKED_NOTE } from '../ClassicMutators/ClassicMutators';
+import { hasActiveMutators } from '../../game/classicMutators';
 import { countdownSeconds } from '../../game/countdown';
 import { pressHandlers } from '../../utils/pressHandlers';
 import { prefersReducedMotion } from '../../utils/motion';
@@ -120,12 +123,24 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
   const feverDifficulty = useSettingsStore((s) => s.feverDifficulty);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
-  // Extra easy Weenie runs are unranked: no Submit, and say why.
-  const unranked = isWeenie && extraEasy;
+  const isStreakMode = mode === 'classic' || isWeenie;
+  const activeMutators = useClassicMutatorsStore((s) => s.runMutators || s.selectedByMode[mode] || s.selected);
+  const isMutated = isStreakMode && hasActiveMutators(activeMutators);
+  // Extra easy Weenie runs and Classic / Weenie mutator runs are unranked: no Submit, and say why.
+  const unranked = (isWeenie && extraEasy) || isMutated;
   const canSubmit = Boolean(user) && score > 0 && !unranked;
-  const unrankedNote = unranked && (phase === 'stopped-success' || phase === 'stopped-fail') && (
+  const stopped = phase === 'stopped-success' || phase === 'stopped-fail';
+  const unrankedNote = isWeenie && extraEasy && !isMutated && stopped && (
     <p data-testid="unranked-note" className="w-full text-center text-xs text-amber-400/70 font-mono">
       {UNRANKED_NOTE}
+    </p>
+  );
+  const mutatorUnrankedNote = isMutated && stopped && (
+    <p
+      data-testid="mutator-unranked-note"
+      className={`w-full text-center text-xs font-mono ${isWeenie ? 'text-amber-400/70' : 'text-neon-cyan/70'}`}
+    >
+      {MUTATORS_UNRANKED_NOTE}
     </p>
   );
 
@@ -211,7 +226,6 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
   const resetButton = <ActionButton onClick={onReset} icon={RotateCcw} label="Reset" variant="reset" />;
 
   if (isWeenie) {
-    const stopped = phase === 'stopped-success' || phase === 'stopped-fail';
     return (
       <motion.div
         className="flex flex-col items-center gap-3 mt-8"
@@ -263,6 +277,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
         </div>
 
         {unrankedNote}
+        {mutatorUnrankedNote}
         {signInHint}
       </motion.div>
     );
@@ -298,6 +313,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
         </>
       )}
 
+      {mutatorUnrankedNote}
       {signInHint}
     </motion.div>
   );

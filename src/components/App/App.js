@@ -28,6 +28,7 @@ import MuteToggle from '../MuteToggle/MuteToggle';
 import MusicToggle from '../MusicToggle/MusicToggle';
 import WeenieOptions from '../WeenieOptions/WeenieOptions';
 import FeverDifficultySelect from '../FeverDifficultySelect/FeverDifficultySelect';
+import ClassicMutators from '../ClassicMutators/ClassicMutators';
 
 import useTimerStore, { getElapsedNow } from '../../stores/useTimerStore';
 import useGameStore, { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
@@ -35,6 +36,7 @@ import useLeaderboardStore from '../../stores/useLeaderboardStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useJourneyStore from '../../stores/useJourneyStore';
 import useSettingsStore from '../../stores/useSettingsStore';
+import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
@@ -43,12 +45,19 @@ import useMusic from '../../hooks/useMusic';
 import useStartCountdown from '../../hooks/useStartCountdown';
 import { isStopSuccess, csToSeconds, getStopToleranceCs } from '../../utils/formatTime';
 import { shouldDecay } from '../../game/judge';
+import {
+  formatTargetCs,
+  getActiveMutatorLabels,
+  getMutatorComboKey,
+  hasActiveMutators,
+} from '../../game/classicMutators';
 import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseClient';
 import { handlePrimaryActionKey, handlePrimaryActionKeyUp } from '../../utils/pressHandlers';
 import { fireConfetti as launchConfetti, prefersReducedMotion } from '../../utils/motion';
 import { formatPressOffset, getPressOffset } from '../../utils/pressOffset';
 import { pickStreakCelebration } from '../../utils/celebrations';
 import { getModeProgress, recordStreak, recordScore } from '../../lib/localProgress';
+import { getModeMutatorBest, recordModeMutatorBest } from '../../lib/classicMutatorsStorage';
 import useRunStatsStore from '../../stores/useRunStatsStore';
 import { offsetEntry, pressEntry } from '../../game/accuracy';
 import RunSummary from '../RunSummary/RunSummary';
@@ -73,25 +82,36 @@ function isExtraEasyRun(mode) {
   return mode === 'weenie' && useSettingsStore.getState().weenieExtraEasy;
 }
 
-// The streak shown when a mode is opened: a guest's saved Weenie / Classic
-// streak carries on, but an Extra easy run always starts from 0.
-function savedStreak(mode) {
-  return isExtraEasyRun(mode) ? 0 : getModeProgress(mode).streak;
+// Classic / Weenie with any mutator active: unranked, separate local combo best,
+// never touches vanilla PB or saved streak.
+function isMutatorRun(mode) {
+  if (!STREAK_MODES.includes(mode)) return false;
+  const st = useClassicMutatorsStore.getState();
+  return hasActiveMutators(st.runMutators || st.getSelected(mode));
 }
 
-// After a Classic / Weenie stop: how far the judged press was from :00.
+// The streak shown when a mode is opened: a guest's saved Weenie / Classic
+// streak carries on, but an Extra easy or mutator run always starts from 0.
+function savedStreak(mode) {
+  return isExtraEasyRun(mode) || isMutatorRun(mode) ? 0 : getModeProgress(mode).streak;
+}
+
+// After a Classic / Weenie stop: how far the judged press was from the target
+// (:00 normally, or the Marked Target when active).
 function PressOffsetReadout() {
   const phase = useTimerStore((s) => s.phase);
   const elapsedMs = useTimerStore((s) => s.elapsedMs);
   const mode = useGameStore((s) => s.mode);
+  const lastJudgedTargetCs = useClassicMutatorsStore((s) => s.lastJudgedTargetCs);
   const stopped = phase === 'stopped-success' || phase === 'stopped-fail';
 
   if (!stopped || !STREAK_MODES.includes(mode)) {
     return <div className="h-5 mt-1" aria-hidden="true" />;
   }
 
+  const targetCs = lastJudgedTargetCs;
   // elapsedMs is frozen on the judged time when the timer stops.
-  const { kind } = getPressOffset(elapsedMs);
+  const { kind } = getPressOffset(elapsedMs, targetCs);
   return (
     <p
       role="status"
@@ -100,7 +120,7 @@ function PressOffsetReadout() {
         kind === 'perfect' ? 'text-neon-green' : 'text-gray-400'
       }`}
     >
-      {formatPressOffset(elapsedMs)}
+      {formatPressOffset(elapsedMs, targetCs)}
     </p>
   );
 }
@@ -110,7 +130,10 @@ function PressOffsetReadout() {
 // subscriptions of its own beyond the press log.
 function StreakSummary({ phase, mode, score, extraEasy }) {
   const entries = useRunStatsStore((s) => s.offsets[mode]);
+  const runMutators = useClassicMutatorsStore((s) => s.runMutators);
   if (phase !== 'stopped-fail' || !STREAK_MODES.includes(mode) || !entries || entries.length === 0) return null;
+  const mutators = getActiveMutatorLabels(runMutators);
+  const centerLabel = runMutators?.marked ? 'target' : ':00';
   return (
     <RunSummary
       className="mt-6"
@@ -118,6 +141,8 @@ function StreakSummary({ phase, mode, score, extraEasy }) {
       score={score}
       entries={entries}
       extraEasy={mode === 'weenie' && extraEasy}
+      mutators={mutators}
+      centerLabel={centerLabel}
     />
   );
 }
@@ -126,8 +151,13 @@ function GameMessage({ countingDown = false }) {
   const { phase } = useTimerStore();
   const { lastResult, mode, feverRunActive, feverEnded, currentMultiplier } = useGameStore();
   const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
+  const runMutators = useClassicMutatorsStore((s) => s.runMutators);
+  const targetCs = useClassicMutatorsStore((s) => s.targetCs);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
+  const markedRunningTarget = STREAK_MODES.includes(mode) && runMutators?.marked && targetCs !== null
+    ? formatTargetCs(targetCs)
+    : null;
 
   if (isFever && feverRunActive) {
     const urgency = currentMultiplier >= 4
@@ -166,8 +196,10 @@ function GameMessage({ countingDown = false }) {
     },
     running: {
       text: isWeenie
-        ? `Stop near :00 — you have ±${csToSeconds(getStopToleranceCs(mode, { extraEasy }))}s forgiveness!`
-        : 'Stop when centiseconds hit 00!',
+        ? `Stop near ${markedRunningTarget || ':00'} — you have ±${csToSeconds(getStopToleranceCs(mode, { extraEasy }))}s forgiveness!`
+        : markedRunningTarget
+          ? `Stop when centiseconds hit ${markedRunningTarget}!`
+          : 'Stop when centiseconds hit 00!',
       color: isWeenie ? 'text-amber-400' : 'text-neon-cyan',
     },
     'stopped-success': {
@@ -234,11 +266,23 @@ export default function App() {
   // The Fever "NEW BEST!" badge shows once per run (later PERFECTs get theirs).
   const feverBestCelebratedRef = useRef(false);
 
+  const isClassic = mode === 'classic';
   const isFever = mode === 'fever';
   const isWeenie = mode === 'weenie';
   const isJourney = mode === 'journey';
+  const isStreakMode = isClassic || isWeenie;
   const weenieExtraEasy = useSettingsStore((s) => s.weenieExtraEasy);
   const feverDifficulty = useSettingsStore((s) => s.feverDifficulty);
+  const mutatorSelected = useClassicMutatorsStore((s) => s.selectedByMode[mode] || s.selected);
+  const mutatorRun = useClassicMutatorsStore((s) => s.runMutators);
+  // Active / finished Classic & Weenie runs stay bound to the mutators they started on.
+  const mutatorBestScope = isStreakMode
+    ? getMutatorComboKey(mutatorRun || mutatorSelected)
+    : '';
+  const mutatorsLocked = phase === 'running'
+    || phase === 'stopped-success'
+    || countdown.active
+    || (phase === 'idle' && Boolean(mutatorRun));
   // Active / finished Fever runs stay bound to the difficulty they started on.
   const feverBestScope = isFever
     ? (feverRunActive || feverEnded ? feverRunDifficulty : feverDifficulty)
@@ -253,9 +297,10 @@ export default function App() {
   useEffect(() => cancelCountdown, [mode, cancelCountdown]);
 
   // Accuracy stats describe the run / streak on screen: a new mode starts
-  // a fresh log.
+  // a fresh log, and any Classic mutator run snapshot clears.
   useEffect(() => {
     useRunStatsStore.getState().clearAll();
+    useClassicMutatorsStore.getState().clearRun();
     setTierSwell({ n: 0, tier: 0 });
   }, [mode]);
 
@@ -277,6 +322,17 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     const isEasyFever = mode === 'fever' && feverBestScope === 'easy';
+    if (STREAK_MODES.includes(mode) && mutatorBestScope) {
+      // Classic & Weenie mutator combos keep a separate local best per mode+combo
+      // (for both guests and signed-in players) and never touch vanilla PB or saved streak.
+      const comboBest = getModeMutatorBest(mode, mutatorBestScope);
+      setPersonalBest(comboBest);
+      setBestStreak(comboBest);
+      if (useTimerStore.getState().phase === 'idle') {
+        useGameStore.setState({ score: 0 });
+      }
+      return () => { cancelled = true; };
+    }
     if (user && !isEasyFever) {
       fetchUserScores(user.id, mode).then(({ highScore }) => {
         if (!cancelled) setPersonalBest(highScore);
@@ -286,12 +342,12 @@ export default function App() {
       const saved = getModeProgress(progressKeyFor(mode, feverBestScope));
       setPersonalBest(saved.best);
       setBestStreak(saved.bestStreak);
-      if (STREAK_MODES.includes(mode)) {
+      if (STREAK_MODES.includes(mode) && useTimerStore.getState().phase === 'idle') {
         useGameStore.setState({ score: savedStreak(mode) });
       }
     }
     return () => { cancelled = true; };
-  }, [user, mode, feverBestScope, fetchUserScores, setPersonalBest, setBestStreak]);
+  }, [user, mode, feverBestScope, mutatorBestScope, fetchUserScores, setPersonalBest, setBestStreak]);
 
   // Save finished Fever / Journey runs locally when there's no account.
   // Easy Fever runs are always stored locally (never on the Normal leaderboard).
@@ -488,40 +544,74 @@ export default function App() {
         const currentMs = useTimerStore.getState().elapsedMs;
         startFeverRun(currentMs, difficulty);
       }, 50);
+    } else if (isClassic) {
+      clearResult();
+      useClassicMutatorsStore.getState().startRun('classic');
+      startTimer();
     } else {
       clearResult();
+      useClassicMutatorsStore.getState().startRun('weenie');
       const gapMs = isWeenie ? useSettingsStore.getState().weenieStartGapMs : 0;
       // Presses during the countdown do nothing: there is no Stop button (or
       // primary action) until the clock is running.
       if (gapMs > 0) startCountdown(gapMs, startTimer);
       else startTimer();
     }
-  }, [isFever, isWeenie, startCountdown, clearResult, startTimer, resetFever, resetTimerLoop, resetTimer, startFeverRun]);
+  }, [isClassic, isFever, isWeenie, startCountdown, clearResult, startTimer, resetFever, resetTimerLoop, resetTimer, startFeverRun]);
 
   const handleStop = useCallback(() => {
     if (!useTimerStore.getState().running) return;
     // Judge the exact moment of input, not the last painted frame, and
     // freeze the display on that same value.
     const judgedMs = getElapsedNow();
-    const ranked = !isExtraEasyRun(mode);
-    const success = isStopSuccess(judgedMs, mode, { extraEasy: !ranked });
+    const isStreak = STREAK_MODES.includes(mode);
+    const mutatorsState = isStreak ? useClassicMutatorsStore.getState() : null;
+    const activeRunMutators = mutatorsState?.runMutators;
+    const mutated = isStreak && hasActiveMutators(activeRunMutators);
+    const targetCs = isStreak && activeRunMutators?.marked && mutatorsState.targetCs !== null
+      ? mutatorsState.targetCs
+      : 0;
+    const extraEasy = isExtraEasyRun(mode);
+    const ranked = !extraEasy && !mutated;
+    const success = isStopSuccess(judgedMs, mode, { extraEasy, targetCs });
     stopTimer(success, judgedMs);
     // Accuracy stats only: recorded after judging, never read by it.
-    useRunStatsStore.getState().record(mode, pressEntry(judgedMs, { hit: success }));
+    useRunStatsStore.getState().record(mode, pressEntry(judgedMs, { hit: success, targetCs }));
 
     if (success) {
       const prevScore = useGameStore.getState().score;
-      incrementScore({ ranked });
-      const after = useGameStore.getState();
-      if (ranked && usesLocalProgress() && STREAK_MODES.includes(mode)) {
-        recordStreak(mode, after.score);
+      if (mutated) {
+        // Mutator runs track a separate local best per mode+combo and never touch
+        // vanilla PB or saved streak. Extra easy keeps its no-Best behavior.
+        incrementScore({ ranked: false });
+        if (!extraEasy) {
+          const afterScore = useGameStore.getState().score;
+          const comboKey = getMutatorComboKey(activeRunMutators);
+          const { best, isNewBest: newComboBest } = recordModeMutatorBest(mode, comboKey, afterScore);
+          useGameStore.setState({
+            personalBest: best,
+            bestStreak: best,
+            isNewBest: newComboBest,
+          });
+        }
+        mutatorsState.advanceTargetAfterHit(targetCs);
+      } else {
+        incrementScore({ ranked });
+        const after = useGameStore.getState();
+        if (ranked && usesLocalProgress() && isStreak) {
+          recordStreak(mode, after.score);
+        }
+        if (isStreak) {
+          mutatorsState.advanceTargetAfterHit(0);
+        }
       }
+      const after = useGameStore.getState();
       playSuccess(after.score);
       // Stage FX and celebration badges: decided after judging and scoring,
-      // never read by either. Classic only scores dead-on :00 stops, so its
-      // hits are all 'perfect'; in Weenie a :00 stop is a PERFECT among its
-      // forgiving 'good' hits.
-      const perfect = mode === 'weenie' && getPressOffset(judgedMs).kind === 'perfect';
+      // never read by either. Classic only scores exact target stops, so its
+      // hits are all 'perfect'; in Weenie a dead-on target stop is a PERFECT
+      // among its forgiving 'good' hits.
+      const perfect = mode === 'weenie' && getPressOffset(judgedMs, targetCs).kind === 'perfect';
       emitStageFx({ type: 'hit', channel: mode, tier: mode === 'classic' || perfect ? 'perfect' : 'good' });
       const flowStep = didFlowTierUp(prevScore, after.score);
       if (flowStep.tieredUp) {
@@ -532,10 +622,9 @@ export default function App() {
       }
       const celebration = pickStreakCelebration({ streak: after.score, newBest: after.isNewBest, perfect });
       if (celebration) emitStageFx({ type: 'celebrate', channel: mode, ...celebration });
-      // incrementScore() has already raised personalBest to this score, so
-      // ask the store whether this hit set a new best. Each hit that beats
-      // the previous best celebrates once. fireConfetti skips the confetti
-      // when the OS asks for reduced motion; the sound still plays.
+      // incrementScore() (or mutator combo best) has already updated isNewBest.
+      // fireConfetti skips confetti when the OS asks for reduced motion; the
+      // sound still plays.
       if (useGameStore.getState().isNewBest) {
         setTimeout(() => {
           fireConfetti();
@@ -544,8 +633,11 @@ export default function App() {
       }
     } else {
       failAttempt();
+      if (isStreak) {
+        mutatorsState.recordMissTarget(targetCs);
+      }
       // A miss ends the streak (the score stays on screen until Reset).
-      if (ranked && usesLocalProgress() && STREAK_MODES.includes(mode)) {
+      if (ranked && usesLocalProgress() && isStreak) {
         recordStreak(mode, 0);
       }
       emitStageFx({ type: 'miss', channel: mode });
@@ -629,6 +721,7 @@ export default function App() {
   const handleSubmit = useCallback(() => {
     if (!user || score === 0) return;
     if (isExtraEasyRun(mode)) return; // unranked: Controls hides Submit too
+    if (isMutatorRun(mode)) return; // unranked: Controls hides Submit too
     // Easy Fever runs are local only: Controls hides Submit too.
     if (mode === 'fever' && useGameStore.getState().feverRunDifficulty === 'easy') return;
     // Daily Challenge runs are local only: the end screen hides Submit too.
@@ -700,6 +793,11 @@ export default function App() {
     cancelCountdown();
     setTierSwell({ n: 0, tier: 0 });
     const chosenFeverDiff = useSettingsStore.getState().feverDifficulty;
+    const isStreak = STREAK_MODES.includes(mode);
+    const wasMutated = isStreak && hasActiveMutators(useClassicMutatorsStore.getState().runMutators);
+    if (isStreak) {
+      useClassicMutatorsStore.getState().clearRun();
+    }
     if (isFever) {
       resetFever();
     }
@@ -707,15 +805,29 @@ export default function App() {
     resetTimer();
     resetGame();
     useRunStatsStore.getState().clear(mode);
-    if (isFever && chosenFeverDiff === 'easy') {
+    if (isStreak) {
+      const nextComboKey = getMutatorComboKey(useClassicMutatorsStore.getState().getSelected(mode));
+      if (nextComboKey) {
+        const best = getModeMutatorBest(mode, nextComboKey);
+        setPersonalBest(best);
+        setBestStreak(best);
+      } else if (usesLocalProgress()) {
+        if (!wasMutated && !isExtraEasyRun(mode)) recordStreak(mode, 0);
+        const saved = getModeProgress(mode);
+        setPersonalBest(saved.best);
+        setBestStreak(saved.bestStreak);
+        if (wasMutated || isExtraEasyRun(mode)) {
+          useGameStore.setState({ score: savedStreak(mode) });
+        }
+      }
+    } else if (isFever && chosenFeverDiff === 'easy') {
       // Easy Fever best is always local (even when signed in).
       setPersonalBest(getModeProgress('feverEasy').best);
     } else if (usesLocalProgress()) {
-      if (STREAK_MODES.includes(mode) && !isExtraEasyRun(mode)) recordStreak(mode, 0);
       // The finished run was saved when it ended; show it as the new Best.
       setPersonalBest(getModeProgress(mode).best);
     }
-  }, [isFever, mode, cancelCountdown, resetFever, resetTimerLoop, resetTimer, resetGame, setPersonalBest]);
+  }, [isFever, mode, cancelCountdown, resetFever, resetTimerLoop, resetTimer, resetGame, setPersonalBest, setBestStreak]);
 
   // Only offered while idle. Ranked and Extra easy streaks never mix: the
   // shown streak restarts from the saved one (ranked) or from 0.
@@ -725,6 +837,32 @@ export default function App() {
     useRunStatsStore.getState().clear('weenie');
     if (usesLocalProgress()) useGameStore.setState({ score: savedStreak('weenie') });
   }, [resetGame]);
+
+  // Toggle a Classic / Weenie mutator between runs (idle or after a miss).
+  // When idle, swaps immediately between vanilla saved streak/PB and the
+  // chosen mutator combo's local best without touching vanilla progress.
+  const handleMutatorToggle = useCallback((key) => {
+    if (!STREAK_MODES.includes(mode)) return;
+    const currentPhase = useTimerStore.getState().phase;
+    if (currentPhase === 'running' || currentPhase === 'stopped-success' || countdown.active) return;
+    if (currentPhase === 'idle' && useClassicMutatorsStore.getState().runMutators) return;
+    const next = useClassicMutatorsStore.getState().toggleMutator(key, mode);
+    if (currentPhase === 'idle') {
+      resetGame();
+      useRunStatsStore.getState().clear(mode);
+      const comboKey = getMutatorComboKey(next);
+      if (comboKey) {
+        const best = getModeMutatorBest(mode, comboKey);
+        setPersonalBest(best);
+        setBestStreak(best);
+      } else if (usesLocalProgress()) {
+        const saved = getModeProgress(mode);
+        setPersonalBest(saved.best);
+        setBestStreak(saved.bestStreak);
+        useGameStore.setState({ score: savedStreak(mode) });
+      }
+    }
+  }, [mode, countdown.active, resetGame, setPersonalBest, setBestStreak]);
 
   const feverBgIntensity = feverRunActive ? Math.min((currentMultiplier - 1) / 4, 1) : 0;
   const showScreenPulse = feverRunActive && currentMultiplier >= 3;
@@ -923,6 +1061,13 @@ export default function App() {
                     onFeverHit={handleFeverHit}
                     countdownMs={countdown.remainingMs}
                   />
+                  {isStreakMode && (
+                    <ClassicMutators
+                      mode={mode}
+                      locked={mutatorsLocked}
+                      onToggle={handleMutatorToggle}
+                    />
+                  )}
                   <StreakSummary phase={phase} mode={mode} score={score} extraEasy={weenieExtraEasy} />
                   {isWeenie && phase === 'idle' && !countdown.active && (
                     <WeenieOptions onExtraEasyChange={handleExtraEasyChange} />

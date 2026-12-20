@@ -2,8 +2,13 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
+import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
 import { formatTime } from '../../utils/formatTime';
 import { prefersReducedMotion } from '../../utils/motion';
+import {
+  formatTargetCs,
+  isBlindFinishHidden,
+} from '../../game/classicMutators';
 
 function TimerDigit({ value, label }) {
   return (
@@ -117,14 +122,51 @@ function getFeverSeparatorColor(multiplier) {
   return 'text-red-400/40';
 }
 
+function MarkedTargetBadge({ targetCs }) {
+  return (
+    <div
+      data-testid="marked-target-badge"
+      className="pointer-events-none absolute -bottom-[4.25rem] right-0 sm:-top-7 sm:bottom-auto sm:left-2 z-20"
+    >
+      <div
+        className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-0.5 sm:py-1 rounded-full border font-display text-[10px] sm:text-xs uppercase tracking-[0.14em] sm:tracking-[0.16em] whitespace-nowrap"
+        style={{
+          color: '#f9a8d4',
+          borderColor: 'rgba(244, 114, 182, 0.7)',
+          background: 'rgba(244, 114, 182, 0.16)',
+          boxShadow: '0 0 14px rgba(244, 114, 182, 0.45), inset 0 0 8px rgba(244, 114, 182, 0.22)',
+        }}
+      >
+        <span>TARGET {formatTargetCs(targetCs)}</span>
+      </div>
+    </div>
+  );
+}
+
 export default function Timer() {
   const { elapsedMs, phase } = useTimerStore();
   const { mode, score, totalHits, currentMultiplier, feverRunActive } = useGameStore();
-  const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
+  const isClassic = mode === 'classic';
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
+  const isStreakMode = isClassic || isWeenie;
+  const mutatorsSelected = useClassicMutatorsStore((s) => s.selectedByMode[mode] || s.selected);
+  const mutatorsRun = useClassicMutatorsStore((s) => s.runMutators);
+  const targetCs = useClassicMutatorsStore((s) => s.targetCs);
+  const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
   const multiplier = currentMultiplier;
   const reducedMotion = prefersReducedMotion();
+
+  const activeMutators = isStreakMode ? (mutatorsRun || mutatorsSelected) : null;
+  const showMarkedTarget = Boolean(
+    isStreakMode && activeMutators?.marked && targetCs !== null,
+  );
+  const blindTargetCs = activeMutators?.marked && targetCs !== null ? targetCs : 0;
+  const blindHidden = isStreakMode && isBlindFinishHidden(elapsedMs, {
+    blind: Boolean(activeMutators?.blind),
+    running: phase === 'running',
+    targetCs: blindTargetCs,
+  });
 
   // Crisp, brief lock-in pop on a hit (Classic / Weenie stop-success, or Fever hit).
   // Zero layout shift; disabled when prefers-reduced-motion is enabled.
@@ -195,6 +237,7 @@ export default function Timer() {
     >
       {isWeenie && <WeenieBadge />}
       {isFever && feverRunActive && <FeverBadge multiplier={multiplier} />}
+      {showMarkedTarget && <MarkedTargetBadge targetCs={targetCs} />}
 
       <div className="absolute inset-0 overflow-hidden pointer-events-none rounded-2xl opacity-[0.03]">
         <div className="w-full h-[200%] bg-repeating-linear animate-scanline"
@@ -208,13 +251,16 @@ export default function Timer() {
       <div
         data-testid="timer-digits"
         data-lock-in={isLockInActive ? 'true' : 'false'}
-        className={`flex items-baseline justify-center font-display ${timerSizeClass} tracking-tight transition-all duration-300 ${getTimerColor()} ${lockInClass}`}
+        className={`flex items-baseline justify-center font-display ${timerSizeClass} tracking-tight transition-colors duration-300 ${getTimerColor()} ${lockInClass}`}
       >
         <TimerDigit value={minutes} label="min" />
         <TimerSeparator colorClass={getSeparatorColor()} />
         <TimerDigit value={seconds} label="sec" />
         <TimerSeparator colorClass={getSeparatorColor()} />
         <motion.div
+          data-testid="timer-centiseconds-col"
+          data-blind-hidden={blindHidden ? 'true' : 'false'}
+          style={blindHidden ? { opacity: 0 } : undefined}
           className="flex flex-col items-center"
           animate={
             phase === 'stopped-success'

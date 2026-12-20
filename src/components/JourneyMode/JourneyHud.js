@@ -210,6 +210,16 @@ const TIER_STYLE = {
   [HIT_TIERS.GOOD]: { label: 'GOOD', color: '#a5b4fc' },
 };
 
+// Formats a non-perfect hit's offset (from getPressOffsetMs) as a clean whole
+// millisecond string ("15ms late", "12ms early"), never below 1ms and free of
+// floating-point noise from performance.now() differences.
+export function formatHitOffsetMs(offsetMs) {
+  const early = offsetMs < 0;
+  const raw = early ? -offsetMs : offsetMs - 9;
+  const ms = Math.max(1, Math.round(raw));
+  return `${ms}ms ${early ? 'early' : 'late'}`;
+}
+
 // The last hit's tier and how far off it was ("GREAT · 12ms early"). It
 // keeps its row's height so nothing below jumps; with motion it pops in.
 // PERFECT pops larger with a gold shimmer and shows "PERFECT ×N" at streak >= 2.
@@ -219,8 +229,7 @@ export function HitTierLabel({ feedback }) {
   const streak = isPerfect && (feedback.perfectStreak || 0) >= 2 ? ` ×${feedback.perfectStreak}` : '';
   let offset = '';
   if (style && !isPerfect) {
-    const early = feedback.offsetMs < 0;
-    offset = ` · ${early ? -feedback.offsetMs : feedback.offsetMs - 9}ms ${early ? 'early' : 'late'}`;
+    offset = ` · ${formatHitOffsetMs(feedback.offsetMs)}`;
   }
   const boostPts = feedback?.boostedPoints;
   const boostText = boostPts

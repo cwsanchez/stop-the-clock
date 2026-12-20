@@ -3,6 +3,7 @@ import { Flame, Baby } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import { STOP_TOLERANCE_CS, csToSeconds } from '../../utils/formatTime';
 import { START_GAP_MAX_MS } from '../../stores/useSettingsStore';
+import { BLIND_FINISH_LEAD_CS } from '../../game/classicMutators';
 
 const THEMES = {
   classic: {
@@ -67,6 +68,11 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
       </RuleRow>
       <RuleRow icon="⭐" iconClass="text-neon-yellow">
         <strong className="text-yellow-300">Best</strong> is your longest streak{isWeenie ? ', kept separately from Classic' : ''}
+      </RuleRow>
+      <RuleRow icon="🎛️" iconClass={theme.accent}>
+        <strong className={theme.strong}>Mutators</strong> (combine freely between runs; unranked with separate combo bests):{' '}
+        <strong className="text-pink-300">Marked Target</strong> (rotating target per hit{isWeenie ? ', using your Weenie window' : ''}),{' '}
+        <strong className="text-violet-300">Blind Finish</strong> (centiseconds disappear for the final {BLIND_FINISH_LEAD_CS} cs before the target and snap back on Stop)
       </RuleRow>
       <RuleRow icon="⌨️" iconClass="text-gray-500" footer footerClass={theme.footer}>
         Space or Enter works as Start / Stop{isWeenie ? ' / Chain' : ''}

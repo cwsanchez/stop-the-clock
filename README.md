@@ -37,9 +37,16 @@ Each mode has its **own global leaderboard** and **per-user high score tracking*
 
 Stop the timer exactly on `:00`. Each success adds **+1** to your streak. One miss and the streak resets — submit before you lose it.
 
+Two optional **Mutators** (also available in **Weenie Hut Jr**; both OFF by default, freely combinable between runs, saved per mode on this device under `stc:v1:classicMutators` / `stc:v1:weenieMutators`):
+
+- **Marked Target** — aims for a rotating non-`:00` centisecond (`:25`, `:33`, `:50`, `:66`, `:75`) shown in a glowing `TARGET :XX` badge; picks a new non-repeating target after every hit. Uses Classic's exact window or Weenie Hut Jr's forgiving window (±0.05 s, or ±0.1 s on Extra easy). Early/late readouts and accuracy stats measure relative to the marked target.
+- **Blind Finish** — hides only the centiseconds column (keeping minutes, seconds, and column width intact) for the final 35 cs before the target (`:65`–`:99` for `:00`, or the 35 cs preceding the Marked Target modulo 100, with a 200 ms grace period at the start of each run/Chain), snapping back immediately when you hit Stop.
+
+Mutator runs are **unranked** (no leaderboard Submit) and track a separate local **Mutator Best** per mode and combination (`stc:v1:classicMutatorBests` / `stc:v1:weenieMutatorBests`), leaving your vanilla personal best and saved streak untouched.
+
 ### Weenie Hut Jr 🧽
 
-Same rules, but with **±0.05 s forgiveness** (centiseconds 0–5 or 95–99 count as a hit). Extra confetti, a warm amber stage, SpongeBob vibes. A stop on exactly :00 still earns a **PERFECT!**.
+Same rules, but with **±0.05 s forgiveness** (centiseconds 0–5 or 95–99 count as a hit). Extra confetti, a warm amber stage, SpongeBob vibes. A dead-on hit on the target still earns a **PERFECT!**. Supports the same two optional **Mutators** as Classic (saved separately under `stc:v1:weenieMutators` with separate combo bests under `stc:v1:weenieMutatorBests`), respecting Weenie's forgiving window and optional countdown.
 
 Two options under the Start button, shown only before a game starts and saved on this device (`stc:v1:settings`):
 

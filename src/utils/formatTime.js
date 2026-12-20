@@ -25,8 +25,13 @@ export function getStopToleranceCs(mode, { extraEasy = false } = {}) {
 
 export function isStopSuccess(ms, mode, options) {
   const cs = Math.floor(ms / 10) % 100;
+  const targetCs = ((Math.floor(Number(options?.targetCs) || 0) % 100) + 100) % 100;
   const tolerance = getStopToleranceCs(mode, options);
-  return cs <= tolerance || cs >= (100 - tolerance);
+  if (targetCs === 0) {
+    return cs <= tolerance || cs >= (100 - tolerance);
+  }
+  const diff = Math.min(Math.abs(cs - targetCs), 100 - Math.abs(cs - targetCs));
+  return diff <= tolerance;
 }
 
 // A centisecond tolerance as seconds for rules text: 10 -> "0.1",
