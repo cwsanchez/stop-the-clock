@@ -40,6 +40,11 @@ export const LICH_KING_STREAK = 10; // hits in a row that beat the Lich King
 export const PHANTOM_LORD_HITS = 8; // hits on .50 that beat the Phantom Lord
 export const SOUL_REAPER_ORBS = 6; // reaper orbs destroyed to beat the Soul Reaper
 export const REAPER_ORB_LIFESPAN_MS = 8000;
+// Pendulum and Veiled Clock (M6): hits on the .50 mark / hits through the
+// veil that beat them (any hits during the fight, not necessarily in a row).
+export const PENDULUM_HITS = 4;
+export const VEILED_CLOCK_HITS = 3;
+export const HALF_SECOND_TARGET_CS = 50;
 // Every mini-boss must be beaten in time, or it escapes and costs a life
 // (a shield blocks it). The limit is the boss's work plus this much slack:
 // one second per hit for chain bosses, one orb spawn per orb for orb bosses.
@@ -68,15 +73,69 @@ const MINI_BOSSES = [
     objective: 'orbCollect', baseRequirement: 8, minTime: 35,
     orbSpawnInterval: 1400, orbLifespan: 2100,
   },
+  // M6. Pendulum swings the target to the .50 mark for the whole fight (the
+  // same mechanism as the Phantom Lord: forceHalfSecond). It joins the pool
+  // after 20 s survived, so the first boss or two are always :00 bosses and
+  // a new player meets the half-second twist only once the rhythm is set.
+  {
+    id: 'pendulum', name: 'Pendulum', emoji: '🕰️',
+    color: '#60a5fa', bgColor: 'rgba(96,165,250,0.1)', borderColor: 'rgba(96,165,250,0.3)',
+    objective: 'halfSecondHit', baseRequirement: PENDULUM_HITS, minTime: 20,
+    twist: 'The target swings to .50',
+  },
+  // M6. Veiled Clock hides the centiseconds for the 35 cs before the target
+  // (Blind Finish, src/game/classicMutators.js) until it is beaten. It is the
+  // hardest read, so it joins the pool last, after 45 s survived (once
+  // Golem / Dragon are in at 35 s). With these unlock times the seeded
+  // steady-player sim keeps its 3–6 min Normal median (journeySim.test.js).
+  {
+    id: 'veiled', name: 'Veiled Clock', emoji: '🌁',
+    color: '#a5b4fc', bgColor: 'rgba(165,180,252,0.1)', borderColor: 'rgba(165,180,252,0.3)',
+    objective: 'blindHit', baseRequirement: VEILED_CLOCK_HITS, minTime: 45,
+    twist: 'The veil hides the final centiseconds',
+  },
 ];
 
 // Each objective unlocks a special boss within roughly the first minute of
 // steady play: a handful of orbs, a few dozen hits, a few bosses.
+// `target` is Wave 1's; see getObjectiveTarget for later waves.
 const OBJECTIVES = [
   { id: 'powerUps', label: 'Power-ups', target: 4, emoji: '🔮', color: '#a855f7' },
   { id: 'hits', label: 'Hits', target: 40, emoji: '🎯', color: '#3b82f6' },
   { id: 'bosses', label: 'Bosses', target: 3, emoji: '⚔️', color: '#f59e0b' },
 ];
+
+// Objective waves (M6). Once all three objectives of a wave are done, the
+// objectives roll into the next wave, endlessly, and each objective completed
+// again queues its special boss offer again. Wave N's target is
+//   round(target × (1 + OBJECTIVE_WAVE_GROWTH × (N − 1)))
+// i.e. +50% of Wave 1 per wave: power-ups 4, 6, 8, 10…; hits 40, 60, 80,
+// 100…; bosses 3, 5, 6, 8… — roughly one wave per 60–90 s of steady play.
+// Progress is cumulative per objective: Wave N counts from the sum of the
+// earlier waves' targets, so work done past a target (while the other
+// objectives catch up) carries over into the next wave.
+export const OBJECTIVE_WAVE_GROWTH = 0.5;
+
+export function getObjectiveTarget(objective, wave = 1) {
+  const n = Math.max(1, Math.floor(wave) || 1);
+  return Math.round(objective.target * (1 + OBJECTIVE_WAVE_GROWTH * (n - 1)));
+}
+
+// The objective's running total at which `wave` starts (the sum of the
+// earlier waves' targets).
+export function getObjectiveWaveStart(objective, wave = 1) {
+  let sum = 0;
+  for (let k = 1; k < Math.max(1, Math.floor(wave) || 1); k++) sum += getObjectiveTarget(objective, k);
+  return sum;
+}
+
+// { current, target, complete } for an objective in `wave`, from its run
+// total `value`. `current` is clamped to [0, target].
+export function getObjectiveWaveProgress(objective, value, wave = 1) {
+  const target = getObjectiveTarget(objective, wave);
+  const current = Math.min(Math.max((value || 0) - getObjectiveWaveStart(objective, wave), 0), target);
+  return { current, target, complete: current >= target };
+}
 
 const SPECIAL_BOSSES = {
   powerUps: {
@@ -124,12 +183,40 @@ export function getObjectiveBonus(progress) {
   return (share / OBJECTIVES.length) * OBJECTIVE_BONUS_MAX;
 }
 
-function getBossObjectiveDesc(boss, requirement) {
+export function getBossObjectiveDesc(boss, requirement) {
   switch (boss.objective) {
     case 'chainHit': return `Chain ${requirement} hits!`;
     case 'orbCollect': return `Click ${requirement} orbs!`;
+    case 'halfSecondHit': return `Land ${requirement} hits on .50!`;
+    case 'blindHit': return `Land ${requirement} hits through the veil!`;
     default: return '';
   }
+}
+
+// A mini-boss still in the fight (not in its 2 s defeat animation).
+function fightingBoss(state) {
+  return state.currentBoss && !state.bossDefeatedAnimation ? state.currentBoss : null;
+}
+
+// Pendulum is up: the target is .50 until it is beaten or escapes.
+export function isPendulumActive(state) {
+  return fightingBoss(state)?.objective === 'halfSecondHit';
+}
+
+// Veiled Clock is up: the Journey clock hides its centiseconds for the
+// 35 cs before the target (isBlindFinishHidden).
+export function isVeilActive(state) {
+  return fightingBoss(state)?.objective === 'blindHit';
+}
+
+// Whether presses are judged against .50 instead of :00: while the Phantom
+// Lord (special boss) or Pendulum (mini-boss) is up. `forceHalfSecond` in
+// the store always equals this; it is recomputed whenever either boss
+// arrives or leaves, so beating or losing one of them while the other is
+// still up keeps the target on .50, and it drops back to :00 only when
+// neither is left.
+export function computeForceHalfSecond(state) {
+  return state.currentSpecialBoss?.id === 'phantomLord' || isPendulumActive(state);
 }
 
 const INITIAL_STATE = {
@@ -172,7 +259,8 @@ const INITIAL_STATE = {
   efficiency: 0,
   totalSeconds: 0,
   lastInactivityPenaltyMs: 0,
-  completedObjectives: {},
+  completedObjectives: {}, // objectives done in the current wave
+  objectiveWave: 1, // current objective wave (see getObjectiveTarget)
   pendingSpecialBosses: [],
   specialBossOffer: null,
   currentSpecialBoss: null,
@@ -257,7 +345,8 @@ const useJourneyStore = create((set, get) => ({
     const specialActive = now < state.specialBossMultiplierEndMs;
     const phantomActive = state.currentSpecialBoss?.id === 'phantomLord' && state.forceHalfSecond;
     const toleranceCs = perkToleranceCs(getJourneyTolerance(state.difficulty, state.tempoLevel), state);
-    const targetCs = phantomActive ? 50 : 0;
+    // Phantom Lord and Pendulum both move the target to .50 (forceHalfSecond).
+    const targetCs = state.forceHalfSecond ? HALF_SECOND_TARGET_CS : 0;
     const none = { bossDefeated: null, specialBossDefeated: null, took: false, powerUp: null };
 
     // An orb press that can't take its orb (all slots full, or the boss
@@ -279,6 +368,35 @@ const useJourneyStore = create((set, get) => ({
     if (result.outcome === 'ignored') {
       if (aim) return { ...result, ...none, ...get().takeAim(aim) };
       return { ...result, ...none };
+    }
+
+    // Pendulum's grace: a HIT press that would have hit :00 (habit) is not
+    // judged at all while Pendulum alone holds the target on .50: no hit, no
+    // Pendulum progress, no miss, and the .50 window stays open. With the
+    // Phantom Lord up, its stricter rule applies (a :00 press is a miss).
+    if (result.outcome === 'miss' && !aim && targetCs === HALF_SECOND_TARGET_CS && !phantomActive
+      && isPendulumActive(state)) {
+      const atZero = judgePress({
+        pressMs,
+        lastHitMs: state.lastHitElapsedMs,
+        lastWindowId: null,
+        multiplier: state.currentMultiplier,
+        perfectStreak: state.perfectStreak,
+        toleranceCs,
+        targetCs: 0,
+        pointFactor: 1,
+      });
+      if (atZero.outcome === 'hit') {
+        return {
+          ...result,
+          outcome: 'ignored',
+          offTarget: true,
+          windowId: state.lastJudgedWindow,
+          multiplier: state.currentMultiplier,
+          perfectStreak: state.perfectStreak,
+          ...none,
+        };
+      }
     }
 
     if (result.outcome === 'miss') {
@@ -322,7 +440,7 @@ const useJourneyStore = create((set, get) => ({
       bossHits: state.bossHits + 1,
     });
 
-    let bossDefeated = state.currentBoss ? get().checkBossProgress() : null;
+    let bossDefeated = state.currentBoss ? get().checkBossProgress({ targetCs }) : null;
     let aimed = { took: false, powerUp: null };
     if (aim) {
       aimed = get().takeAim(aim);
@@ -333,6 +451,9 @@ const useJourneyStore = create((set, get) => ({
     // Lord counts hits while the target is .50.
     let specialBossDefeated = null;
     const special = state.currentSpecialBoss;
+    // One hit is one step for each boss it counts for: with the Phantom Lord
+    // and Pendulum both up, a .50 hit advances each of them once (never one
+    // of them twice).
     if (special?.id === 'lichKing' || (special?.id === 'phantomLord' && phantomActive)) {
       specialBossDefeated = get().advanceSpecialBoss();
     }
@@ -486,17 +607,29 @@ const useJourneyStore = create((set, get) => ({
       lastBossOrbSpawnTime: 0,
       secondChanceUsed: false,
     });
+    get().syncHalfSecond();
   },
 
-  // Updates a chain-hit boss's progress after a hit. Returns the defeated
-  // boss if this hit defeated it, otherwise null.
-  checkBossProgress: () => {
-    const { currentBoss, hitsWithoutMiss, bossDefeatedAnimation } = get();
+  // Re-derives forceHalfSecond (see computeForceHalfSecond) after a boss
+  // arrives or leaves.
+  syncHalfSecond: () => {
+    const next = computeForceHalfSecond(get());
+    if (next !== get().forceHalfSecond) set({ forceHalfSecond: next });
+  },
+
+  // Updates a hit boss's progress after a hit (judged against `targetCs`).
+  // Chain bosses count hits in a row; Pendulum counts hits judged on .50
+  // and Veiled Clock any hits during the fight. Returns the defeated boss if
+  // this hit defeated it, otherwise null.
+  checkBossProgress: ({ targetCs = 0 } = {}) => {
+    const { currentBoss, hitsWithoutMiss, bossDefeatedAnimation, bossProgress } = get();
     if (!currentBoss || bossDefeatedAnimation) return null;
 
     if (currentBoss.objective === 'orbCollect') return null;
+    // A hit judged on :00 is never a Pendulum hit.
+    if (currentBoss.objective === 'halfSecondHit' && targetCs !== HALF_SECOND_TARGET_CS) return null;
 
-    const progress = hitsWithoutMiss;
+    const progress = currentBoss.objective === 'chainHit' ? hitsWithoutMiss : bossProgress + 1;
     set({ bossProgress: progress });
 
     if (progress >= currentBoss.requirement) {
@@ -531,8 +664,12 @@ const useJourneyStore = create((set, get) => ({
       bossSpawnTime: Date.now() + BOSS_SPAWN_DELAY_MS,
     });
 
+    // Pendulum's .50 ends with the defeat (unless the Phantom Lord holds it).
+    get().syncHalfSecond();
+
     setTimeout(() => {
       set({ currentBoss: null, bossProgress: 0, bossDefeatedAnimation: false, bossOrbs: [] });
+      get().syncHalfSecond();
     }, 2000);
 
     get().checkObjectiveCompletion('bosses');
@@ -612,18 +749,31 @@ const useJourneyStore = create((set, get) => ({
     }
   },
 
+  // Marks `objectiveId` done for the current wave once its wave target is
+  // reached, and queues its special boss offer (not twice: an offer already
+  // waiting in the queue isn't added again). When all three are done the
+  // objectives roll into the next wave; progress past a target carries over,
+  // so the new wave may complete objectives straight away.
   checkObjectiveCompletion: (objectiveId) => {
     const state = get();
     if (state.completedObjectives[objectiveId]) return;
 
     const metric = { powerUps: state.powerUpsCollected, hits: state.totalHits, bosses: state.bossesDefeated };
-    const target = OBJECTIVES.find(o => o.id === objectiveId)?.target;
-    if (!target || metric[objectiveId] < target) return;
+    const objective = OBJECTIVES.find(o => o.id === objectiveId);
+    if (!objective || !getObjectiveWaveProgress(objective, metric[objectiveId], state.objectiveWave).complete) return;
 
+    const completedObjectives = { ...state.completedObjectives, [objectiveId]: true };
     set({
-      completedObjectives: { ...state.completedObjectives, [objectiveId]: true },
-      pendingSpecialBosses: [...state.pendingSpecialBosses, objectiveId],
+      completedObjectives,
+      pendingSpecialBosses: state.pendingSpecialBosses.includes(objectiveId)
+        ? state.pendingSpecialBosses
+        : [...state.pendingSpecialBosses, objectiveId],
     });
+
+    if (OBJECTIVES.every((o) => completedObjectives[o.id])) {
+      set({ objectiveWave: state.objectiveWave + 1, completedObjectives: {} });
+      OBJECTIVES.forEach((o) => get().checkObjectiveCompletion(o.id));
+    }
   },
 
   tryOfferSpecialBoss: (totalPlaytimeSecs) => {
@@ -631,7 +781,8 @@ const useJourneyStore = create((set, get) => ({
     // Never while a perk draft is open: the draft comes first, the offer after.
     if (state.specialBossOffer || state.currentSpecialBoss || state.perkDraft) return;
     if (state.pendingSpecialBosses.length === 0) return;
-    if (state.specialBossesAccepted >= 3) return;
+    // No cap on how many a run can take (M6): objective waves keep queueing
+    // offers; the cooldown, the minimum playtime and one-at-a-time pace them.
     if (totalPlaytimeSecs <= SPECIAL_BOSS_MIN_PLAYTIME_SECS) return;
 
     const sinceLast = state.lastSpecialBossDefeatedTime > 0
@@ -648,7 +799,6 @@ const useJourneyStore = create((set, get) => ({
     if (!state.specialBossOffer) return;
 
     const extra = { specialBossProgress: 0 };
-    if (state.specialBossOffer.id === 'phantomLord') extra.forceHalfSecond = true;
 
     set({
       currentSpecialBoss: state.specialBossOffer,
@@ -659,6 +809,7 @@ const useJourneyStore = create((set, get) => ({
       specialBossesAccepted: state.specialBossesAccepted + 1,
       ...extra,
     });
+    get().syncHalfSecond();
 
     if (state.specialBossOffer.id === 'soulReaper') {
       get().spawnReaperOrbs();
@@ -695,10 +846,11 @@ const useJourneyStore = create((set, get) => ({
     set({
       currentSpecialBoss: null,
       lastSpecialBossDefeatedTime: Date.now(),
-      forceHalfSecond: false,
       specialBossProgress: 0,
       reaperOrbs: [],
     });
+    // Back to :00 unless Pendulum still holds .50.
+    get().syncHalfSecond();
     get().openPerkDraft();
   },
 
@@ -793,6 +945,7 @@ const useJourneyStore = create((set, get) => ({
         bossDeadline: 0,
         bossSpawnTime: now + BOSS_SPAWN_DELAY_MS,
       });
+      get().syncHalfSecond();
       if (lostLife(get().journeyMiss())) return { events, ended: true };
       s = get();
     }
@@ -839,10 +992,10 @@ const useJourneyStore = create((set, get) => ({
         specialBossMultiplierEndMs: 0,
         specialBonusBoss: null,
         lastSpecialBossDefeatedTime: now,
-        forceHalfSecond: false,
         specialBossProgress: 0,
         reaperOrbs: [],
       });
+      get().syncHalfSecond();
       if (lostLife(get().journeyMiss())) return { events, ended: true };
     } else if (!s.currentSpecialBoss && s.specialBonusBoss && now >= s.specialBossMultiplierEndMs) {
       // The ×3 from a special boss beaten early has now run out.

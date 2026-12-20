@@ -101,13 +101,22 @@ The numbers come from the constants in `src/game/perks.js`; the in-game rules pa
 
 👉 **[Full Journey Mode deep-dive →](src/docs/JourneyMode.md)**
 
+### What's new in M6 (Journey Expansion + Fever polish)
+
+- **Two new mini-bosses** (6 bosses, 4 mechanics, each with its own arena):
+  - 🕰️ **Pendulum** (from 20 s survived): land **4 hits on `.50`**. The target, beat pulse, stage beat and HUD move to the half second for the whole fight (the Phantom Lord's `forceHalfSecond`). A habit press on `:00` doesn't count but isn't a miss while Pendulum alone holds `.50`. With the Phantom Lord up too, one `.50` hit counts once for each, and `.50` stays until neither is left.
+  - 🌁 **Veiled Clock** (from 45 s): land **3 hits** while the veil (M3's Blind Finish) hides the centiseconds for the 35 cs before the target. The boss card says so.
+- **Objective waves:** after all three objectives, they roll into **Wave 2, 3…** with targets of `round(Wave 1 target × (1 + 0.5 × (N − 1)))` (power-ups 4/6/8…, hits 40/60/80…, bosses 3/5/6…), counted cumulatively so extra progress carries over. Each completion offers its special boss again, and the old 3-accepted cap is gone, so long runs keep earning perk drafts. The objective bonus stays capped at 150.
+- **Daily Challenge Easy / Normal toggle:** the same seed for both, with a separate local best per difficulty. Saved Normal bests carry over unchanged.
+- **Fever high-streak polish:** the clock no longer grows to 10rem (growth is capped at 1.08×, and the digits are sized to the card with container query units, so they fit a 360 px phone). The card no longer resizes every second (the "box shake"). The clock sway is capped at 1 px, the badge, bar and card glow pulses are slower, and the 3×+ glows are tighter. The glowing rectangle behind the minutes and seconds digits is gone: their roll animation had an `overflow-hidden` box that clipped the text-shadow. All of this respects reduced motion. The bounds live in `src/game/feverVisuals.js`.
+
 ### Daily Challenge 📅
 
 One seeded Journey run per day, the same for everyone. Open it with the **Daily Challenge** button under the mode switcher (it shows today's date and your best today) or the card on Journey's start screen.
 
-- **Format:** a Journey run on **Normal**. During a daily run, every random draw Journey makes — which mini-boss appears, power-up timing / type / side / position, boss and reaper orb positions, and the perk draft — comes from a small seeded PRNG (mulberry32) instead of `Math.random`. The seed comes from your **local** date ("2026-12-16"), so everyone playing on that calendar day gets the same boss order, power-ups and perk offers. Each kind of draw has its own stream, so how many orbs you happened to see doesn't change which bosses or perks come next. Normal (non-daily) Journey runs still use `Math.random`, exactly as before.
+- **Format:** a Journey run on **Normal** by default, or **Easy** with the card's Easy / Normal toggle. Both use the same seed, so the boss order, power-ups and perk offers are identical; only the difficulty tuning (hit window, tempo steps, ×1 vs ×1.5 score) differs. During a daily run, every random draw Journey makes — which mini-boss appears, power-up timing / type / side / position, boss and reaper orb positions, and the perk draft — comes from a small seeded PRNG (mulberry32) instead of `Math.random`. The seed comes from your **local** date ("2026-12-16"), so everyone playing on that calendar day gets the same boss order, power-ups and perk offers. Each kind of draw has its own stream, so how many orbs you happened to see doesn't change which bosses or perks come next. Normal (non-daily) Journey runs still use `Math.random`, exactly as before.
 - **Attempts:** retry as often as you like; your **best score of the day** counts (shown on the card and the end screen with your number of tries). With only a local board, "first attempt only" would just punish a misclick, so best-of-day is friendlier.
-- **Kept apart:** daily scores are saved on this device only (`localStorage` key `stc:v1:daily`, the last 7 days, shown under "Recent days"). They are never sent to the leaderboards (no Submit button) and never change your normal Journey best.
+- **Kept apart:** daily scores are saved on this device only (`localStorage` key `stc:v1:daily`, the last 7 days, shown under "Recent days"), with a separate best and try count per difficulty (the card shows the selected one's; bests saved before Easy existed count as Normal). They are never sent to the leaderboards (no Submit button) and never change your normal Journey best.
 - A run counts for the day it started on; a new day starts with a new seed and an empty best.
 
 ### Accuracy & sharing 📊
@@ -195,7 +204,7 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 - **Precision Timer** — `requestAnimationFrame` display + inputs judged on exact `performance.now()` at the moment of input
 - **Offline Play** — no backend required; Supabase only adds accounts + leaderboards
 - **Local Progress** — offline / guest best score and current + best streak per mode saved on the device (`localStorage` key `stc:v1:progress`)
-- **Daily Challenge** — one seeded Journey (Normal) run per local day, the same for everyone; best of the day kept locally (`stc:v1:daily`), separate from leaderboards and personal bests
+- **Daily Challenge** — one seeded Journey run per local day (Normal, or Easy with the same seed), the same for everyone; best of the day kept locally per difficulty (`stc:v1:daily`), separate from leaderboards and personal bests
 - **Accuracy Histogram** — how early / late your stops were, after a streak ends and on the Fever / Journey end screens
 - **Share Card** — a canvas-drawn PNG result card (mode pill, gold DAILY pill + date for the Daily Challenge), shared via the Web Share API, with text / clipboard / download fallbacks; works offline
 - **Press Readout** — after a Classic / Weenie stop, shows how far off :00 you were ("Early by 0.03s", "Late by 0.02s", "Perfect"); in Journey every hit shows its tier and offset ("GREAT · 12ms early")
@@ -206,7 +215,7 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
   - **Classic & Weenie Hut Jr: ambient bed** — a gentle, beatless pad (no bass pulse, hi-hats, percussion or arpeggio): slow chords (one every 8 s) that swell in and crossfade, quieter than the groove, so it never fights the start / stop rhythm or the click / chime SFX. Soft high shimmer layers join at streak 3 and 10. It starts with the first Start and plays continuously for as long as the streak lives — a little softer (never faint) while waiting on Chain, straight through each Chain without restarting — and fades out on a miss, Reset, leaving the mode, the Music toggle or a hidden tab. A Weenie countdown is silent; the bed fades in as the clock starts.
 - **Hit Juice & Micro-Animations** — clock-digit lock-in pop on hits, tactile press/ripple feel on primary buttons, smooth mode-colored glow swells on flow tier-ups; in Journey the clock shakes with a red flash on a lost life, the multiplier glows when it steps up, and a miss buzzes on phones that support vibration
 - **Reactive Stage & Flow Tiers** — every mode's game card has a 60 fps `<canvas>` backdrop (`JourneyStageCanvas`, one engine with a theme per mode) that evolves continuously across **Flow Tiers** as consecutive hits build (Tier 0–1 calm motes + crisp shockwave → Tier 2 orbital light arcs + beat-synced motes → Tier 3 full-stage harmonic wave ripples + exact `:00` gold shimmer → Tier 4 "Zone" aurora ribbons + radiant radial bursts, settling smoothly back to calm on a miss), all within each mode's own palette. It never takes clicks, keeps a dark halo behind the digits, pauses in hidden tabs, and draws nothing animated with reduced motion
-- **Boss Arenas (Journey)** — each of the 7 bosses cross-fades (~0.6 s) its own motif into the stage, tinting the flow look rather than replacing it, and dissolves back when the boss is beaten or escapes (`bossArenas.js`): The Sentinel violet iris arcs that tighten with your chain · Bucky emerald fireflies + forest aurora · Stone Golem amber hexagonal monolith lines thumping on the beat · Chrono Dragon crimson ember streaks + rim pulse · Phantom Lord fuchsia / cyan prism interference waves on the `.50` beat · Lich King mint frost aurora curtains + edge ticks · Soul Reaper crimson eclipse halo, falling ash and an obsidian vignette. Reduced motion shows a still gradient in the boss's colours. A special boss's ×3 timer, goal (with Phantom Lord's `.50` target) and escape notices share one compact strip above the boss card (it takes no space when there is nothing to show)
+- **Boss Arenas (Journey)** — each of the 9 bosses cross-fades (~0.6 s) its own motif into the stage, tinting the flow look rather than replacing it, and dissolves back when the boss is beaten or escapes (`bossArenas.js`): The Sentinel violet iris arcs that tighten with your chain · Bucky emerald fireflies + forest aurora · Stone Golem amber hexagonal monolith lines thumping on the beat · Chrono Dragon crimson ember streaks + rim pulse · Pendulum blue swing track with brass end stops and a bob that ticks to alternate sides on every `.50` beat · Veiled Clock lavender mist rings and drifting fog · Phantom Lord fuchsia / cyan prism interference waves on the `.50` beat · Lich King mint frost aurora curtains + edge ticks · Soul Reaper crimson eclipse halo, falling ash and an obsidian vignette. Reduced motion shows a still gradient in the boss's colours. A special boss's ×3 timer, goal (with Phantom Lord's `.50` target) and escape notices share one compact strip above the boss card (it takes no space when there is nothing to show)
 - **Celebrations** — glowing badges and ring bursts on the stage: **NEW BEST!** (plus confetti), streak milestones every **5 in a row** in Classic / Weenie (a bigger burst every **10**), and **PERFECT!** for a dead-on :00 in Weenie Hut Jr (every Classic hit is a dead-on :00, so Classic has no separate PERFECT) or a Fever PERFECT (**PERFECT ×N** on a streak; a Fever run's first new best shows NEW BEST! instead). Purely visual: decided after a hit is judged and scored
 - **Reduced Motion** — honours the OS "reduce motion" setting: no clock pulse / shake, flashes, confetti, canvas animation or large movement; text labels, celebration badges (fade only) and sounds stay
 - **Confetti** — Canvas Confetti particle explosions on personal bests and boss defeats
@@ -377,7 +386,8 @@ src/
 │   ├── judge.js                   # Pure scoring rules for Fever / Journey
 │   ├── accuracy.js                # Press offsets → histogram bins, summary, emoji grid
 │   ├── shareText.js               # Share result + text
-│   └── daily.js                   # Local date key, seed, mulberry32, seeded run description
+│   ├── feverVisuals.js            # Clock size / shake / lock-in / card-glow bounds (Fever high-streak polish)
+│   └── daily.js                   # Local date key, seed, mulberry32, seeded run description (Easy / Normal)
 ├── stores/
 │   ├── useTimerStore.js            # Timer elapsed time & phase (Zustand)
 │   ├── useGameStore.js             # Game mode, score, Fever state (Zustand)
@@ -494,9 +504,10 @@ Edit the `MINI_BOSSES` array at the top of `src/stores/useJourneyStore.js`. Each
   id: 'sentinel',
   name: 'The Sentinel',
   emoji: '👁️',
-  objective: 'chainHit',        // 'chainHit' | 'orbCollect'
-  baseRequirement: 3,           // +1 at 120 s survived, then +1 every 75 s
-  minTime: 0,                   // seconds of survived time before this boss can appear (35 s for Golem / Dragon)
+  objective: 'chainHit',        // 'chainHit' | 'orbCollect' | 'halfSecondHit' (Pendulum) | 'blindHit' (Veiled Clock)
+  baseRequirement: 3,           // +1 at 75 s survived, then +1 every 50 s
+  minTime: 0,                   // seconds survived before it can appear (Pendulum 20, Golem / Dragon 35, Veiled Clock 45)
+  twist: undefined,             // optional one-line twist shown on the boss card
 }
 ```
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { Swords } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import {
-  OBJECTIVES, POWERUPS, MINI_BOSSES, POWERUP_SLOTS,
+  OBJECTIVES, POWERUPS, MINI_BOSSES, POWERUP_SLOTS, OBJECTIVE_WAVE_GROWTH,
   STARTING_LIVES, INACTIVITY_PENALTY_MS, FIRST_BOSS_DELAY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
   SPECIAL_BOSS_DURATION_MS, SPECIAL_BOSS_POINT_FACTOR,
 } from '../../stores/useJourneyStore';
@@ -12,6 +12,7 @@ import {
 } from '../../game/judge';
 import { csToSeconds } from '../../utils/formatTime';
 import { PERKS, PERK_DRAFT_SIZE } from '../../game/perks';
+import { BLIND_FINISH_LEAD_CS } from '../../game/classicMutators';
 
 const THEME = {
   button: 'bg-purple-950/40 border-purple-500/30 text-purple-400/60 hover:text-purple-400 hover:bg-purple-950/70',
@@ -42,6 +43,8 @@ const DIFFICULTIES = JOURNEY_DIFFICULTIES.map((d) => ({ ...d, className: DIFFICU
 const TEMPO_KEYS = JOURNEY_DIFFICULTIES.map((d) => d.key).filter((k) => getMaxTempoLevel(k) > 0);
 
 // Every number here comes from the constants the game itself uses.
+const byId = Object.fromEntries(MINI_BOSSES.map((b) => [b.id, b]));
+
 export default function JourneyRulesPanel() {
   const objectives = OBJECTIVES.map((o) => `${o.target} ${o.label.toLowerCase()}`).join(', ');
   const powerUps = POWERUPS.map((p) => `${p.name} ${secs(p.duration)}s`).join(', ');
@@ -70,7 +73,9 @@ export default function JourneyRulesPanel() {
         <strong className="text-blue-300">Floating orbs</strong> appear on the sides — tap one anytime to store its power-up in one of {POWERUP_SLOTS} slots ({powerUps}). Tapping on :00 also counts as the second's hit. Tap a slot or press <strong className="text-blue-300">{slotKeys}</strong> to use it (Extra Pocket adds slot {POWERUP_SLOTS + 1})
       </RuleRow>
       <RuleRow icon="👁️" iconClass="text-amber-400">
-        <strong className="text-amber-300">Mini-bosses</strong> appear {secs(FIRST_BOSS_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses' orbs can be tapped anytime (tapping on :00 also counts as a hit). Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life
+        <strong className="text-amber-300">Mini-bosses</strong> appear {secs(FIRST_BOSS_DELAY_MS)}s into the run and {secs(BOSS_SPAWN_DELAY_MS)}s after each defeat — {MINI_BOSSES.length} types. Orb bosses' orbs can be tapped anytime (tapping on :00 also counts as a hit). Beat each before its timer ends (its work + {secs(BOSS_TIME_SLACK_MS)}s) or it escapes and costs 1 life.
+        {' '}<strong className="text-blue-300">Pendulum</strong> {byId.pendulum.emoji} (from {byId.pendulum.minTime}s) moves the target to <strong className="text-blue-300">.50</strong> until beaten ({byId.pendulum.baseRequirement} hits on .50; a habit press on :00 doesn't count, but isn't a miss).
+        {' '}<strong className="text-indigo-300">Veiled Clock</strong> {byId.veiled.emoji} (from {byId.veiled.minTime}s): the veil hides the final {BLIND_FINISH_LEAD_CS} centiseconds before the target ({byId.veiled.baseRequirement} hits)
       </RuleRow>
       <RuleRow icon="🥁" iconClass="text-amber-400">
         <strong className="text-amber-300">Tempo</strong> rises with every boss you defeat: the hit window narrows a little each time ({TEMPO_KEYS.map(tempoRange).join(', ')})
@@ -87,7 +92,7 @@ export default function JourneyRulesPanel() {
         ))}
       </RuleRow>
       <RuleRow icon="🎯" iconClass="text-purple-300">
-        <strong className="text-purple-300">Objectives</strong>: {objectives}
+        <strong className="text-purple-300">Objectives</strong>: {objectives}. Complete all three and they roll into <strong className="text-purple-300">Wave 2</strong>, 3… (+{Math.round(OBJECTIVE_WAVE_GROWTH * 100)}% of Wave 1 each); every objective you complete again offers its special boss again
       </RuleRow>
       <RuleRow icon="⏸" iconClass="text-gray-500">
         <strong className="text-gray-300">P</strong> or Pause freezes the run; switching tabs pauses it too. End Run finishes with your score so far; Restart (<strong className="text-gray-300">Shift+R</strong>) starts fresh

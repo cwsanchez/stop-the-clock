@@ -954,28 +954,41 @@ describe('boss pacing and special-boss gating', () => {
     expect(store().bossSpawnTime - wallNow).toBe(BOSS_SPAWN_DELAY_MS);
   });
 
-  test('Sentinel and Bucky are available from 0 s; Stone Golem and Chrono Dragon unlock at 35 s', () => {
+  test('Sentinel and Bucky are available from 0 s; Pendulum at 20 s; Golem and Dragon at 35 s; Veiled Clock at 45 s', () => {
     const byId = Object.fromEntries(MINI_BOSSES.map((b) => [b.id, b]));
     expect(byId.sentinel.minTime).toBe(0);
     expect(byId.bucky.minTime).toBe(0);
     expect(byId.golem.minTime).toBe(35);
     expect(byId.dragon.minTime).toBe(35);
+    expect(byId.pendulum.minTime).toBe(20);
+    expect(byId.veiled.minTime).toBe(45);
 
-    // At 0 s and 34.9 s, only Sentinel (index 0) and Bucky (index 1) are in the pool.
+    // At 0 s and 19.9 s, only Sentinel (index 0) and Bucky (index 1) are in the pool.
     jest.spyOn(Math, 'random').mockReturnValue(0.99);
     store().spawnBoss(0);
     expect(store().currentBoss.id).toBe('bucky');
 
-    store().spawnBoss(34900);
+    store().spawnBoss(19900);
     expect(store().currentBoss.id).toBe('bucky');
 
-    // At 35 s, Golem (index 2) and Chrono Dragon (index 3) enter the pool.
+    // At 20 s Pendulum joins (the pool is in MINI_BOSSES order).
+    store().spawnBoss(20000);
+    expect(store().currentBoss.id).toBe('pendulum');
+
+    // At 35 s, Golem and Chrono Dragon enter the pool: [sentinel, bucky, golem, dragon, pendulum].
+    Math.random.mockReturnValue(0.6); // floor(0.6 * 5) = 3 -> dragon
     store().spawnBoss(35000);
     expect(store().currentBoss.id).toBe('dragon');
-
-    Math.random.mockReturnValue(0.6); // floor(0.6 * 4) = 2 -> golem
+    Math.random.mockReturnValue(0.5); // floor(0.5 * 5) = 2 -> golem
     store().spawnBoss(35000);
     expect(store().currentBoss.id).toBe('golem');
+
+    // At 45 s Veiled Clock completes the pool of six.
+    Math.random.mockReturnValue(0.99);
+    store().spawnBoss(44900);
+    expect(store().currentBoss.id).toBe('pendulum');
+    store().spawnBoss(45000);
+    expect(store().currentBoss.id).toBe('veiled');
     Math.random.mockRestore();
   });
 

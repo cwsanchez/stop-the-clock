@@ -102,3 +102,17 @@ test('a normal start straight after a daily (no reset) is not seeded', () => {
   expect(random).toHaveBeenCalledTimes(1); // the first power-up delay
   expect(store().daily).toBeNull();
 });
+
+test('an Easy daily (M6) plays on Easy with exactly the same seeded draws as Normal', () => {
+  store().setDifficulty('insanity');
+  store().startJourney(0, { daily: getDailyRun('2026-12-16') });
+  const normal = drawEverything();
+  store().resetJourney();
+  store().startJourney(0, { daily: getDailyRun('2026-12-16', 'easy') });
+  expect(store().difficulty).toBe('easy');
+  expect(store().daily.mutators.difficulty).toBe('easy');
+  expect(drawEverything()).toEqual(normal);
+  // The player's own saved pick is untouched by either daily.
+  store().resetJourney();
+  expect(store().difficulty).toBe('insanity');
+});

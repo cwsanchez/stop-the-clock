@@ -1,18 +1,25 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CalendarDays, Play } from 'lucide-react';
-import { formatDateKey, getDailyRun, localDateKey } from '../../game/daily';
+import {
+  DAILY_DIFFICULTIES, DAILY_DIFFICULTY, formatDateKey, getDailyRun, localDateKey,
+} from '../../game/daily';
 import { getDifficultyLabel } from '../../game/judge';
 import { dailyHistory, getDailyRecord } from '../../lib/dailyBest';
 
 export const DAILY_RULE = 'Retry as often as you like: your best score today counts. Saved on this device only.';
 
 // The Daily Challenge entry on Journey's start screen: today's date, the
-// format, the attempt rule, today's best and a short history.
+// format, an Easy / Normal toggle (same seed; Normal by default), the
+// attempt rule, today's best for the selected difficulty and a short
+// history. `onStart(difficulty)` starts the run.
 export default function DailyChallengeCard({ onStart }) {
+  const [difficulty, setDifficulty] = useState(DAILY_DIFFICULTY);
   const today = localDateKey();
-  const run = getDailyRun(today);
-  const record = getDailyRecord(today);
-  const past = dailyHistory().filter((d) => d.date !== today);
+  const run = getDailyRun(today, difficulty);
+  const record = getDailyRecord(today, undefined, difficulty);
+  const past = dailyHistory(undefined, difficulty).filter((d) => d.date !== today);
+  // Easy first, reading left to right from gentler to harder.
+  const options = ['easy', ...DAILY_DIFFICULTIES.filter((d) => d !== 'easy')];
 
   return (
     <section
@@ -29,9 +36,34 @@ export default function DailyChallengeCard({ onStart }) {
           {formatDateKey(today)}
         </span>
       </div>
+      {/* Radios (not buttons): a segmented Easy / Normal switch. */}
+      <div
+        role="radiogroup"
+        aria-label="Daily Challenge difficulty"
+        data-testid="daily-difficulty"
+        className="flex self-start rounded-lg border border-amber-400/30 overflow-hidden text-[11px] font-mono uppercase tracking-wider"
+      >
+        {options.map((key) => {
+          const selected = key === difficulty;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              data-testid={`daily-difficulty-${key}`}
+              onClick={() => setDifficulty(key)}
+              className={`px-3 py-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 ${
+                selected ? 'bg-amber-400/20 text-amber-200' : 'text-gray-500 hover:text-amber-200/80'}`}
+            >
+              {getDifficultyLabel(key)}
+            </button>
+          );
+        })}
+      </div>
       <p className="text-[11px] font-mono text-gray-400">
         Today&apos;s seeded Journey on {getDifficultyLabel(run.mutators.difficulty)}: the same bosses, power-ups and
-        perk offers for everyone.
+        perk offers for everyone (Easy and Normal share the seed; each has its own best).
       </p>
       <p className="text-[11px] font-mono text-amber-200/70" data-testid="daily-rule">{DAILY_RULE}</p>
       <div className="flex items-center justify-between gap-2">
@@ -44,7 +76,7 @@ export default function DailyChallengeCard({ onStart }) {
         </span>
         <button
           type="button"
-          onClick={onStart}
+          onClick={() => onStart(difficulty)}
           data-testid="daily-start"
           className="flex items-center gap-1.5 px-4 py-2 rounded-xl border font-mono text-xs uppercase tracking-wider text-amber-300 bg-amber-400/10 border-amber-400/40 hover:bg-amber-400/20 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
         >

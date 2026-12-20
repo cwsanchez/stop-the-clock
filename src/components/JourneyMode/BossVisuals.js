@@ -158,6 +158,17 @@ export function BossEncounter({ boss, progress, defeated, deadline, frozen = fal
         {!defeated && (
           <>
             <span className="text-[11px] font-mono text-gray-300 truncate">{boss.objectiveDesc}</span>
+            {/* Pendulum / Veiled Clock: what the twist is, in one short line */}
+            {boss.twist && (
+              <span
+                data-testid="boss-twist"
+                title={boss.twist}
+                className="text-[10px] font-mono tracking-tight truncate"
+                style={{ color: boss.color }}
+              >
+                {boss.twist}
+              </span>
+            )}
             <div className="flex items-center gap-2 mt-1">
               <div className="w-20 sm:w-28 h-1.5 rounded-full bg-gray-800 overflow-hidden">
                 <div

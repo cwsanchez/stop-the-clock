@@ -2,7 +2,7 @@
 
 Journey Mode is a gauntlet layered on top of the core timer mechanic. The player starts with **5 lives**, a nonstop timer, and three difficulty tiers. The first mini-boss spawns 3.5 seconds in, and subsequent mini-bosses spawn 4.5 seconds after each defeat or escape; every boss must be beaten within a time limit, and every boss defeated raises the **tempo**, which narrows the hit window. Floating power-up orbs drift across the screen, beating an accepted special boss offers a **perk draft** (pick 1 of 3 run modifiers), and three run objectives track your progress. The final score is efficiency-weighted, and the end screen shows it step by step.
 
-Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms, accepting special bosses and drafting perks at random) lasts a median of about **3 minutes on Normal (183 s)** and **3½ minutes on Easy (219 s)**, and even a near-perfect player (SD 5 ms) about **7 minutes (406 s)** (see [Tempo](#-tempo-escalation)).
+Every run escalates and ends: a seeded "steady average player" (timing SD 20 ms, accepting special bosses and drafting perks at random) lasts a median of about **3 minutes on Normal (183 s)** and **3½ minutes on Easy (218 s)**, and even a near-perfect player (SD 5 ms) about **7½ minutes (445 s)** (see [Tempo](#-tempo-escalation)).
 
 This document is the single source of truth for every Journey Mode constant, formula, and code path. All references point to the actual source files — search for the quoted strings or line ranges to jump straight into the code.
 
@@ -113,14 +113,14 @@ Normal goes 2 → 1.8 → … → 0.6 → 0.5 cs (level 23 is the floor, ±5 ms 
 
 The values are fractional centiseconds: `classifyPress()` works in milliseconds (a tolerance of N cs is the range `[-10N, 10N + 10)` ms around the target), which judges whole-cs tolerances exactly as before. With whole steps Normal would only have four real levels; with 0.2 cs steps, every boss is a real step.
 
-**Run length** (`src/stores/journeySim.test.js`: 41 seeded runs through the real store, a player pressing once a second with normally distributed timing error, clicking boss and power-up orbs, using stored power-ups at once (all slots), accepting every special boss and playing it (aiming at .50 under the Phantom Lord, tapping reaper orbs), and taking a seeded random card from every perk draft):
+**Run length** (`src/stores/journeySim.test.js`: 41 seeded runs through the real store, a player pressing once a second with normally distributed timing error, clicking boss and power-up orbs, using stored power-ups at once (all slots), accepting every special boss and playing it (aiming at .50 under the Phantom Lord or Pendulum, tapping reaper orbs), and taking a seeded random card from every perk draft):
 
 | Player timing SD | Normal median (with perks) | Easy median (with perks) |
 |---|---|---|
-| **5 ms (the "elite player")** | **406 s** (291–639), 27 bosses | **415 s** (293–639), 28 bosses |
-| **20 ms (the "steady average player")** | **183 s** (119–255), 14 bosses | **219 s** (159–283), 17 bosses |
+| **5 ms (the "elite player")** | **445 s** (328–746), 31 bosses | **465 s** (313–772), 31 bosses |
+| **20 ms (the "steady average player")** | **183 s** (116–256), 16 bosses | **218 s** (165–293), 18 bosses |
 
-(5 ms without the 5b post-cap ramp never ended: the 30-minute cap.) The tests assert the steady Normal median is within 180–360 s, the elite Normal median within about 10 minutes (≤ 660 s), and that every run ends. Perks come only from beaten special bosses (at most 3 accepted per run), so the sim player drafts a median of 3. (When every boss, mini-bosses included, opened a draft, the steady Normal median was 217 s with 11 picks.) Run `SIM_REPORT=1 CI=true npx react-scripts test src/stores/journeySim` to print the numbers.
+(5 ms without the 5b post-cap ramp never ended: the 30-minute cap.) The tests assert the steady Normal median is within 180–360 s, the elite Normal median within about 10 minutes (≤ 660 s), and that every run ends. Perks come only from beaten special bosses. Until M6 a run accepted at most 3, so the sim player drafted a median of 3 (183 s); objective waves now keep offering them, so it drafts a median of 8 on Normal (11, every perk, for the elite player). Pendulum and Veiled Clock are short fights, which on their own would shorten runs (more tempo steps per minute); the extra perks offset that, and the unlock times (20 s / 45 s) were checked with the sim: over 160 seeds the steady Normal median is 188 s (pre-M6: 181 s). (When every boss, mini-bosses included, opened a draft, the steady Normal median was 217 s with 11 picks.) Run `SIM_REPORT=1 CI=true npx react-scripts test src/stores/journeySim` to print the numbers.
 
 ---
 
@@ -232,7 +232,7 @@ const POWERUPS = [
 
 Only when the player **accepts a special (mega) boss offer and then beats that special boss** (`defeatSpecialBoss()`) does the run freeze and a draft of **3 perks** open (`PERK_DRAFT_SIZE`). The player picks one; it lasts for the rest of the run. Regular mini-boss defeats (`defeatBoss()`) never open a draft; declined offers and escaped special bosses give nothing.
 
-- **Why only special bosses:** a pop-up after every mini-boss broke the run's flow. A special boss is opt-in and costs a life if it escapes, so the perk is the reward for taking that risk, and the draft stays a rare, earned moment (at most 3 per run).
+- **Why only special bosses:** a pop-up after every mini-boss broke the run's flow. A special boss is opt-in and costs a life if it escapes, so the perk is the reward for taking that risk, and the draft stays an earned moment (one per objective completed and special boss beaten; objective waves keep them coming in long runs).
 - **Draw:** `drawPerkDraft(owned, rand)` takes distinct perks the run can still take (owned perks only below their `maxStacks`; only Steady Hand stacks, up to 3 picks) in random order. Fewer than 3 left → it offers what's left; none left → no draft. `rand` defaults to `Math.random`, which the seeded sim stubs.
 - **Order with other modals:** the draft opens on the press (or reaper-orb tap) that beat the special boss (the handler freezes the run at once; the game loop also freezes whenever `perkDraft` is set). No special-boss offer opens while a draft is open (`tryOfferSpecialBoss()`); one that is due comes on the first tick after the pick (the special-boss cooldown usually delays it further). Only one special boss runs at a time and none is offered while a draft is open, so drafts never overlap: one press beating both a mini-boss and a special boss opens exactly one draft. If the tab is hidden while drafting, the run is paused too and the PAUSED screen shows after the pick.
 - **Frozen while open:** exactly like pause: the game clock stops and `settleWallClock()` shifts every wall-clock timer on the pick, so presses, slots, boss timers, inactivity and power-up effects stand still. Reading the cards never costs a life.
@@ -284,16 +284,24 @@ Sentinel (3): 13 s · Bucky (4): 18 s · Stone Golem (6): 16 s · Chrono Dragon 
 | **Stone Golem** | 🗿 | `chainHit` — 6 consecutive ANY successful hits | **6** | 35 s |
 | **Bucky** | 🦌 | `orbCollect` — Tap 4 spawning orbs | **4** | 0 s |
 | **Chrono Dragon** | 🐉 | `orbCollect` — Tap 8 spawning orbs (spawn/fade 30% faster) | **8** | 35 s |
+| **Pendulum** | 🕰️ | `halfSecondHit` — land 4 hits on the **.50** mark (the target moves to .50 for the whole fight) | **4** | 20 s |
+| **Veiled Clock** | 🌁 | `blindHit` — land 3 hits while the veil hides the centiseconds for the 35 cs before the target | **3** | 45 s |
 
-Sentinel & Bucky are available from t = 0 s (gated by the 3.5 s first-boss delay). Stone Golem & Chrono Dragon unlock at t = 35 s. Requirements ramp +1 starting at 75 s, then +1 every 50 s.
+Sentinel & Bucky are available from t = 0 s (gated by the 3.5 s first-boss delay). Pendulum unlocks at 20 s (so the first boss or two are always plain `:00` bosses), Stone Golem & Chrono Dragon at 35 s, and Veiled Clock, the hardest read, last at 45 s. Requirements ramp +1 starting at 75 s, then +1 every 50 s. Six bosses, four mechanics, each with its own arena (`bossArenas.js`: Pendulum's brass-capped swing track and bob that reaches an end stop on every beat, alternating sides; Veiled Clock's soft drifting mist rings and fog puffs).
+
+**Pendulum and `.50`.** Pendulum reuses the Phantom Lord's mechanism: `forceHalfSecond` is true while either the Phantom Lord or a Pendulum still in the fight is up (`computeForceHalfSecond()`), recomputed by `syncHalfSecond()` whenever either arrives, is beaten or escapes, so the judge, the beat pulse, the stage beat phase and the HUD ("Target .50 — hit on the half second!") follow. Beating one while the other is still up keeps `.50`; it drops back to `:00` only when neither is left (and straight away on Pendulum's defeat, not 2 s later with the animation). A hit judged on `.50` counts once for each boss it serves (one step for Pendulum and one for the Phantom Lord); a hit judged on `:00` is never a Pendulum hit (`checkBossProgress({ targetCs })`). Grace: with Pendulum alone holding `.50`, a HIT press that would have hit `:00` (habit) is not judged at all (`outcome: 'ignored'`, `offTarget: true`): no hit, no Pendulum progress, no miss, and the `.50` window stays open. With the Phantom Lord also up, its stricter rule applies and `:00` is a miss, as it always was under the Phantom Lord.
+
+**Veiled Clock.** The Journey clock hides its centiseconds (opacity 0, width kept) with `isBlindFinishHidden()` from `src/game/classicMutators.js` (M3's Blind Finish) while the Veiled Clock fights (`isVeilActive()`), relative to the current target (`.50` if the Phantom Lord is up), and snaps back the moment it is beaten or the clock stops. The boss card's twist line says "The veil hides the final centiseconds".
 
 ### Phase-based Unlocking
 
 | Time Window | Available Bosses |
 |---|---|
-| **3.5 – 35 s** | Sentinel, Bucky |
-| **35 – 75 s** | All 4 bosses |
-| **75 s+** | All 4 bosses, requirements ramp |
+| **3.5 – 20 s** | Sentinel, Bucky |
+| **20 – 35 s** | + Pendulum |
+| **35 – 45 s** | + Stone Golem, Chrono Dragon |
+| **45 – 75 s** | All 6 bosses (+ Veiled Clock) |
+| **75 s+** | All 6 bosses, requirements ramp |
 
 ### Progressive Difficulty Ramp
 
@@ -312,6 +320,8 @@ Example for Sentinel (base 3): 0–74 s → 3, 75–124 s → 4, 125–174 s →
 |---|---|---|
 | `chainHit` | `hitsWithoutMiss` | Resets to 0 on any miss; resets on boss spawn |
 | `orbCollect` | `bossProgress` (orbs tapped) | Resets on boss spawn; each orb taken increments by 1 |
+| `halfSecondHit` | `bossProgress` (hits judged on `.50`) | Resets on boss spawn; misses don't reset it |
+| `blindHit` | `bossProgress` (hits) | Resets on boss spawn; misses don't reset it |
 
 ### Orb-Click Bosses (Bucky & Chrono Dragon)
 
@@ -341,7 +351,7 @@ When `progress >= requirement`:
 
 ### Special Bosses
 
-Each objective unlocks one specific special boss (queued). The boss is offered only after total playtime > **25 s** (`SPECIAL_BOSS_MIN_PLAYTIME_SECS`) AND > **12 s** (`SPECIAL_BOSS_COOLDOWN_SECS`) since the last special boss was defeated.
+Each objective unlocks one specific special boss (queued; an offer already waiting isn't queued twice), in every objective wave (see [Run Objectives](#-run-objectives)), with no cap on how many a run can accept. The boss is offered only after total playtime > **25 s** (`SPECIAL_BOSS_MIN_PLAYTIME_SECS`) AND > **12 s** (`SPECIAL_BOSS_COOLDOWN_SECS`) since the last special boss was defeated.
 
 | Objective | Special Boss | Effect | Win condition |
 |---|---|---|---|
@@ -375,7 +385,9 @@ Each completed objective contributes **+50** to the final score calculation (max
 
 The targets were 20 / 30, then 6 / 60 / 4. Hits 30 finished in ~30 s for anyone (a tutorial, not an objective); Power-ups 20 needed 5+ minutes of perfect collection, so Phantom Lord was effectively unreachable. With the faster pacing (power-up orbs every 5–8 s, bosses 4.5 s apart) the targets are now 4 / 40 / 3: each special boss unlocks within the first minute or so of steady play, and collecting never costs a hit.
 
-**Code ref:** `src/stores/useJourneyStore.js` → `OBJECTIVES`, `getObjectiveBonus()`
+**Objective waves (M6).** Once all three objectives are complete, they roll into **Wave 2**, then 3, 4… endlessly (`objectiveWave`). Wave N's target is `round(target × (1 + 0.5 × (N − 1)))` (`OBJECTIVE_WAVE_GROWTH`, `getObjectiveTarget()`): power-ups 4, 6, 8, 10…; hits 40, 60, 80, 100…; bosses 3, 5, 6, 8… — roughly one wave per 60–90 s of steady play, so offers keep coming without piling up. Progress is cumulative per objective (`getObjectiveWaveStart()` / `getObjectiveWaveProgress()`): Wave N counts from the sum of the earlier waves' targets, so work done past a target while the others catch up carries over, and a new wave may complete an objective at once. `completedObjectives` holds the current wave's completions. Every objective completed again queues its special boss offer again (cooldown, minimum playtime, one-at-a-time and draft-first still apply). The HUD bars show progress against the current wave's targets with a small "Wave N" tag from Wave 2 on. The objective bonus is unchanged: it reads run totals against the Wave 1 targets and stays capped at 150, so later waves never inflate the final score. `startJourney()` / `resetJourney()` start back at Wave 1.
+
+**Code ref:** `src/stores/useJourneyStore.js` → `OBJECTIVES`, `OBJECTIVE_WAVE_GROWTH`, `getObjectiveTarget()`, `getObjectiveWaveProgress()`, `checkObjectiveCompletion()`, `getObjectiveBonus()`
 
 ---
 
@@ -450,7 +462,7 @@ A hidden tab leaves the run paused until the player presses Resume or P. **End R
 
 ## 📅 Daily Challenge (seeded runs)
 
-`startJourney(elapsedMs, { daily })` with `daily = getDailyRun()` (`src/game/daily.js`) starts a Daily Challenge run: difficulty comes from `daily.mutators.difficulty` (Normal), and every random draw goes through `rand(stream)` in `useJourneyStore.js`, which reads a seeded mulberry32 stream instead of `Math.random`:
+`startJourney(elapsedMs, { daily })` with `daily = getDailyRun()` (`src/game/daily.js`) starts a Daily Challenge run: difficulty comes from `daily.mutators.difficulty` (Normal by default, or Easy from the card's toggle: `getDailyRun(date, 'easy')`, same seed, so the seeded draws are identical and only the difficulty tuning differs), and every random draw goes through `rand(stream)` in `useJourneyStore.js`, which reads a seeded mulberry32 stream instead of `Math.random`:
 
 | Stream | Draws |
 |---|---|
@@ -459,7 +471,7 @@ A hidden tab leaves the run paused until the player presses Resume or P. **End R
 | `orbs` | boss-orb and reaper-orb positions, reaper-orb count |
 | `perks` | the perk draft order (`drawPerkDraft(owned, rand)`) |
 
-Each stream is seeded from the day's seed plus its name, so draws in one never shift another. The seed is `seedFromString("stop-the-clock:daily:YYYY-MM-DD")` for the player's local date. `startJourney` without `daily` and `resetJourney()` switch back to `Math.random`, so normal runs (and the seeded sim, which stubs `Math.random`) behave exactly as before. When a daily run ends, `useJourneyGame` saves it with `recordDailyScore()` (`src/lib/dailyBest.js`) and stores the result in `dailyResult`; it is never written to `localProgress` or submitted. Spawn *timing* still follows each player's own play (pauses, boss kill speed), so two players' runs match draw-for-draw, not second-for-second.
+Each stream is seeded from the day's seed plus its name, so draws in one never shift another. The seed is `seedFromString("stop-the-clock:daily:YYYY-MM-DD")` for the player's local date. `startJourney` without `daily` and `resetJourney()` switch back to `Math.random`, so normal runs (and the seeded sim, which stubs `Math.random`) behave exactly as before. When a daily run ends, `useJourneyGame` saves it with `recordDailyScore(date, score, storage, difficulty)` (`src/lib/dailyBest.js`; Normal stays the day's top-level `{ best, attempts }`, the shape saved before M6, and Easy goes under the day's `easy` field) and stores the result in `dailyResult`; it is never written to `localProgress` or submitted. Spawn *timing* still follows each player's own play (pauses, boss kill speed), so two players' runs match draw-for-draw, not second-for-second.
 
 ## 🗃️ State Shape (useJourneyStore)
 
@@ -507,7 +519,8 @@ Full initial state from `src/stores/useJourneyStore.js`:
   totalSeconds: 0,
   lastInactivityPenaltyMs: 0,
   // Special boss system
-  completedObjectives: {},
+  completedObjectives: {},   // objectives done in the current wave
+  objectiveWave: 1,          // current objective wave (M6)
   pendingSpecialBosses: [],
   specialBossOffer: null,
   currentSpecialBoss: null,
@@ -542,13 +555,14 @@ Full initial state from `src/stores/useJourneyStore.js`:
 | `journeyMiss()` | Handle miss — shield check, life deduction |
 | `endJourney(ms)` | Compute `scoreBreakdown` and `finalScore`, mark ended |
 | `spawnBoss(elapsedMs)` | Pick mini-boss by survived time, apply difficulty ramp, set its deadline |
-| `checkBossProgress()` | Evaluate boss objective progress for chainHit bosses; returns the boss if defeated |
+| `checkBossProgress({ targetCs })` | Evaluate hit-boss progress (chainHit, halfSecondHit on .50 only, blindHit); returns the boss if defeated |
+| `syncHalfSecond()` | Re-derive `forceHalfSecond` (Phantom Lord or Pendulum up) |
 | `defeatBoss()` | Apply boss rewards (+50, +1×, tempo +1), schedule next spawn (4.5 s); no perk draft |
 | `spawnBossOrb()` | Add a clickable boss orb for orbCollect bosses |
 | `removeExpiredBossOrbs()` | GC expired boss orbs |
 | `spawnFloatingTarget()` | Add a floating orb (if < 2 exist) |
 | `removeExpiredTargets()` | GC expired floating targets |
-| `checkObjectiveCompletion(id)` | Check if objective completed, queue special boss |
+| `checkObjectiveCompletion(id)` | Check the current wave's objective, queue its special boss, roll into the next wave when all three are done |
 | `tryOfferSpecialBoss(totalSecs)` | Show special boss offer if timing conditions met |
 | `acceptSpecialBoss()` | Accept offer → ×3 multiplier for 60 s + visual effects |
 | `declineSpecialBoss()` | Decline offer → continue normally |

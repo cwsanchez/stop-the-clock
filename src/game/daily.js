@@ -2,13 +2,23 @@
 // everyone on that date. Pure: a date key -> a seed -> a seeded run
 // description { mode, seed, date, mutators }, plus a small seeded PRNG.
 //
-// Format: a Journey run on Normal. Journey is where the randomness lives
+// Format: a Journey run on Normal (or Easy, same seed). Journey is where the randomness lives
 // (boss choice, power-up timing / type / position, boss and reaper orb
 // positions, perk drafts); during a daily run those draws come from the
 // seeded PRNG instead of Math.random, so everyone faces the same boss
 // order, power-ups and perk offers. Normal play keeps Math.random.
 
 export const DAILY_DIFFICULTY = 'normal';
+
+// The Daily Challenge can be played on Normal (default) or Easy (M6). Both
+// use the same date seed, so the seeded draws (boss order, power-ups,
+// orbs, perk offers) are identical; only the difficulty tuning (hit window,
+// tempo steps, score multiplier) differs. Each keeps its own local best.
+export const DAILY_DIFFICULTIES = ['normal', 'easy'];
+
+export function normalizeDailyDifficulty(difficulty) {
+  return DAILY_DIFFICULTIES.includes(difficulty) ? difficulty : DAILY_DIFFICULTY;
+}
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -62,13 +72,14 @@ export function createDailyRngs(seed) {
   return rngs;
 }
 
-// The seeded run description for a date key (default: today, local).
-export function getDailyRun(dateKey = localDateKey()) {
+// The seeded run description for a date key (default: today, local) and
+// difficulty (default Normal). The seed depends on the date only.
+export function getDailyRun(dateKey = localDateKey(), difficulty = DAILY_DIFFICULTY) {
   return {
     mode: 'journey',
     date: dateKey,
     seed: seedFromString(`stop-the-clock:daily:${dateKey}`),
-    mutators: { difficulty: DAILY_DIFFICULTY },
+    mutators: { difficulty: normalizeDailyDifficulty(difficulty) },
   };
 }
 

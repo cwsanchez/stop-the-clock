@@ -57,6 +57,24 @@ export const BOSS_ARENAS = {
     accent: [254, 215, 170], // #fed7aa
     stamp: 'fire',
   },
+  pendulum: {
+    id: 'pendulum',
+    name: 'Pendulum',
+    motif: 'pendulumArc',
+    primary: [96, 165, 250], // clockwork blue #60a5fa
+    secondary: [251, 191, 36], // brass #fbbf24
+    accent: [191, 219, 254], // #bfdbfe
+    stamp: 'blue',
+  },
+  veiled: {
+    id: 'veiled',
+    name: 'Veiled Clock',
+    motif: 'veilRings',
+    primary: [165, 180, 252], // misty lavender #a5b4fc
+    secondary: [203, 213, 225], // fog slate #cbd5e1
+    accent: [224, 231, 255], // #e0e7ff
+    stamp: 'indigo',
+  },
   phantomLord: {
     id: 'phantomLord',
     name: 'Phantom Lord',
@@ -173,6 +191,7 @@ export function arenaParticleCount(motif, mobile) {
     fireflies: [14, 8],
     emberStreaks: [10, 6],
     eclipseAsh: [16, 9],
+    veilRings: [12, 7],
   };
   const c = counts[motif];
   if (!c) return 0;
@@ -183,7 +202,8 @@ export function arenaParticleCount(motif, mobile) {
    Each takes (ctx, arena, f) where f is the frame:
      { w, h, cx, cy, minDim, t, pulse, phase, weight, mobile, chain, drawStamp }
    `weight` is the eased cross-fade weight; `chain` in [0, 1] tightens the
-   Sentinel's iris; `drawStamp(x, y, r, alpha, key, rgb)` reuses the stage's
+   Sentinel's iris; `beat` (optional) counts whole beats so the Pendulum
+   swings to alternate sides on each one; `drawStamp(x, y, r, alpha, key, rgb)` reuses the stage's
    pre-rendered glow stamps. Callers set 'lighter' compositing. */
 
 function strokeArc(ctx, x, y, r, a0, a1) {
@@ -399,6 +419,98 @@ function drawEclipseAsh(ctx, arena, f) {
   }
 }
 
+// Pendulum geometry for a frame: the pivot sits above the stage and the bob
+// swings along the bottom of the stage, below the clock (it never crosses
+// the digits). The bob reaches an extreme exactly on each beat (the .50
+// mark while Pendulum holds the target there) and alternates sides, so it
+// "ticks" in rhythm. Returns { px, py, len, maxAngle, angle, x, y }.
+export function pendulumPose(f, phaseOffset = 0) {
+  const { w, h, cx } = f;
+  const len = h * 0.98;
+  const py = -h * 0.15;
+  const maxAngle = Math.asin(clamp((w * 0.4) / len, 0.05, 0.6));
+  const beat = Number.isFinite(f.beat) ? f.beat : Math.floor(f.t || 0);
+  const p = (f.phase || 0) - phaseOffset;
+  const angle = maxAngle * Math.cos(Math.PI * (p + (((beat % 2) + 2) % 2)));
+  return {
+    px: cx, py, len, maxAngle, angle,
+    x: cx + Math.sin(angle) * len,
+    y: py + Math.cos(angle) * len,
+  };
+}
+
+function drawPendulumArc(ctx, arena, f) {
+  const { cx, cy, minDim, pulse, weight } = f;
+  const pose = pendulumPose(f);
+  // The swing track: a faint arc along the bottom of the stage.
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = rgba(arena.primary, clamp((0.1 + pulse * 0.05) * weight, 0, ARENA_MAX_ALPHA));
+  ctx.beginPath();
+  ctx.arc(pose.px, pose.py, pose.len, Math.PI / 2 - pose.maxAngle, Math.PI / 2 + pose.maxAngle);
+  ctx.stroke();
+  // Brass end stops at both extremes, flaring on the beat.
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = rgba(arena.secondary, clamp((0.12 + pulse * 0.18) * weight, 0, ARENA_MAX_ALPHA));
+  ctx.beginPath();
+  [-1, 1].forEach((side) => {
+    const a = side * pose.maxAngle;
+    const sx = pose.px + Math.sin(a) * pose.len;
+    const sy = pose.py + Math.cos(a) * pose.len;
+    const nx = Math.sin(a);
+    const ny = Math.cos(a);
+    ctx.moveTo(sx - nx * 10, sy - ny * 10);
+    ctx.lineTo(sx + nx * 6, sy + ny * 6);
+  });
+  ctx.stroke();
+  // Only the lower end of the rod, so it never crosses the clock.
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = rgba(arena.accent, clamp(0.14 * weight, 0, ARENA_MAX_ALPHA));
+  ctx.beginPath();
+  ctx.moveTo(pose.px + Math.sin(pose.angle) * pose.len * 0.8, pose.py + Math.cos(pose.angle) * pose.len * 0.8);
+  ctx.lineTo(pose.x, pose.y);
+  ctx.stroke();
+  // Afterimages trailing the bob (the rhythmic sweep), then the bob itself.
+  for (let k = 4; k >= 1; k--) {
+    const ghost = pendulumPose(f, k * 0.05);
+    const a = centerSafeAlpha(0.2 * (1 - k / 5) * weight, Math.hypot(ghost.x - cx, ghost.y - cy), minDim);
+    f.drawStamp(ghost.x, ghost.y, 8 - k, a, arena.stamp, arena.primary);
+  }
+  const bobA = centerSafeAlpha((0.28 + pulse * 0.07) * weight, Math.hypot(pose.x - cx, pose.y - cy), minDim);
+  f.drawStamp(pose.x, pose.y, 9 + pulse * 3, bobA, 'gold', arena.secondary);
+}
+
+function drawVeilRings(ctx, arena, f) {
+  const { w, h, cx, cy, minDim, t, pulse, weight, mobile } = f;
+  // Soft, slowly drifting mist rings around (never over) the clock: a wide
+  // faint band with a thin edge, each breathing on its own slow cycle.
+  const rings = mobile ? 3 : 4;
+  for (let i = 0; i < rings; i++) {
+    const drift = Math.sin(t * 0.25 + i * 1.9);
+    const ox = cx + Math.cos(t * 0.18 + i * 2.4) * minDim * 0.03;
+    const oy = cy + Math.sin(t * 0.21 + i * 1.3) * minDim * 0.025;
+    const r = minDim * (0.33 + i * 0.09) * (1 + drift * 0.025 + pulse * 0.01);
+    ctx.lineWidth = mobile ? 9 : 12;
+    ctx.strokeStyle = rgba(i % 2 === 0 ? arena.primary : arena.secondary,
+      clamp((0.05 + 0.02 * drift) * weight, 0, ARENA_MAX_ALPHA));
+    strokeArc(ctx, ox, oy, r, 0, Math.PI * 2);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = rgba(arena.accent, clamp((0.09 + pulse * 0.04) * weight, 0, ARENA_MAX_ALPHA));
+    strokeArc(ctx, ox, oy, r + (mobile ? 5 : 6), 0, Math.PI * 2);
+  }
+  // Drifting fog puffs, sideways along the edges, fading near the clock.
+  const n = arenaParticleCount('veilRings', mobile);
+  for (let i = 0; i < n; i++) {
+    const life = (t * (0.02 + arenaHash(i, 1) * 0.025) + arenaHash(i, 2)) % 1;
+    const dir = i % 2 === 0 ? 1 : -1;
+    const x = dir > 0 ? -30 + life * (w + 60) : w + 30 - life * (w + 60);
+    const y = h * (arenaHash(i, 3) < 0.5 ? 0.06 + arenaHash(i, 4) * 0.22 : 0.72 + arenaHash(i, 4) * 0.22)
+      + Math.sin(t * 0.5 + i) * 8;
+    const a = centerSafeAlpha(0.18 * Math.sin(life * Math.PI) * weight, Math.hypot(x - cx, y - cy), minDim);
+    f.drawStamp(x, y, 14 + arenaHash(i, 5) * 12, a, i % 3 === 0 ? 'white' : arena.stamp, arena.primary);
+  }
+}
+
 // Obsidian vignette for the Soul Reaper (drawn with normal compositing).
 export function drawArenaVignette(ctx, arena, f) {
   if (!arena || !arena.obsidian || typeof ctx.createRadialGradient !== 'function') return;
@@ -415,6 +527,8 @@ export const ARENA_RENDERERS = {
   fireflies: drawFireflies,
   monolith: drawMonolith,
   emberStreaks: drawEmberStreaks,
+  pendulumArc: drawPendulumArc,
+  veilRings: drawVeilRings,
   prismWaves: drawPrismWaves,
   auroraCurtains: drawAuroraCurtains,
   eclipseAsh: drawEclipseAsh,

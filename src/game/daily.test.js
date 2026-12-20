@@ -1,5 +1,6 @@
 import {
   localDateKey, seedFromString, mulberry32, getDailyRun, createDailyRngs, isDateKey, formatDateKey, DAILY_STREAMS,
+  DAILY_DIFFICULTIES, normalizeDailyDifficulty,
 } from './daily';
 
 describe('local date key', () => {
@@ -81,5 +82,16 @@ describe('seed and PRNG', () => {
     jest.useFakeTimers().setSystemTime(new Date(2026, 11, 16, 9, 0));
     expect(getDailyRun().date).toBe('2026-12-16');
     jest.useRealTimers();
+  });
+
+  test('Easy / Normal (M6): the same seed, only the difficulty differs; unknown falls back to Normal', () => {
+    expect(DAILY_DIFFICULTIES).toEqual(['normal', 'easy']);
+    const normal = getDailyRun('2026-12-16');
+    const easy = getDailyRun('2026-12-16', 'easy');
+    expect(easy.seed).toBe(normal.seed);
+    expect(easy).toEqual({ ...normal, mutators: { difficulty: 'easy' } });
+    expect(getDailyRun('2026-12-16', 'insanity').mutators.difficulty).toBe('normal');
+    expect(normalizeDailyDifficulty(undefined)).toBe('normal');
+    expect(normalizeDailyDifficulty('easy')).toBe('easy');
   });
 });

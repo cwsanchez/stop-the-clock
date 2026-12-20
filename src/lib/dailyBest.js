@@ -3,9 +3,13 @@
 // localProgress). Retries are allowed; the best score of each day counts.
 //
 // Stored shape:
-//   { version: 1, days: { "2026-12-16": { best, attempts }, ... } }
-// Only the most recent DAILY_HISTORY_DAYS days are kept.
-import { isDateKey } from '../game/daily';
+//   { version: 1, days: { "2026-12-16": { best, attempts, easy? }, ... } }
+// The day's top-level { best, attempts } are the Normal daily (the shape
+// saved before Easy existed, so existing bests stay Normal with no
+// migration); `easy: { best, attempts }` is present only once an Easy daily
+// has been played that day (M6). Only the most recent DAILY_HISTORY_DAYS
+// days are kept.
+import { DAILY_DIFFICULTY, isDateKey, normalizeDailyDifficulty } from '../game/daily';
 
 export const DAILY_KEY = 'stc:v1:daily';
 export const DAILY_VERSION = 1;
@@ -34,9 +38,23 @@ function toCount(value) {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
-function normalizeDay(raw) {
+function normalizeRecord(raw) {
   if (!raw || typeof raw !== 'object') return { ...EMPTY_DAY };
   return { best: toScore(raw.best), attempts: toCount(raw.attempts) };
+}
+
+function normalizeDay(raw) {
+  const day = normalizeRecord(raw);
+  const easy = raw && typeof raw === 'object' ? normalizeRecord(raw.easy) : null;
+  if (easy && (easy.best > 0 || easy.attempts > 0)) day.easy = easy;
+  return day;
+}
+
+// One difficulty's { best, attempts } out of a stored day.
+function pickRecord(day, difficulty) {
+  if (!day) return { ...EMPTY_DAY };
+  if (normalizeDailyDifficulty(difficulty) === 'easy') return day.easy ? { ...day.easy } : { ...EMPTY_DAY };
+  return { best: day.best, attempts: day.attempts };
 }
 
 // The newest `DAILY_HISTORY_DAYS` valid days, newest first.
@@ -78,27 +96,36 @@ function saveDaily(data, storage) {
   }
 }
 
-// { best, attempts } for a date key; a day with no runs (e.g. a new day) is
-// { best: 0, attempts: 0 }.
-export function getDailyRecord(dateKey, storage) {
-  return loadDaily(storage).days[dateKey] || { ...EMPTY_DAY };
+// { best, attempts } for a date key and difficulty (default Normal); a day
+// with no runs on it (e.g. a new day) is { best: 0, attempts: 0 }.
+export function getDailyRecord(dateKey, storage, difficulty = DAILY_DIFFICULTY) {
+  return pickRecord(loadDaily(storage).days[dateKey], difficulty);
 }
 
-// A daily run on `dateKey` finished with `score`. Returns
+// A daily run on `dateKey` at `difficulty` (default Normal) finished with
+// `score`. Only that difficulty's best and attempts change. Returns
 // { best, attempts, isNewBest, previousBest }.
-export function recordDailyScore(dateKey, score, storage) {
+export function recordDailyScore(dateKey, score, storage, difficulty = DAILY_DIFFICULTY) {
   if (!isDateKey(dateKey)) return { ...EMPTY_DAY, isNewBest: false, previousBest: 0 };
   const data = loadDaily(storage);
-  const cur = data.days[dateKey] || { ...EMPTY_DAY };
+  const day = data.days[dateKey] || { ...EMPTY_DAY };
+  const cur = pickRecord(day, difficulty);
   const s = toScore(score);
   const next = { best: Math.max(cur.best, s), attempts: cur.attempts + 1 };
-  data.days = trimDays({ ...data.days, [dateKey]: next });
+  const nextDay = normalizeDailyDifficulty(difficulty) === 'easy'
+    ? { ...day, easy: next }
+    : { ...day, ...next };
+  data.days = trimDays({ ...data.days, [dateKey]: nextDay });
   saveDaily(data, storage);
   return { ...next, isNewBest: s > cur.best, previousBest: cur.best };
 }
 
-// [{ date, best, attempts }] newest first, for a short history.
-export function dailyHistory(storage) {
+// [{ date, best, attempts }] newest first, for a short history of one
+// difficulty (default Normal). Easy lists only days it was played on.
+export function dailyHistory(storage, difficulty = DAILY_DIFFICULTY) {
   const { days } = loadDaily(storage);
-  return Object.keys(days).sort().reverse().map((date) => ({ date, ...days[date] }));
+  const easy = normalizeDailyDifficulty(difficulty) === 'easy';
+  return Object.keys(days).sort().reverse()
+    .filter((date) => !easy || days[date].easy)
+    .map((date) => ({ date, ...pickRecord(days[date], difficulty) }));
 }

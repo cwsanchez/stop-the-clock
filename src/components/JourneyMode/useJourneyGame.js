@@ -94,7 +94,11 @@ export default function useJourneyGame({ resetTimerLoop }) {
     // A Daily Challenge run saves only to the daily bests (src/lib/dailyBest),
     // never to the normal Journey best or the leaderboards.
     const { daily, finalScore } = useJourneyStore.getState();
-    if (daily) useJourneyStore.setState({ dailyResult: recordDailyScore(daily.date, finalScore) });
+    if (daily) {
+      useJourneyStore.setState({
+        dailyResult: recordDailyScore(daily.date, finalScore, undefined, daily.mutators?.difficulty),
+      });
+    }
     stopTimer(false, ms);
     playFeverEnd();
   }, [endJourney, stopTimer, playFeverEnd]);
@@ -161,7 +165,11 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const handleStart = useCallback(() => startRun(null), [startRun]);
   // Today's run, fixed when it starts (a run begun before midnight counts
   // for the day it began).
-  const handleStartDaily = useCallback(() => startRun(getDailyRun()), [startRun]);
+  // `difficulty`: the Daily card's Easy / Normal toggle (same seed either way).
+  const handleStartDaily = useCallback(
+    (difficulty) => startRun(getDailyRun(undefined, typeof difficulty === 'string' ? difficulty : undefined)),
+    [startRun],
+  );
 
   // Every press: HIT, or a click on a power-up / boss orb (`aim`).
   const press = useCallback((aim = null) => {
@@ -309,7 +317,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const handleQuickRestart = useCallback(() => {
     const { journeyActive: active, daily } = useJourneyStore.getState();
     if (!active) return;
-    const nextDaily = daily ? getDailyRun(daily.date) : null;
+    const nextDaily = daily ? getDailyRun(daily.date, daily.mutators?.difficulty) : null;
     const wasRunning = useTimerStore.getState().running;
     setHitFeedback(null);
     setTierSwell({ n: 0, tier: 0 });
