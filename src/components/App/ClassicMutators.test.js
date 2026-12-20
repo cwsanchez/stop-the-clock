@@ -95,7 +95,7 @@ function chainAndStop(realMs) {
 }
 
 describe('Classic Mutators toggles, persistence, and locking', () => {
-  test('renders exactly two pills (Marked Target, Blind Finish) in Classic and Weenie, hidden in Fever/Journey, persisted under stc:v1:classicMutators', () => {
+  test('renders exactly two pills (Marked Target, Blind Finish) in Classic, Weenie, and Fever, hidden in Journey, persisted under stc:v1:classicMutators', () => {
     const { unmount } = render(<App />);
 
     const mutatorsEl = screen.getByTestId('classic-mutators');
@@ -124,11 +124,16 @@ describe('Classic Mutators toggles, persistence, and locking', () => {
     expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'false');
 
-    // Hidden in Fever and Journey
-    ['Fever', 'Journey'].forEach((name) => {
-      fireEvent.click(modeTab(name));
-      expect(screen.queryByTestId('classic-mutators')).not.toBeInTheDocument();
-    });
+    // Visible in Fever (exactly 2 pills, separate default-off selection)
+    fireEvent.click(modeTab('Fever'));
+    const feverMutators = screen.getByTestId('classic-mutators');
+    expect(within(feverMutators).getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'false');
+
+    // Hidden in Journey
+    fireEvent.click(modeTab('Journey'));
+    expect(screen.queryByTestId('classic-mutators')).not.toBeInTheDocument();
 
     // Persisted across reload
     unmount();

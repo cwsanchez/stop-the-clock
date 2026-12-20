@@ -99,7 +99,7 @@ function chainAndStop(realMs) {
 }
 
 describe('Weenie Hut Jr mutator pills visibility, persistence, and locking', () => {
-  test('renders exactly two pills in Weenie and Classic, hidden in Fever/Journey, and persisted per mode', () => {
+  test('renders exactly two pills in Weenie, Classic, and Fever, hidden in Journey, and persisted per mode', () => {
     const { unmount } = render(<App />);
 
     const weenieMutators = screen.getByTestId('classic-mutators');
@@ -120,11 +120,15 @@ describe('Weenie Hut Jr mutator pills visibility, persistence, and locking', () 
     expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'false');
 
-    // Hidden in Fever and Journey
-    ['Fever', 'Journey'].forEach((name) => {
-      fireEvent.click(modeTab(name));
-      expect(screen.queryByTestId('classic-mutators')).not.toBeInTheDocument();
-    });
+    // Fever has its own independent toggle state with exactly two pills
+    fireEvent.click(modeTab('Fever'));
+    expect(within(screen.getByTestId('classic-mutators')).getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'false');
+
+    // Hidden in Journey
+    fireEvent.click(modeTab('Journey'));
+    expect(screen.queryByTestId('classic-mutators')).not.toBeInTheDocument();
 
     // Persisted across reload in Weenie
     unmount();

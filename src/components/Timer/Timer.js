@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Shield, Zap } from 'lucide-react';
 import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
 import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
@@ -9,10 +10,16 @@ import {
   formatTargetCs,
   isBlindFinishHidden,
 } from '../../game/classicMutators';
+import { MAX_MULTIPLIER } from '../../game/judge';
+import {
+  FEVER_HEAT_MAX,
+  getOverdriveRemainingMs,
+  isOverdriveActiveAt,
+} from '../../game/feverHeat';
 
 function TimerDigit({ value, label }) {
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex flex-col items-center" data-testid={`timer-${label}`} data-value={value}>
       <div className="relative overflow-hidden">
         <AnimatePresence mode="popLayout">
           <motion.span
@@ -59,7 +66,7 @@ function WeenieBadge() {
   );
 }
 
-function FeverBadge({ multiplier }) {
+function FeverBadge({ multiplier, overdriveActive = false, reducedMotion = false }) {
   const intensity = Math.min((multiplier - 1) / 4, 1);
   const isMax = multiplier >= 4;
 
@@ -68,18 +75,23 @@ function FeverBadge({ multiplier }) {
       initial={{ opacity: 0, scale: 0.8, rotate: -5 }}
       animate={{
         opacity: 1,
-        scale: isMax ? [1, 1.05, 1] : 1,
-        rotate: [-5, 5, -3, 3, 0],
+        scale: !reducedMotion && (isMax || overdriveActive) ? [1, 1.05, 1] : 1,
+        rotate: reducedMotion ? 0 : [-5, 5, -3, 3, 0],
       }}
       transition={{
-        duration: isMax ? 0.5 : 0.5,
-        scale: isMax ? { repeat: Infinity, duration: 0.4 } : undefined,
+        duration: 0.5,
+        scale: !reducedMotion && (isMax || overdriveActive) ? { repeat: Infinity, duration: 0.4 } : undefined,
       }}
       className="absolute -top-4 -right-4 sm:-top-6 sm:-right-8 z-20"
     >
       <div
+        data-testid="fever-badge"
         className="rounded-xl px-2 py-1 sm:px-3 sm:py-1.5 transform rotate-12"
-        style={{
+        style={overdriveActive ? {
+          background: 'rgba(251, 191, 36, 0.22)',
+          border: '2px solid rgba(253, 224, 71, 0.8)',
+          boxShadow: '0 0 18px rgba(251, 191, 36, 0.55), 0 0 34px rgba(245, 158, 11, 0.3)',
+        } : {
           background: `rgba(255, ${Math.floor(68 - intensity * 68)}, 0, ${0.15 + intensity * 0.15})`,
           border: `2px solid rgba(255, ${Math.floor(68 - intensity * 68)}, 0, ${0.4 + intensity * 0.3})`,
           boxShadow: isMax
@@ -87,17 +99,101 @@ function FeverBadge({ multiplier }) {
             : `0 0 10px rgba(255, 68, 0, ${intensity * 0.3})`,
         }}
       >
-        <span className="text-[10px] sm:text-xs font-display uppercase tracking-wider text-red-400 whitespace-nowrap">
-          🔥 FEVER {multiplier.toFixed(1)}×
+        <span
+          className={`text-[10px] sm:text-xs font-display uppercase tracking-wider whitespace-nowrap ${
+            overdriveActive ? 'text-amber-200' : 'text-red-400'
+          }`}
+        >
+          {overdriveActive
+            ? `⚡ OVERDRIVE ${multiplier.toFixed(1)}×`
+            : `🔥 FEVER ${multiplier.toFixed(1)}×`}
         </span>
       </div>
     </motion.div>
   );
 }
 
-function getFeverTimerColor(phase, multiplier) {
+function FeverHeatHud({
+  heat,
+  multiplier,
+  overdriveActive,
+  overdriveRemainingMs,
+  heatShield,
+}) {
+  if (overdriveActive) {
+    const remainingSecs = (overdriveRemainingMs / 1000).toFixed(1);
+    return (
+      <div
+        data-testid="fever-overdrive-hud"
+        role="status"
+        aria-label={`Overdrive ${remainingSecs} seconds remaining${heatShield ? ', Heat Shield ready' : ''}`}
+        className="mt-4 flex flex-wrap items-center justify-center gap-2"
+      >
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-amber-300/70 bg-amber-400/15 text-amber-200 font-mono text-[11px] uppercase tracking-wider shadow-[0_0_12px_rgba(251,191,36,0.35)]">
+          <Zap size={12} className="text-amber-300 shrink-0" aria-hidden="true" />
+          <span>OVERDRIVE</span>
+          <span className="text-amber-300 font-bold">2×</span>
+          <span data-testid="fever-overdrive-timer" className="tabular-nums text-amber-100">
+            {remainingSecs}s
+          </span>
+        </span>
+        {heatShield && (
+          <span
+            data-testid="fever-heat-shield"
+            aria-label="Heat Shield ready"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-cyan-300/60 bg-cyan-400/15 text-cyan-200 font-mono text-[11px] uppercase tracking-wider shadow-[0_0_10px_rgba(34,211,238,0.3)]"
+          >
+            <Shield size={12} className="text-cyan-300 shrink-0" aria-hidden="true" />
+            <span>Shield</span>
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  const isMax = multiplier >= MAX_MULTIPLIER;
+  return (
+    <div
+      data-testid="fever-heat-pips"
+      data-heat={heat}
+      role="status"
+      aria-label={isMax ? 'Heat max' : `Heat ${heat}/${FEVER_HEAT_MAX}`}
+      className="mt-4 flex items-center justify-center gap-2"
+    >
+      <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-orange-300/80">
+        Heat
+      </span>
+      <div className="flex items-center gap-1" aria-hidden="true">
+        {Array.from({ length: FEVER_HEAT_MAX }).map((_, i) => {
+          const filled = isMax || i < heat;
+          return (
+            <span
+              key={i}
+              data-testid={`fever-heat-pip-${i}`}
+              data-filled={filled ? 'true' : 'false'}
+              className={`h-1.5 w-5 rounded-full transition-all duration-150 ${
+                filled
+                  ? 'bg-gradient-to-r from-amber-400 to-orange-500 shadow-[0_0_8px_rgba(251,146,60,0.65)]'
+                  : 'bg-gray-800/80 border border-orange-500/20'
+              }`}
+            />
+          );
+        })}
+      </div>
+      <span className="text-[10px] font-mono tabular-nums text-orange-300/70">
+        {isMax ? 'MAX' : `${heat}/${FEVER_HEAT_MAX}`}
+      </span>
+    </div>
+  );
+}
+
+function getFeverTimerColor(phase, multiplier, overdriveActive = false) {
   if (phase === 'stopped-fail') {
     return 'text-red-500 drop-shadow-[0_0_20px_rgba(255,50,50,0.5)]';
+  }
+
+  if (overdriveActive) {
+    return 'text-amber-300 text-shadow-fever-overdrive';
   }
 
   if (multiplier >= 4) {
@@ -115,7 +211,8 @@ function getFeverTimerColor(phase, multiplier) {
   return 'text-red-400 drop-shadow-[0_0_20px_rgba(255,68,0,0.4)]';
 }
 
-function getFeverSeparatorColor(multiplier) {
+function getFeverSeparatorColor(multiplier, overdriveActive = false) {
+  if (overdriveActive) return 'text-amber-300/60';
   if (multiplier >= 4) return 'text-red-400/60';
   if (multiplier >= 3) return 'text-orange-400/50';
   if (multiplier >= 2) return 'text-orange-300/40';
@@ -145,11 +242,21 @@ function MarkedTargetBadge({ targetCs }) {
 
 export default function Timer() {
   const { elapsedMs, phase } = useTimerStore();
-  const { mode, score, totalHits, currentMultiplier, feverRunActive } = useGameStore();
+  const {
+    mode,
+    score,
+    totalHits,
+    currentMultiplier,
+    feverRunActive,
+    feverHeat,
+    feverOverdriveActive,
+    feverOverdriveEndMs,
+    feverHeatShield,
+  } = useGameStore();
   const isClassic = mode === 'classic';
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
-  const isStreakMode = isClassic || isWeenie;
+  const isMutatorMode = isClassic || isWeenie || isFever;
   const mutatorsSelected = useClassicMutatorsStore((s) => s.selectedByMode[mode] || s.selected);
   const mutatorsRun = useClassicMutatorsStore((s) => s.runMutators);
   const targetCs = useClassicMutatorsStore((s) => s.targetCs);
@@ -157,12 +264,21 @@ export default function Timer() {
   const multiplier = currentMultiplier;
   const reducedMotion = prefersReducedMotion();
 
-  const activeMutators = isStreakMode ? (mutatorsRun || mutatorsSelected) : null;
+  const overdriveNow = isFever && feverRunActive && isOverdriveActiveAt(
+    feverOverdriveActive,
+    feverOverdriveEndMs,
+    elapsedMs,
+  );
+  const overdriveRemainingMs = overdriveNow
+    ? getOverdriveRemainingMs(feverOverdriveActive, feverOverdriveEndMs, elapsedMs)
+    : 0;
+
+  const activeMutators = isMutatorMode ? (mutatorsRun || mutatorsSelected) : null;
   const showMarkedTarget = Boolean(
-    isStreakMode && activeMutators?.marked && targetCs !== null,
+    isMutatorMode && activeMutators?.marked && targetCs !== null,
   );
   const blindTargetCs = activeMutators?.marked && targetCs !== null ? targetCs : 0;
-  const blindHidden = isStreakMode && isBlindFinishHidden(elapsedMs, {
+  const blindHidden = isMutatorMode && isBlindFinishHidden(elapsedMs, {
     blind: Boolean(activeMutators?.blind),
     running: phase === 'running',
     targetCs: blindTargetCs,
@@ -179,7 +295,7 @@ export default function Timer() {
 
   const getTimerColor = () => {
     if (isFever && (feverRunActive || phase === 'running')) {
-      return getFeverTimerColor(phase, multiplier);
+      return getFeverTimerColor(phase, multiplier, overdriveNow);
     }
 
     switch (phase) {
@@ -195,7 +311,7 @@ export default function Timer() {
         return isWeenie
           ? 'text-amber-300 drop-shadow-[0_0_20px_rgba(251,191,36,0.4)]'
           : isFever
-            ? getFeverTimerColor('running', multiplier)
+            ? getFeverTimerColor('running', multiplier, overdriveNow)
             : 'text-neon-cyan drop-shadow-[0_0_20px_rgba(0,240,255,0.4)]';
       default:
         return isWeenie
@@ -207,7 +323,7 @@ export default function Timer() {
   };
 
   const getSeparatorColor = () => {
-    if (isFever && feverRunActive) return getFeverSeparatorColor(multiplier);
+    if (isFever && feverRunActive) return getFeverSeparatorColor(multiplier, overdriveNow);
     if (isWeenie) return 'text-amber-400/40';
     if (isFever) return 'text-red-400/40';
     return 'text-neon-cyan/40';
@@ -217,7 +333,7 @@ export default function Timer() {
     ? 'text-7xl sm:text-8xl md:text-9xl lg:text-[10rem]'
     : 'text-6xl sm:text-7xl md:text-8xl lg:text-9xl';
 
-  const shakeIntensity = isFever && feverRunActive && multiplier >= 4;
+  const shakeIntensity = !reducedMotion && isFever && feverRunActive && multiplier >= 4;
 
   return (
     <motion.div
@@ -236,7 +352,13 @@ export default function Timer() {
       }
     >
       {isWeenie && <WeenieBadge />}
-      {isFever && feverRunActive && <FeverBadge multiplier={multiplier} />}
+      {isFever && feverRunActive && (
+        <FeverBadge
+          multiplier={multiplier}
+          overdriveActive={overdriveNow}
+          reducedMotion={reducedMotion}
+        />
+      )}
       {showMarkedTarget && <MarkedTargetBadge targetCs={targetCs} />}
 
       <div className="absolute inset-0 overflow-hidden pointer-events-none rounded-2xl opacity-[0.03]">
@@ -251,6 +373,7 @@ export default function Timer() {
       <div
         data-testid="timer-digits"
         data-lock-in={isLockInActive ? 'true' : 'false'}
+        data-overdrive={overdriveNow ? 'true' : 'false'}
         className={`flex items-baseline justify-center font-display ${timerSizeClass} tracking-tight transition-colors duration-300 ${getTimerColor()} ${lockInClass}`}
       >
         <TimerDigit value={minutes} label="min" />
@@ -294,23 +417,36 @@ export default function Timer() {
       )}
 
       {isFever && feverRunActive && (
-        <motion.div
-          className="absolute -bottom-2 left-1/2 -translate-x-1/2 h-1 rounded-full"
-          style={{
-            width: `${Math.min(multiplier / 5 * 100, 100)}%`,
-            maxWidth: '200px',
-            background: multiplier >= 4
-              ? 'linear-gradient(90deg, #ff4400, #ff0044, #ff4400)'
-              : multiplier >= 2
-                ? 'linear-gradient(90deg, #ff9500, #ff4400)'
-                : '#ff9500',
-            boxShadow: multiplier >= 3
-              ? '0 0 10px rgba(255, 68, 0, 0.5)'
-              : 'none',
-          }}
-          animate={{ opacity: [0.5, 1, 0.5] }}
-          transition={{ duration: 0.3, repeat: Infinity }}
-        />
+        <>
+          <motion.div
+            className="mx-auto mt-2 h-1 rounded-full"
+            style={{
+              width: `${Math.min(multiplier / 5 * 100, 100)}%`,
+              maxWidth: '200px',
+              background: overdriveNow
+                ? 'linear-gradient(90deg, #fbbf24, #fde047, #f59e0b)'
+                : multiplier >= 4
+                  ? 'linear-gradient(90deg, #ff4400, #ff0044, #ff4400)'
+                  : multiplier >= 2
+                    ? 'linear-gradient(90deg, #ff9500, #ff4400)'
+                    : '#ff9500',
+              boxShadow: overdriveNow
+                ? '0 0 12px rgba(251, 191, 36, 0.7)'
+                : multiplier >= 3
+                  ? '0 0 10px rgba(255, 68, 0, 0.5)'
+                  : 'none',
+            }}
+            animate={reducedMotion ? { opacity: 0.9 } : { opacity: [0.5, 1, 0.5] }}
+            transition={reducedMotion ? undefined : { duration: 0.3, repeat: Infinity }}
+          />
+          <FeverHeatHud
+            heat={feverHeat}
+            multiplier={multiplier}
+            overdriveActive={overdriveNow}
+            overdriveRemainingMs={overdriveRemainingMs}
+            heatShield={feverHeatShield}
+          />
+        </>
       )}
     </motion.div>
   );

@@ -7,9 +7,25 @@ import {
   getFeverToleranceCs,
 } from '../game/judge';
 import { computeFeverScore } from '../game/feverScore';
+import {
+  FEVER_OVERDRIVE_POINT_FACTOR,
+  applyFeverHeat,
+  canAbsorbFeverSlip,
+  getShieldDropMultiplier,
+  isOverdriveActiveAt,
+  resolveFeverHitOverdrive,
+} from '../game/feverHeat';
 
 // A Fever run ends when this long passes without a hit.
 export const FEVER_INACTIVITY_MS = 5000;
+
+const INITIAL_FEVER_2_STATE = {
+  feverHeat: 0,
+  feverOverdriveActive: false,
+  feverOverdriveEndMs: 0,
+  feverHeatShield: false,
+  feverShieldSaves: 0,
+};
 
 const useGameStore = create((set, get) => ({
   mode: 'classic', // 'classic' | 'weenie' | 'fever' | 'journey'
@@ -35,6 +51,7 @@ const useGameStore = create((set, get) => ({
   feverEfficiency: 0,
   feverStartMs: 0,
   feverMultiplierResetNotified: false,
+  ...INITIAL_FEVER_2_STATE,
 
   setMode: (mode) => set({
     mode,
@@ -50,10 +67,13 @@ const useGameStore = create((set, get) => ({
     feverRunActive: false,
     feverEnded: false,
     feverRunDifficulty: DEFAULT_FEVER_DIFFICULTY,
+    lastHitElapsedMs: 0,
+    lastJudgedWindow: null,
     feverFinalScore: 0,
     feverEfficiency: 0,
     feverStartMs: 0,
     feverMultiplierResetNotified: false,
+    ...INITIAL_FEVER_2_STATE,
   }),
 
   // An unranked hit (Weenie Hut Jr on Extra easy) grows the streak but
@@ -97,13 +117,26 @@ const useGameStore = create((set, get) => ({
     lastJudgedWindow: null,
     lastResult: null,
     feverMultiplierResetNotified: false,
+    ...INITIAL_FEVER_2_STATE,
   }),
 
-  // Judges a Fever press at game-clock time `pressMs` and applies a hit.
-  // Returns the judgement; on 'miss' the caller ends the run, and an
-  // 'ignored' press (same :00 window as the last one) changes nothing.
-  feverPress: (pressMs) => {
+  // Judges a Fever press at game-clock time `pressMs` and applies a hit,
+  // Heat Charge, Overdrive 2× bonus beats, or a 1-slip Heat Shield save.
+  // Returns the judgement:
+  //   'ignored'      same target window as the last judged press (no-op)
+  //   'shield-saved' mistimed press absorbed by Overdrive's Heat Shield
+  //   'miss'         caller ends the run
+  //   'hit'          hit applied (with Heat / Overdrive metadata)
+  feverPress: (pressMs, { targetCs = 0 } = {}) => {
     const state = get();
+    const chainReset = state.totalHits > 0 && shouldDecay(pressMs - state.lastHitElapsedMs);
+    const overdriveNow = isOverdriveActiveAt(
+      state.feverOverdriveActive,
+      state.feverOverdriveEndMs,
+      pressMs,
+    );
+    const pointFactor = overdriveNow ? FEVER_OVERDRIVE_POINT_FACTOR : 1;
+
     const result = judgePress({
       pressMs,
       lastHitMs: state.lastHitElapsedMs,
@@ -111,19 +144,76 @@ const useGameStore = create((set, get) => ({
       multiplier: state.currentMultiplier,
       perfectStreak: state.perfectStreak,
       toleranceCs: getFeverToleranceCs(state.feverRunDifficulty),
+      targetCs,
+      pointFactor,
     });
 
     if (result.outcome === 'ignored') return result;
+
     if (result.outcome === 'miss') {
-      set({ lastJudgedWindow: result.windowId });
+      if (canAbsorbFeverSlip({
+        overdriveActive: state.feverOverdriveActive,
+        overdriveEndMs: state.feverOverdriveEndMs,
+        heatShield: state.feverHeatShield,
+        pressMs,
+      })) {
+        const dropMultiplier = getShieldDropMultiplier(state.currentMultiplier);
+        set({
+          currentMultiplier: dropMultiplier,
+          feverHeat: 0,
+          feverOverdriveActive: false,
+          feverOverdriveEndMs: 0,
+          feverHeatShield: false,
+          feverShieldSaves: state.feverShieldSaves + 1,
+          perfectStreak: 0,
+          feverHitStreak: 0,
+          lastHitElapsedMs: pressMs,
+          lastJudgedWindow: result.windowId,
+          lastResult: 'shield-saved',
+          feverMultiplierResetNotified: false,
+        });
+        return {
+          ...result,
+          outcome: 'shield-saved',
+          multiplier: dropMultiplier,
+          shieldSaved: true,
+        };
+      }
+
+      set({
+        lastJudgedWindow: result.windowId,
+        feverOverdriveActive: false,
+        feverOverdriveEndMs: 0,
+        feverHeatShield: false,
+      });
       return result;
     }
 
-    const chainReset = state.totalHits > 0 && shouldDecay(pressMs - state.lastHitElapsedMs);
+    const heatStep = applyFeverHeat({
+      heat: state.feverHeat,
+      multiplierAfter: result.multiplier,
+      isPerfect: result.isPerfect,
+      chainReset,
+    });
+
+    const nextMultiplier = heatStep.multiplier;
+    const overdriveNext = resolveFeverHitOverdrive({
+      pressMs,
+      oldMultiplier: result.oldMultiplier,
+      newMultiplier: nextMultiplier,
+      overdriveActive: state.feverOverdriveActive,
+      overdriveEndMs: state.feverOverdriveEndMs,
+      heatShield: state.feverHeatShield,
+    });
+
     set({
       feverTotal: state.feverTotal + result.points,
       totalHits: state.totalHits + 1,
-      currentMultiplier: result.multiplier,
+      currentMultiplier: nextMultiplier,
+      feverHeat: heatStep.heat,
+      feverOverdriveActive: overdriveNext.overdriveActive,
+      feverOverdriveEndMs: overdriveNext.overdriveEndMs,
+      feverHeatShield: overdriveNext.heatShield,
       perfectStreak: result.perfectStreak,
       feverHitStreak: chainReset ? 1 : state.feverHitStreak + 1,
       lastHitElapsedMs: pressMs,
@@ -131,20 +221,42 @@ const useGameStore = create((set, get) => ({
       lastResult: result.isPerfect ? 'perfect' : 'success',
       feverMultiplierResetNotified: false,
     });
-    return result;
+
+    return {
+      ...result,
+      multiplier: nextMultiplier,
+      heat: heatStep.heat,
+      heatCharged: heatStep.heatCharged,
+      overdriveActive: overdriveNext.overdriveActive,
+      overdriveBonus: overdriveNow,
+      overdriveStarted: overdriveNext.overdriveStarted,
+    };
   },
 
-  // Display only: shows the multiplier at 1 once the player has gone long
-  // enough without a hit that their next hit will reset it anyway. The
-  // judge makes the actual decision at hit time.
+  // Display only: shows the multiplier at 1 (and Heat at 0) once the player
+  // has gone long enough without a hit that their next hit will reset it
+  // anyway. The judge makes the actual decision at hit time.
   feverResetMultiplier: () => {
-    const { feverMultiplierResetNotified } = get();
-    if (!feverMultiplierResetNotified) {
+    const { feverMultiplierResetNotified, currentMultiplier, feverHeat } = get();
+    if (!feverMultiplierResetNotified || currentMultiplier > 1 || feverHeat > 0) {
       set({
         currentMultiplier: 1,
+        feverHeat: 0,
         perfectStreak: 0,
         feverHitStreak: 0,
         feverMultiplierResetNotified: true,
+      });
+    }
+  },
+
+  // Clears Overdrive & Heat Shield once the 12 s wave has elapsed.
+  feverExpireOverdrive: () => {
+    const { feverOverdriveActive, feverHeatShield } = get();
+    if (feverOverdriveActive || feverHeatShield) {
+      set({
+        feverOverdriveActive: false,
+        feverOverdriveEndMs: 0,
+        feverHeatShield: false,
       });
     }
   },
@@ -161,6 +273,10 @@ const useGameStore = create((set, get) => ({
       feverRunActive: false,
       feverEnded: true,
       feverHitStreak: 0,
+      feverHeat: 0,
+      feverOverdriveActive: false,
+      feverOverdriveEndMs: 0,
+      feverHeatShield: false,
       totalSeconds: totalSecs,
       feverFinalScore: finalScore,
       feverEfficiency: efficiency,
@@ -188,6 +304,7 @@ const useGameStore = create((set, get) => ({
     isNewBest: false,
     score: 0,
     feverMultiplierResetNotified: false,
+    ...INITIAL_FEVER_2_STATE,
   }),
 }));
 

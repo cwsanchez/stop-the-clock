@@ -17,7 +17,12 @@ export function modeLabel(mode, { extraEasy = false, difficulty = null, mutators
     if (Array.isArray(mutators) && mutators.length > 0) tags.push(mutators.join(' + '));
     return tags.length > 0 ? `${base} (${tags.join(', ')})` : base;
   }
-  if (mode === 'fever' && difficulty === 'easy') return `${base} (Easy)`;
+  if (mode === 'fever') {
+    const tags = [];
+    if (difficulty === 'easy') tags.push('Easy');
+    if (Array.isArray(mutators) && mutators.length > 0) tags.push(mutators.join(' + '));
+    return tags.length > 0 ? `${base} (${tags.join(', ')})` : base;
+  }
   if (mode === 'journey' && difficulty) {
     return `${base} (${difficulty.charAt(0).toUpperCase()}${difficulty.slice(1)})`;
   }

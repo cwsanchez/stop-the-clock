@@ -10,20 +10,23 @@ import {
 } from '../lib/classicMutatorsStorage';
 
 function normalizeMode(mode) {
-  return mode === 'weenie' ? 'weenie' : 'classic';
+  if (mode === 'weenie') return 'weenie';
+  if (mode === 'fever') return 'fever';
+  return 'classic';
 }
 
 function loadAllSelected() {
   return {
     classic: loadMutators('classic'),
     weenie: loadMutators('weenie'),
+    fever: loadMutators('fever'),
   };
 }
 
-// Classic & Weenie Hut Jr mutators UI selection (persisted per mode) + active
-// run snapshot.
-//   selectedByMode     user's toggle state per mode ('classic' | 'weenie'),
-//                      persisted to stc:v1:classicMutators / stc:v1:weenieMutators
+// Classic, Weenie Hut Jr, and Fever mutators UI selection (persisted per mode)
+// + active run snapshot.
+//   selectedByMode     user's toggle state per mode ('classic' | 'weenie' | 'fever'),
+//                      persisted to stc:v1:classicMutators / stc:v1:weenieMutators / stc:v1:feverMutators
 //   selected           alias for selectedByMode.classic (backwards compatibility)
 //   runMutators        snapshot of the mode's selected mutators taken when a run
 //                      starts (null while idle), so mid-run / post-miss toggles

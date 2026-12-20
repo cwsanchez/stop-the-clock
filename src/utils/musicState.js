@@ -28,9 +28,9 @@ function streakTier(streak) {
   return 1;
 }
 
-// Fever: the live multiplier.
-function feverTier(multiplier) {
-  if (multiplier >= 4) return 3;
+// Fever: the live multiplier (Overdrive keeps the peak groove tier).
+function feverTier(multiplier, overdriveActive = false) {
+  if (overdriveActive || multiplier >= 4) return 3;
   if (multiplier >= 2) return 2;
   return 1;
 }
@@ -55,6 +55,7 @@ export function getMusicState({
   score = 0,
   feverRunActive = false,
   currentMultiplier = 1,
+  feverOverdriveActive = false,
   journey = {},
 } = {}) {
   if (musicMuted || hidden) return SILENT;
@@ -68,7 +69,7 @@ export function getMusicState({
 
   if (mode === 'fever') {
     if (!feverRunActive) return SILENT;
-    return groove(false, feverTier(currentMultiplier));
+    return groove(false, feverTier(currentMultiplier, feverOverdriveActive));
   }
 
   // Classic / Weenie Hut Jr: the ambient bed plays while the clock runs,

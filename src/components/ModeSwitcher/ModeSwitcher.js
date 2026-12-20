@@ -60,7 +60,7 @@ function DailyChallengeLink({ disabled, onOpen }) {
   );
 }
 
-export default function ModeSwitcher() {
+export default function ModeSwitcher({ resetTimerLoop } = {}) {
   const { mode, setMode, feverRunActive } = useGameStore();
   const { phase } = useTimerStore();
   const { journeyActive } = useJourneyStore();
@@ -71,8 +71,9 @@ export default function ModeSwitcher() {
     if (disabled || newMode === mode) return;
     if (mode === 'journey') {
       useJourneyStore.getState().resetJourney();
-      useTimerStore.getState().resetTimer();
     }
+    if (resetTimerLoop) resetTimerLoop();
+    useTimerStore.getState().resetTimer();
     setMode(newMode);
   };
 

@@ -11,7 +11,7 @@ A precision-timing game where milliseconds decide everything. Built with **React
 ## 🎮 How to Play
 
 1. **Sign in** with email + password to save scores, or play as a **guest** (scores won't be submitted). Without Supabase configured the app is guest-only and the Sign In button is hidden.
-2. **Pick a mode** from the top bar — Classic, Weenie Hut Jr, Fever, or Journey.
+2. **Pick a mode** from the top bar — Classic, Weenie Hut Jr, Fever, or Journey. Switching modes cleanly resets the clock and active run state (leaving saved bests and idle Classic/Weenie streaks intact).
 3. **Start** the timer and watch the centiseconds fly.
 4. **Stop / Hit** when the display reads **:00** (or within tolerance, depending on mode).
 5. **Submit** your score to the global leaderboard when you're done.
@@ -57,21 +57,27 @@ After a hit, **Chain** appears exactly where Stop was (same size, same spot) so 
 
 ### Fever 🔥
 
-The timer **never stops**. Keep hitting at `:00` to rack up points.
+The timer **never stops**. Keep hitting at `:00` (or the Marked Target) to build **Heat**, trigger **Overdrive**, and rack up points.
 
 | Hit Type | Effect |
 |---|---|
-| **Perfect** (exact `:00`) | +1 × current multiplier, multiplier +0.5× (max 5×) |
-| **Near** (±0.05 s) | +1 × current multiplier, multiplier unchanged |
-| **Skip** (1–4 s idle) | Multiplier resets to 1×, run continues |
-| **Hard miss** (> ±0.05 s, or > ±0.10 s on Easy) | Run ends |
-| **5 s inactivity** | Run ends |
+| **Perfect** (exact target) | +1 × current multiplier (×2 in Overdrive), multiplier +0.5× immediately (max 5×); preserves current Heat pips |
+| **Near** (±0.05 s, or ±0.10 s on Easy) | +1 × current multiplier (×2 in Overdrive) and adds 1 **Heat** pip; every **4 near-hits in a row** reset Heat to 0 and step multiplier +0.5× (max 5×) |
+| **Skip** (1.5 s+ between hits) | Multiplier resets to 1× and Heat clears to 0, run continues |
+| **Hard miss** (> ±0.05 s, or > ±0.10 s on Easy) | Absorbed by **Heat Shield** during Overdrive (drops to 3×); otherwise ends the run |
+| **5 s inactivity** | Run ends (Heat Shield does not cover inactivity) |
 
-**Difficulty (Normal / Easy):** choose before starting (saved on this device under `stc:v1:settings`). **Easy** widens the near-hit window from **±0.05 s** to **±0.10 s** (same forgiveness as Journey Easy; Perfect stays exact `:00`). Everything else — multiplier ramp, decay, inactivity timeout, and scoring — is unchanged. Easy bests are kept separately on this device (`feverEasy` in `stc:v1:progress`) and aren't submitted to the Fever leaderboard.
+**Heat Charge:** Every near-hit fills 1 of 4 **Heat** pips under the clock (`Heat 0/4` → `4/4`). Completing 4 near-hits in a row steps the multiplier +0.5× and resets Heat to 0; exact perfects still grant an instant +0.5× without breaking your near-hit streak. Multiplier decay or a Heat Shield save clears Heat to 0. Works identically on Normal and Easy Fever.
+
+**5× Overdrive Wave & Heat Shield:** Reaching **5×** from below triggers a **12 s Overdrive Wave** (gold clock/HUD, countdown timer, and Heat Shield icon). Every hit during Overdrive awards **2× gold bonus points** (`multiplier × 2`). Overdrive also grants a **1-slip Heat Shield**: your first mistimed `HIT!` press during Overdrive is absorbed (`SHIELD SAVED!`), dropping the multiplier to **3×**, ending Overdrive, consuming the shield, and keeping the clock running (a second press in the same window is still ignored). A second slip — or any slip after Overdrive expires naturally after 12 s — ends the run. Climbing back to 5× later in the same run starts a fresh Overdrive Wave with a fresh Heat Shield.
+
+**Difficulty (Normal / Easy):** choose before starting (saved on this device under `stc:v1:settings`). **Easy** widens the near-hit window from **±0.05 s** to **±0.10 s** (same forgiveness as Journey Easy; Perfect stays exact). Heat Charge, Overdrive Wave, Heat Shield, decay, inactivity timeout, and scoring work identically. Easy bests are kept separately on this device (`feverEasy` in `stc:v1:progress`) and aren't submitted to the Fever leaderboard.
+
+**Fever Mutators (Marked Target & Blind Finish):** Both optional mutators from Classic / Weenie Hut Jr are available on **Normal and Easy Fever** (freely combinable between runs, saved per device under `stc:v1:feverMutators`). **Marked Target** rotates the target centisecond (`:25`, `:33`, `:50`, `:66`, `:75`) after every hit without repeating twice in a row; **Blind Finish** hides centiseconds for the final 35 cs before the target (after a 200 ms grace period) and snaps back when the run ends. Mutator runs are **unranked** (no leaderboard Submit) and track separate local combo bests per Fever difficulty (`stc:v1:feverMutatorBests` / `stc:v1:feverEasyMutatorBests`), leaving vanilla Fever and Easy Fever bests untouched.
 
 **Final Score** = `rawPoints × (totalHits / totalSeconds)`
 
-During a run, each hit's timing shows under the clock (`PERFECT`, or e.g. `GREAT · 12ms early`). The mid-run **NEW BEST!** compares your best with what the run would score if it ended right now (the same efficiency-weighted formula), never with the raw running total.
+During a run, each hit's timing shows under the clock (`PERFECT`, or e.g. `GREAT · 12ms early`). The mid-run **NEW BEST!** compares your best with what the run would score if it ended right now (the same efficiency-weighted formula, including doubled Overdrive points), never with the raw running total.
 
 ### Journey ⚔️
 
@@ -448,6 +454,7 @@ All gameplay constants live in a handful of files — no hunting required.
 | What | File | Detail |
 |---|---|---|
 | Multiplier step / cap | `MULTIPLIER_STEP` / `MAX_MULTIPLIER` in `src/game/judge.js` (both modes) | `+0.5` per perfect, max `5` |
+| Fever Heat Charge / Overdrive | `src/game/feverHeat.js` | `FEVER_HEAT_MAX` (4 near-hits → +0.5×), `FEVER_OVERDRIVE_DURATION_MS` (12 000 ms), `FEVER_OVERDRIVE_POINT_FACTOR` (2×), `FEVER_SHIELD_DROP_MULTIPLIER` (3×) |
 | Fever final score | `useGameStore.js` → `endFeverRun()` | `feverTotal × efficiency` |
 | Journey final score | `journeyScoreBreakdown()` / `journeyFinalScore()` in `src/game/judge.js` | `(raw + bossBonus + objBonus) × max(eff, 0.01) × difficulty` |
 
