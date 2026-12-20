@@ -5,8 +5,11 @@ import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useSettingsStore from '../../stores/useSettingsStore';
+import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
 import { UNRANKED_NOTE } from '../WeenieOptions/WeenieOptions';
 import { FEVER_EASY_NOTE } from '../FeverDifficultySelect/FeverDifficultySelect';
+import { MUTATORS_UNRANKED_NOTE } from '../ClassicMutators/ClassicMutators';
+import { hasActiveMutators } from '../../game/classicMutators';
 import { countdownSeconds } from '../../game/countdown';
 import { pressHandlers } from '../../utils/pressHandlers';
 import { prefersReducedMotion } from '../../utils/motion';
@@ -118,14 +121,21 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
   const { user } = useAuthStore();
   const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
   const feverDifficulty = useSettingsStore((s) => s.feverDifficulty);
+  const classicMutators = useClassicMutatorsStore((s) => s.runMutators || s.selected);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
-  // Extra easy Weenie runs are unranked: no Submit, and say why.
-  const unranked = isWeenie && extraEasy;
+  const isClassicMutated = mode === 'classic' && hasActiveMutators(classicMutators);
+  // Extra easy Weenie runs and Classic mutator runs are unranked: no Submit, and say why.
+  const unranked = (isWeenie && extraEasy) || isClassicMutated;
   const canSubmit = Boolean(user) && score > 0 && !unranked;
-  const unrankedNote = unranked && (phase === 'stopped-success' || phase === 'stopped-fail') && (
+  const unrankedNote = isWeenie && extraEasy && (phase === 'stopped-success' || phase === 'stopped-fail') && (
     <p data-testid="unranked-note" className="w-full text-center text-xs text-amber-400/70 font-mono">
       {UNRANKED_NOTE}
+    </p>
+  );
+  const classicUnrankedNote = isClassicMutated && (phase === 'stopped-success' || phase === 'stopped-fail') && (
+    <p data-testid="mutator-unranked-note" className="w-full text-center text-xs text-neon-cyan/70 font-mono">
+      {MUTATORS_UNRANKED_NOTE}
     </p>
   );
 
@@ -298,6 +308,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
         </>
       )}
 
+      {classicUnrankedNote}
       {signInHint}
     </motion.div>
   );

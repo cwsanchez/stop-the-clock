@@ -2,6 +2,8 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Flame, Star, Zap, Target } from 'lucide-react';
 import useGameStore from '../../stores/useGameStore';
+import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
+import { hasActiveMutators } from '../../game/classicMutators';
 
 function MultiplierBadge({ multiplier }) {
   const intensity = Math.min((multiplier - 1) / 4, 1);
@@ -69,8 +71,10 @@ export default function ScoreDisplay() {
     totalHits,
     feverEnded,
   } = useGameStore();
+  const classicMutators = useClassicMutatorsStore((s) => s.runMutators || s.selected);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
+  const isClassicMutated = mode === 'classic' && hasActiveMutators(classicMutators);
 
   if (isFever && feverRunActive) {
     return (
@@ -163,11 +167,15 @@ export default function ScoreDisplay() {
       <div className="flex flex-col items-center">
         <div className="flex items-center gap-2 mb-1">
           <Star size={16} className={isWeenie ? 'text-amber-400' : isFever ? 'text-red-400' : 'text-neon-yellow'} />
-          <span className="text-xs text-gray-500 uppercase tracking-widest font-mono">
-            Best
+          <span
+            data-testid="score-best-label"
+            className="text-xs text-gray-500 uppercase tracking-widest font-mono"
+          >
+            {isClassicMutated ? 'Mutator Best' : 'Best'}
           </span>
         </div>
         <motion.span
+          data-testid="score-best-value"
           animate={isNewBest ? { scale: [1, 1.3, 1] } : {}}
           transition={{ duration: 0.4 }}
           className={`text-4xl sm:text-5xl font-display tabular-nums ${

@@ -6,12 +6,13 @@ import { create } from 'zustand';
 // frame (`elapsedMs` is only updated once per animation frame).
 export const timerClock = {
   startTime: null, // performance.now() when the current run segment began
-  baseElapsed: 0, // ms accumulated before the current run segment
+  baseElapsed: 0, // clock ms accumulated before the current run segment
+  speedScale: 1, // clock-ms per real-ms (1 normally, 1.25 in Classic Overclock)
 };
 
 export function getElapsedNow() {
   if (timerClock.startTime === null) return timerClock.baseElapsed;
-  return timerClock.baseElapsed + (performance.now() - timerClock.startTime);
+  return timerClock.baseElapsed + (performance.now() - timerClock.startTime) * timerClock.speedScale;
 }
 
 const useTimerStore = create((set) => ({
@@ -25,7 +26,12 @@ const useTimerStore = create((set) => ({
 
   getElapsedNow,
 
-  startTimer: () => set({ running: true, phase: 'running' }),
+  startTimer: (speedScale = 1) => {
+    timerClock.speedScale = (typeof speedScale === 'number' && Number.isFinite(speedScale) && speedScale > 0)
+      ? speedScale
+      : 1;
+    set({ running: true, phase: 'running' });
+  },
 
   // Freezes the clock at `judgedMs` (the exact value that was scored) so the
   // frozen display matches the judgement. Defaults to the exact time now.
@@ -52,8 +58,10 @@ const useTimerStore = create((set) => ({
 
   resumeClock: () => set({ running: true }),
 
-  resetTimer: () =>
-    set({ elapsedMs: 0, running: false, phase: 'idle' }),
+  resetTimer: () => {
+    timerClock.speedScale = 1;
+    set({ elapsedMs: 0, running: false, phase: 'idle' });
+  },
 }));
 
 export default useTimerStore;

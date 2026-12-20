@@ -37,6 +37,14 @@ Each mode has its **own global leaderboard** and **per-user high score tracking*
 
 Stop the timer exactly on `:00`. Each success adds **+1** to your streak. One miss and the streak resets — submit before you lose it.
 
+Three optional **Mutators** (all OFF by default, freely combinable between runs, saved on this device under `stc:v1:classicMutators`):
+
+- **Marked Target** — aims for a rotating non-`:00` centisecond (`:25`, `:33`, `:50`, `:66`, `:75`) shown in a glowing `TARGET :XX` badge; picks a new non-repeating target after every hit. Early/late readouts and accuracy stats measure relative to the marked target.
+- **Overclock** — runs both the displayed and judged clock at **1.25×** speed.
+- **Echo** — dims the clock digits mid-second (`:35`–`:80`, or `:10`–`:18` when combined with Marked Target) and brings them back before the target (and whenever stopped).
+
+Mutator runs are **unranked** (no leaderboard Submit) and track a separate local **Mutator Best** per combination (`stc:v1:classicMutatorBests`), leaving your vanilla Classic personal best and saved streak untouched.
+
 ### Weenie Hut Jr 🧽
 
 Same rules, but with **±0.05 s forgiveness** (centiseconds 0–5 or 95–99 count as a hit). Extra confetti, a warm amber stage, SpongeBob vibes. A stop on exactly :00 still earns a **PERFECT!**.

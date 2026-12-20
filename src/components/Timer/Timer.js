@@ -2,8 +2,14 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
+import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
 import { formatTime } from '../../utils/formatTime';
 import { prefersReducedMotion } from '../../utils/motion';
+import {
+  ECHO_GHOST_OPACITY,
+  formatTargetCs,
+  isEchoHidden,
+} from '../../game/classicMutators';
 
 function TimerDigit({ value, label }) {
   return (
@@ -117,14 +123,49 @@ function getFeverSeparatorColor(multiplier) {
   return 'text-red-400/40';
 }
 
+function MarkedTargetBadge({ targetCs }) {
+  return (
+    <div
+      data-testid="marked-target-badge"
+      className="pointer-events-none absolute -bottom-[4.25rem] right-0 sm:-top-7 sm:bottom-auto sm:left-2 z-20"
+    >
+      <div
+        className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full border font-display text-[11px] sm:text-xs uppercase tracking-[0.16em] whitespace-nowrap"
+        style={{
+          color: '#f9a8d4',
+          borderColor: 'rgba(244, 114, 182, 0.7)',
+          background: 'rgba(244, 114, 182, 0.16)',
+          boxShadow: '0 0 14px rgba(244, 114, 182, 0.45), inset 0 0 8px rgba(244, 114, 182, 0.22)',
+        }}
+      >
+        <span>TARGET {formatTargetCs(targetCs)}</span>
+      </div>
+    </div>
+  );
+}
+
 export default function Timer() {
   const { elapsedMs, phase } = useTimerStore();
   const { mode, score, totalHits, currentMultiplier, feverRunActive } = useGameStore();
+  const classicSelected = useClassicMutatorsStore((s) => s.selected);
+  const classicRunMutators = useClassicMutatorsStore((s) => s.runMutators);
+  const classicTargetCs = useClassicMutatorsStore((s) => s.targetCs);
   const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
+  const isClassic = mode === 'classic';
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
   const multiplier = currentMultiplier;
   const reducedMotion = prefersReducedMotion();
+
+  const activeClassicMutators = isClassic ? (classicRunMutators || classicSelected) : null;
+  const showMarkedTarget = Boolean(
+    isClassic && activeClassicMutators?.marked && classicTargetCs !== null,
+  );
+  const echoHidden = isClassic && isEchoHidden(elapsedMs, {
+    echo: Boolean(activeClassicMutators?.echo),
+    running: phase === 'running',
+    marked: Boolean(activeClassicMutators?.marked),
+  });
 
   // Crisp, brief lock-in pop on a hit (Classic / Weenie stop-success, or Fever hit).
   // Zero layout shift; disabled when prefers-reduced-motion is enabled.
@@ -195,6 +236,7 @@ export default function Timer() {
     >
       {isWeenie && <WeenieBadge />}
       {isFever && feverRunActive && <FeverBadge multiplier={multiplier} />}
+      {showMarkedTarget && <MarkedTargetBadge targetCs={classicTargetCs} />}
 
       <div className="absolute inset-0 overflow-hidden pointer-events-none rounded-2xl opacity-[0.03]">
         <div className="w-full h-[200%] bg-repeating-linear animate-scanline"
@@ -208,7 +250,9 @@ export default function Timer() {
       <div
         data-testid="timer-digits"
         data-lock-in={isLockInActive ? 'true' : 'false'}
-        className={`flex items-baseline justify-center font-display ${timerSizeClass} tracking-tight transition-all duration-300 ${getTimerColor()} ${lockInClass}`}
+        data-echo-hidden={echoHidden ? 'true' : 'false'}
+        style={echoHidden ? { opacity: ECHO_GHOST_OPACITY } : undefined}
+        className={`flex items-baseline justify-center font-display ${timerSizeClass} tracking-tight transition-colors duration-300 ${getTimerColor()} ${lockInClass}`}
       >
         <TimerDigit value={minutes} label="min" />
         <TimerSeparator colorClass={getSeparatorColor()} />

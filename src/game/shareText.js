@@ -6,8 +6,11 @@ export const SHARE_TITLE = 'Stop the Clock!';
 
 const MODE_LABELS = { classic: 'Classic', weenie: 'Weenie Hut Jr', fever: 'Fever', journey: 'Journey' };
 
-export function modeLabel(mode, { extraEasy = false, difficulty = null } = {}) {
+export function modeLabel(mode, { extraEasy = false, difficulty = null, mutators = null } = {}) {
   const base = MODE_LABELS[mode] || 'Classic';
+  if (mode === 'classic' && Array.isArray(mutators) && mutators.length > 0) {
+    return `${base} (${mutators.join(' + ')})`;
+  }
   if (mode === 'weenie' && extraEasy) return `${base} (Extra easy)`;
   if (mode === 'fever' && difficulty === 'easy') return `${base} (Easy)`;
   if (mode === 'journey' && difficulty) {
@@ -21,13 +24,13 @@ export function modeLabel(mode, { extraEasy = false, difficulty = null } = {}) {
 // `dailyDate` is the daily challenge's date key ("2026-12-16"), or null.
 // `date` is the run's local date key, shown on the card.
 export function buildShareResult({
-  mode, score, entries = [], extraEasy = false, difficulty = null, dailyDate = null, date,
+  mode, score, entries = [], extraEasy = false, difficulty = null, dailyDate = null, mutators = null, date,
 }) {
   const streakMode = mode === 'classic' || mode === 'weenie';
   const summary = summarizeOffsets(entries);
   return {
     mode,
-    modeLabel: modeLabel(mode, { extraEasy, difficulty }),
+    modeLabel: modeLabel(mode, { extraEasy, difficulty, mutators }),
     scoreLabel: streakMode ? 'Streak' : 'Score',
     scoreText: streakMode ? String(Math.max(0, Math.floor(score || 0))) : (Number(score) || 0).toFixed(1),
     summary: summary.count > 0 ? summary.text : '',

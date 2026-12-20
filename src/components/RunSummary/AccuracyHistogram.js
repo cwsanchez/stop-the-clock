@@ -12,7 +12,7 @@ const BAR_COLORS = {
 // Plain HTML: the chart is an image with a text alternative, and each bar
 // says its own count on hover / to a screen reader's table view. Hidden
 // when there were no presses.
-export default function AccuracyHistogram({ entries }) {
+export default function AccuracyHistogram({ entries, centerLabel = ':00' }) {
   if (!entries || entries.length === 0) return null;
   const bins = binOffsets(entries);
   const summary = summarizeOffsets(entries);
@@ -46,12 +46,12 @@ export default function AccuracyHistogram({ entries }) {
             />
           </div>
         ))}
-        {/* centre line at :00 */}
+        {/* centre line at target */}
         <div aria-hidden="true" className="absolute left-1/2 -translate-x-1/2 -top-1 -bottom-1 w-px bg-neon-green/40 pointer-events-none" />
       </div>
       <div aria-hidden="true" className="flex justify-between text-[10px] font-mono text-gray-500 mt-1">
         <span>early</span>
-        <span>:00</span>
+        <span>{centerLabel}</span>
         <span>late</span>
       </div>
       <p data-testid="accuracy-summary" className="text-xs font-mono text-gray-300 text-center mt-1 tabular-nums">
