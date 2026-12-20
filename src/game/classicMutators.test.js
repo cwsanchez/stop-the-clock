@@ -16,11 +16,17 @@ import {
 } from './classicMutators';
 import {
   CLASSIC_MUTATORS_KEY,
+  WEENIE_MUTATORS_KEY,
   CLASSIC_MUTATOR_BESTS_KEY,
+  WEENIE_MUTATOR_BESTS_KEY,
   loadClassicMutators,
   saveClassicMutators,
+  loadMutators,
+  saveMutators,
   getMutatorBest,
   recordMutatorBest,
+  getModeMutatorBest,
+  recordModeMutatorBest,
 } from '../lib/classicMutatorsStorage';
 import { isStopSuccess } from '../utils/formatTime';
 import { formatPressOffset, getPressOffset } from '../utils/pressOffset';
@@ -64,6 +70,33 @@ describe('Marked Target pure helpers', () => {
     // Vanilla Classic unchanged
     expect(isStopSuccess(2000, 'classic')).toBe(true);
     expect(isStopSuccess(2250, 'classic')).toBe(false);
+  });
+
+  test('isStopSuccess applies Weenie forgiving window (±5 cs normal, ±10 cs Extra easy) around targetCs with mod-100 wrap', () => {
+    // Normal Weenie (±5 cs) around :50
+    expect(isStopSuccess(2500, 'weenie', { targetCs: 50 })).toBe(true);
+    expect(isStopSuccess(2540, 'weenie', { targetCs: 50 })).toBe(true); // :54 hits
+    expect(isStopSuccess(2550, 'weenie', { targetCs: 50 })).toBe(true); // :55 hits
+    expect(isStopSuccess(2450, 'weenie', { targetCs: 50 })).toBe(true); // :45 hits
+    expect(isStopSuccess(2560, 'weenie', { targetCs: 50 })).toBe(false); // :56 misses
+    expect(isStopSuccess(2440, 'weenie', { targetCs: 50 })).toBe(false); // :44 misses
+
+    // Mod-100 wrap-around (target :98 -> :02/:03 hit, :04 misses; target :02 -> :97/:98 hit, :96 misses)
+    expect(isStopSuccess(2020, 'weenie', { targetCs: 98 })).toBe(true);
+    expect(isStopSuccess(2030, 'weenie', { targetCs: 98 })).toBe(true);
+    expect(isStopSuccess(2040, 'weenie', { targetCs: 98 })).toBe(false);
+    expect(isStopSuccess(1930, 'weenie', { targetCs: 98 })).toBe(true);
+    expect(isStopSuccess(1920, 'weenie', { targetCs: 98 })).toBe(false);
+    expect(isStopSuccess(1980, 'weenie', { targetCs: 2 })).toBe(true);
+    expect(isStopSuccess(1970, 'weenie', { targetCs: 2 })).toBe(true);
+    expect(isStopSuccess(1960, 'weenie', { targetCs: 2 })).toBe(false);
+
+    // Extra easy Weenie (±10 cs) around :50 and wrap-around at :95
+    expect(isStopSuccess(2600, 'weenie', { extraEasy: true, targetCs: 50 })).toBe(true);
+    expect(isStopSuccess(2400, 'weenie', { extraEasy: true, targetCs: 50 })).toBe(true);
+    expect(isStopSuccess(2610, 'weenie', { extraEasy: true, targetCs: 50 })).toBe(false);
+    expect(isStopSuccess(2050, 'weenie', { extraEasy: true, targetCs: 95 })).toBe(true);
+    expect(isStopSuccess(2060, 'weenie', { extraEasy: true, targetCs: 95 })).toBe(false);
   });
 
   test('pressOffset measures early / late / perfect relative to targetCs', () => {
@@ -183,5 +216,28 @@ describe('Mutator combo keys and localStorage persistence', () => {
     // Invalid / vanilla empty key ignored
     expect(recordMutatorBest('', 10, store)).toEqual({ best: 0, isNewBest: false });
     expect(recordMutatorBest('unknown', 10, store)).toEqual({ best: 0, isNewBest: false });
+  });
+
+  test('Classic and Weenie toggles and combo bests are isolated by mode and preserve existing classic bests', () => {
+    const store = memoryStorage({
+      [CLASSIC_MUTATOR_BESTS_KEY]: JSON.stringify({ version: 1, combos: { marked: 7 } }),
+    });
+    expect(WEENIE_MUTATORS_KEY).toBe('stc:v1:weenieMutators');
+    expect(WEENIE_MUTATOR_BESTS_KEY).toBe('stc:v1:weenieMutatorBests');
+
+    // Pre-existing Classic mutator best is still read
+    expect(getModeMutatorBest('classic', 'marked', store)).toBe(7);
+    expect(getModeMutatorBest('weenie', 'marked', store)).toBe(0);
+
+    // Recording a Weenie combo best does not overwrite Classic's combo best
+    expect(recordModeMutatorBest('weenie', 'marked', 12, store)).toEqual({ best: 12, isNewBest: true });
+    expect(getModeMutatorBest('classic', 'marked', store)).toBe(7);
+    expect(getModeMutatorBest('weenie', 'marked', store)).toBe(12);
+
+    // Toggles persist separately per mode
+    saveMutators('classic', { marked: true, overclock: false, echo: false }, store);
+    saveMutators('weenie', { marked: false, overclock: true, echo: true }, store);
+    expect(loadMutators('classic', store)).toEqual({ marked: true, overclock: false, echo: false });
+    expect(loadMutators('weenie', store)).toEqual({ marked: false, overclock: true, echo: true });
   });
 });

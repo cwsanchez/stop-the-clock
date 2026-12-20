@@ -91,7 +91,7 @@ function chainAndStop(realMs) {
 }
 
 describe('Classic Mutators toggles, persistence, and locking', () => {
-  test('defaults all off, shown only in Classic, persisted under stc:v1:classicMutators', () => {
+  test('defaults all off, shown in Classic and Weenie Hut Jr, hidden in Fever/Journey, persisted under stc:v1:classicMutators', () => {
     const { unmount } = render(<App />);
 
     const marked = screen.getByTestId('mutator-marked');
@@ -112,8 +112,13 @@ describe('Classic Mutators toggles, persistence, and locking', () => {
       echo: false,
     });
 
-    // Hidden in other modes
-    ['Weenie Hut Jr', 'Fever', 'Journey'].forEach((name) => {
+    // Visible in Weenie Hut Jr (with its own separate default-off selection)
+    fireEvent.click(modeTab('Weenie Hut Jr'));
+    expect(screen.getByTestId('classic-mutators')).toBeInTheDocument();
+    expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'false');
+
+    // Hidden in Fever and Journey
+    ['Fever', 'Journey'].forEach((name) => {
       fireEvent.click(modeTab(name));
       expect(screen.queryByTestId('classic-mutators')).not.toBeInTheDocument();
     });

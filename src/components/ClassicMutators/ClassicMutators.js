@@ -1,6 +1,7 @@
 import React from 'react';
 import { Target, Gauge, EyeOff, Lock } from 'lucide-react';
 import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
+import useSettingsStore from '../../stores/useSettingsStore';
 import { CLASSIC_MUTATORS, hasActiveMutators } from '../../game/classicMutators';
 import { blurAfterPointerClick } from '../../utils/motion';
 
@@ -30,25 +31,32 @@ const MUTATOR_STYLE = {
   },
 };
 
-// Compact row of three toggleable Classic-only mutator pills, rendered below
-// Controls so toggling never shifts the clock or Start/Stop action button.
-// Locked (disabled) during an active run / live streak while keeping active
-// mutators clearly highlighted and preserving exact layout height.
-export default function ClassicMutators({ locked = false, onToggle }) {
-  const selected = useClassicMutatorsStore((s) => s.selected);
+// Compact row of three toggleable mutator pills (Classic & Weenie Hut Jr),
+// rendered below Controls so toggling never shifts the clock or action button.
+// Locked (disabled) during a countdown / active run / live streak while keeping
+// active mutators clearly highlighted and preserving exact layout height.
+export default function ClassicMutators({ mode = 'classic', locked = false, onToggle }) {
+  const isWeenie = mode === 'weenie';
+  const selected = useClassicMutatorsStore((s) => s.selectedByMode[mode] || s.selected);
   const runMutators = useClassicMutatorsStore((s) => s.runMutators);
+  const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
   // While locked, reflect the mutators snapshotted for the active run.
   const shown = locked && runMutators ? runMutators : selected;
   const anyActive = hasActiveMutators(shown);
+  const statusText = locked
+    ? 'Locked for run · Unranked'
+    : isWeenie && extraEasy
+      ? 'Unranked · Extra easy (no Best)'
+      : 'Unranked · Separate combo best';
 
   return (
     <div
       data-testid="classic-mutators"
-      className="mt-5 mx-auto w-full max-w-md flex flex-col items-center"
+      className={`${isWeenie ? 'mt-3' : 'mt-5'} mx-auto w-full max-w-md flex flex-col items-center`}
     >
       <div
         role="group"
-        aria-label="Classic mutators"
+        aria-label={isWeenie ? 'Weenie Hut Jr mutators' : 'Classic mutators'}
         className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 w-full"
       >
         {CLASSIC_MUTATORS.map((m) => {
@@ -96,14 +104,14 @@ export default function ClassicMutators({ locked = false, onToggle }) {
         })}
       </div>
 
-      {/* Reserved single-line slot so toggling never shifts ScoreDisplay below. */}
+      {/* Reserved single-line slot so toggling never shifts WeenieOptions or ScoreDisplay below. */}
       <div className="h-4 mt-1.5 flex items-center justify-center">
         {anyActive ? (
           <p
             data-testid="mutators-status"
             className="text-[11px] font-mono text-gray-400 tracking-wide whitespace-nowrap"
           >
-            {locked ? 'Locked for run · Unranked' : 'Unranked · Separate combo best'}
+            {statusText}
           </p>
         ) : (
           <span aria-hidden="true" />

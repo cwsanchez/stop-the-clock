@@ -1,6 +1,6 @@
-// LocalStorage persistence for Classic mutator toggles and per-combo personal
-// bests. Both live under dedicated keys so vanilla Classic progress
-// ('stc:v1:progress') is never touched by mutator runs.
+// LocalStorage persistence for Classic & Weenie Hut Jr mutator toggles and
+// per-mode, per-combo personal bests. All live under dedicated keys so vanilla
+// progress ('stc:v1:progress') is never touched by mutator runs.
 import {
   DEFAULT_CLASSIC_MUTATORS,
   normalizeMutators,
@@ -8,8 +8,20 @@ import {
 } from '../game/classicMutators';
 
 export const CLASSIC_MUTATORS_KEY = 'stc:v1:classicMutators';
+export const WEENIE_MUTATORS_KEY = 'stc:v1:weenieMutators';
 export const CLASSIC_MUTATOR_BESTS_KEY = 'stc:v1:classicMutatorBests';
+export const WEENIE_MUTATOR_BESTS_KEY = 'stc:v1:weenieMutatorBests';
 export const CLASSIC_MUTATOR_BESTS_VERSION = 1;
+
+const MUTATORS_KEY_BY_MODE = Object.freeze({
+  classic: CLASSIC_MUTATORS_KEY,
+  weenie: WEENIE_MUTATORS_KEY,
+});
+
+const BESTS_KEY_BY_MODE = Object.freeze({
+  classic: CLASSIC_MUTATOR_BESTS_KEY,
+  weenie: WEENIE_MUTATOR_BESTS_KEY,
+});
 
 function getStorage(storage) {
   if (storage) return storage;
@@ -31,11 +43,12 @@ function isValidComboKey(key) {
   return parts.length > 0 && parts.every((p) => MUTATOR_KEYS.includes(p));
 }
 
-export function loadClassicMutators(storage) {
+export function loadMutators(mode = 'classic', storage) {
+  const key = MUTATORS_KEY_BY_MODE[mode];
   const store = getStorage(storage);
-  if (!store) return { ...DEFAULT_CLASSIC_MUTATORS };
+  if (!key || !store) return { ...DEFAULT_CLASSIC_MUTATORS };
   try {
-    const raw = store.getItem(CLASSIC_MUTATORS_KEY);
+    const raw = store.getItem(key);
     if (!raw) return { ...DEFAULT_CLASSIC_MUTATORS };
     return normalizeMutators(JSON.parse(raw));
   } catch (e) {
@@ -43,24 +56,34 @@ export function loadClassicMutators(storage) {
   }
 }
 
-export function saveClassicMutators(mutators, storage) {
+export function saveMutators(mode = 'classic', mutators, storage) {
+  const key = MUTATORS_KEY_BY_MODE[mode];
   const store = getStorage(storage);
-  if (!store) return false;
+  if (!key || !store) return false;
   try {
-    store.setItem(CLASSIC_MUTATORS_KEY, JSON.stringify(normalizeMutators(mutators)));
+    store.setItem(key, JSON.stringify(normalizeMutators(mutators)));
     return true;
   } catch (e) {
     return false;
   }
 }
 
-export function loadMutatorBests(storage) {
+export function loadClassicMutators(storage) {
+  return loadMutators('classic', storage);
+}
+
+export function saveClassicMutators(mutators, storage) {
+  return saveMutators('classic', mutators, storage);
+}
+
+export function loadModeMutatorBests(mode = 'classic', storage) {
+  const key = BESTS_KEY_BY_MODE[mode];
   const store = getStorage(storage);
   const empty = { version: CLASSIC_MUTATOR_BESTS_VERSION, combos: {} };
-  if (!store) return empty;
+  if (!key || !store) return empty;
   let parsed;
   try {
-    const raw = store.getItem(CLASSIC_MUTATOR_BESTS_KEY);
+    const raw = store.getItem(key);
     if (!raw) return empty;
     parsed = JSON.parse(raw);
   } catch (e) {
@@ -86,32 +109,47 @@ export function loadMutatorBests(storage) {
   return { version: CLASSIC_MUTATOR_BESTS_VERSION, combos };
 }
 
-function saveMutatorBests(data, storage) {
+export function loadMutatorBests(storage) {
+  return loadModeMutatorBests('classic', storage);
+}
+
+function saveModeMutatorBests(mode, data, storage) {
+  const key = BESTS_KEY_BY_MODE[mode];
   const store = getStorage(storage);
-  if (!store) return false;
+  if (!key || !store) return false;
   try {
-    store.setItem(CLASSIC_MUTATOR_BESTS_KEY, JSON.stringify(data));
+    store.setItem(key, JSON.stringify(data));
     return true;
   } catch (e) {
     return false;
   }
 }
 
-export function getMutatorBest(comboKey, storage) {
-  if (!isValidComboKey(comboKey)) return 0;
-  return loadMutatorBests(storage).combos[comboKey] || 0;
+export function getModeMutatorBest(mode, comboKey, storage) {
+  if (!BESTS_KEY_BY_MODE[mode] || !isValidComboKey(comboKey)) return 0;
+  return loadModeMutatorBests(mode, storage).combos[comboKey] || 0;
 }
 
-export function recordMutatorBest(comboKey, streak, storage) {
-  if (!isValidComboKey(comboKey)) return { best: 0, isNewBest: false };
-  const data = loadMutatorBests(storage);
+export function recordModeMutatorBest(mode, comboKey, streak, storage) {
+  if (!BESTS_KEY_BY_MODE[mode] || !isValidComboKey(comboKey)) {
+    return { best: 0, isNewBest: false };
+  }
+  const data = loadModeMutatorBests(mode, storage);
   const prev = data.combos[comboKey] || 0;
   const s = toCount(streak);
   const best = Math.max(prev, s);
   const isNewBest = s > prev;
   if (best > 0) {
     data.combos[comboKey] = best;
-    saveMutatorBests(data, storage);
+    saveModeMutatorBests(mode, data, storage);
   }
   return { best, isNewBest };
+}
+
+export function getMutatorBest(comboKey, storage) {
+  return getModeMutatorBest('classic', comboKey, storage);
+}
+
+export function recordMutatorBest(comboKey, streak, storage) {
+  return recordModeMutatorBest('classic', comboKey, streak, storage);
 }

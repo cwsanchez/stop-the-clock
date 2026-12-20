@@ -71,10 +71,11 @@ export default function ScoreDisplay() {
     totalHits,
     feverEnded,
   } = useGameStore();
-  const classicMutators = useClassicMutatorsStore((s) => s.runMutators || s.selected);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
-  const isClassicMutated = mode === 'classic' && hasActiveMutators(classicMutators);
+  const isStreakMode = mode === 'classic' || isWeenie;
+  const activeMutators = useClassicMutatorsStore((s) => s.runMutators || s.selectedByMode[mode] || s.selected);
+  const isMutated = isStreakMode && hasActiveMutators(activeMutators);
 
   if (isFever && feverRunActive) {
     return (
@@ -171,7 +172,7 @@ export default function ScoreDisplay() {
             data-testid="score-best-label"
             className="text-xs text-gray-500 uppercase tracking-widest font-mono"
           >
-            {isClassicMutated ? 'Mutator Best' : 'Best'}
+            {isMutated ? 'Mutator Best' : 'Best'}
           </span>
         </div>
         <motion.span

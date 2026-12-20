@@ -14,8 +14,12 @@ test('Classic: streak, emoji grid and accuracy line', () => {
   expect(shareFileName(r)).toBe('stop-the-clock-classic-2026-12-16.png');
 });
 
-test('Weenie Extra easy, Fever Easy, and Journey difficulty are named', () => {
+test('Weenie Extra easy, Weenie mutators, Fever Easy, and Journey difficulty are named', () => {
   expect(modeLabel('weenie', { extraEasy: true })).toBe('Weenie Hut Jr (Extra easy)');
+  expect(modeLabel('weenie', { mutators: ['Marked Target', 'Overclock'] }))
+    .toBe('Weenie Hut Jr (Marked Target + Overclock)');
+  expect(modeLabel('weenie', { extraEasy: true, mutators: ['Echo'] }))
+    .toBe('Weenie Hut Jr (Extra easy, Echo)');
   expect(modeLabel('weenie')).toBe('Weenie Hut Jr');
   expect(modeLabel('classic', { extraEasy: true })).toBe('Classic');
   expect(modeLabel('fever', { difficulty: 'easy' })).toBe('Fever (Easy)');

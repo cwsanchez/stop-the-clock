@@ -130,7 +130,7 @@ function MarkedTargetBadge({ targetCs }) {
       className="pointer-events-none absolute -bottom-[4.25rem] right-0 sm:-top-7 sm:bottom-auto sm:left-2 z-20"
     >
       <div
-        className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full border font-display text-[11px] sm:text-xs uppercase tracking-[0.16em] whitespace-nowrap"
+        className="inline-flex items-center gap-1.5 px-2 sm:px-3 py-0.5 sm:py-1 rounded-full border font-display text-[10px] sm:text-xs uppercase tracking-[0.14em] sm:tracking-[0.16em] whitespace-nowrap"
         style={{
           color: '#f9a8d4',
           borderColor: 'rgba(244, 114, 182, 0.7)',
@@ -147,24 +147,25 @@ function MarkedTargetBadge({ targetCs }) {
 export default function Timer() {
   const { elapsedMs, phase } = useTimerStore();
   const { mode, score, totalHits, currentMultiplier, feverRunActive } = useGameStore();
-  const classicSelected = useClassicMutatorsStore((s) => s.selected);
-  const classicRunMutators = useClassicMutatorsStore((s) => s.runMutators);
-  const classicTargetCs = useClassicMutatorsStore((s) => s.targetCs);
-  const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
   const isClassic = mode === 'classic';
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
+  const isStreakMode = isClassic || isWeenie;
+  const mutatorsSelected = useClassicMutatorsStore((s) => s.selectedByMode[mode] || s.selected);
+  const mutatorsRun = useClassicMutatorsStore((s) => s.runMutators);
+  const targetCs = useClassicMutatorsStore((s) => s.targetCs);
+  const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
   const multiplier = currentMultiplier;
   const reducedMotion = prefersReducedMotion();
 
-  const activeClassicMutators = isClassic ? (classicRunMutators || classicSelected) : null;
+  const activeMutators = isStreakMode ? (mutatorsRun || mutatorsSelected) : null;
   const showMarkedTarget = Boolean(
-    isClassic && activeClassicMutators?.marked && classicTargetCs !== null,
+    isStreakMode && activeMutators?.marked && targetCs !== null,
   );
-  const echoHidden = isClassic && isEchoHidden(elapsedMs, {
-    echo: Boolean(activeClassicMutators?.echo),
+  const echoHidden = isStreakMode && isEchoHidden(elapsedMs, {
+    echo: Boolean(activeMutators?.echo),
     running: phase === 'running',
-    marked: Boolean(activeClassicMutators?.marked),
+    marked: Boolean(activeMutators?.marked),
   });
 
   // Crisp, brief lock-in pop on a hit (Classic / Weenie stop-success, or Fever hit).
@@ -236,7 +237,7 @@ export default function Timer() {
     >
       {isWeenie && <WeenieBadge />}
       {isFever && feverRunActive && <FeverBadge multiplier={multiplier} />}
-      {showMarkedTarget && <MarkedTargetBadge targetCs={classicTargetCs} />}
+      {showMarkedTarget && <MarkedTargetBadge targetCs={targetCs} />}
 
       <div className="absolute inset-0 overflow-hidden pointer-events-none rounded-2xl opacity-[0.03]">
         <div className="w-full h-[200%] bg-repeating-linear animate-scanline"

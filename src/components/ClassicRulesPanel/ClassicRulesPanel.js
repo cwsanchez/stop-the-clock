@@ -74,14 +74,12 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
       <RuleRow icon="⭐" iconClass="text-neon-yellow">
         <strong className="text-yellow-300">Best</strong> is your longest streak{isWeenie ? ', kept separately from Classic' : ''}
       </RuleRow>
-      {!isWeenie && (
-        <RuleRow icon="🎛️" iconClass="text-neon-cyan">
-          <strong className="text-cyan-200">Mutators</strong> (combine freely between runs; unranked with separate combo bests):{' '}
-          <strong className="text-pink-300">Marked Target</strong> (rotating target per hit),{' '}
-          <strong className="text-orange-300">Overclock</strong> ({OVERCLOCK_SPEED}× speed),{' '}
-          <strong className="text-violet-300">Echo</strong> (digits dim {formatTargetCs(ECHO_WINDOW_DEFAULT.startCs)}–{formatTargetCs(ECHO_WINDOW_DEFAULT.endCs)}, or {formatTargetCs(ECHO_WINDOW_MARKED.startCs)}–{formatTargetCs(ECHO_WINDOW_MARKED.endCs)} with Marked Target)
-        </RuleRow>
-      )}
+      <RuleRow icon="🎛️" iconClass={theme.accent}>
+        <strong className={theme.strong}>Mutators</strong> (combine freely between runs; unranked with separate combo bests):{' '}
+        <strong className="text-pink-300">Marked Target</strong> (rotating target per hit{isWeenie ? ', using your Weenie window' : ''}),{' '}
+        <strong className="text-orange-300">Overclock</strong> ({OVERCLOCK_SPEED}× speed),{' '}
+        <strong className="text-violet-300">Echo</strong> (digits dim {formatTargetCs(ECHO_WINDOW_DEFAULT.startCs)}–{formatTargetCs(ECHO_WINDOW_DEFAULT.endCs)}, or {formatTargetCs(ECHO_WINDOW_MARKED.startCs)}–{formatTargetCs(ECHO_WINDOW_MARKED.endCs)} with Marked Target)
+      </RuleRow>
       <RuleRow icon="⌨️" iconClass="text-gray-500" footer footerClass={theme.footer}>
         Space or Enter works as Start / Stop{isWeenie ? ' / Chain' : ''}
       </RuleRow>

@@ -121,20 +121,25 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
   const { user } = useAuthStore();
   const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
   const feverDifficulty = useSettingsStore((s) => s.feverDifficulty);
-  const classicMutators = useClassicMutatorsStore((s) => s.runMutators || s.selected);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
-  const isClassicMutated = mode === 'classic' && hasActiveMutators(classicMutators);
-  // Extra easy Weenie runs and Classic mutator runs are unranked: no Submit, and say why.
-  const unranked = (isWeenie && extraEasy) || isClassicMutated;
+  const isStreakMode = mode === 'classic' || isWeenie;
+  const activeMutators = useClassicMutatorsStore((s) => s.runMutators || s.selectedByMode[mode] || s.selected);
+  const isMutated = isStreakMode && hasActiveMutators(activeMutators);
+  // Extra easy Weenie runs and Classic / Weenie mutator runs are unranked: no Submit, and say why.
+  const unranked = (isWeenie && extraEasy) || isMutated;
   const canSubmit = Boolean(user) && score > 0 && !unranked;
-  const unrankedNote = isWeenie && extraEasy && (phase === 'stopped-success' || phase === 'stopped-fail') && (
+  const stopped = phase === 'stopped-success' || phase === 'stopped-fail';
+  const unrankedNote = isWeenie && extraEasy && !isMutated && stopped && (
     <p data-testid="unranked-note" className="w-full text-center text-xs text-amber-400/70 font-mono">
       {UNRANKED_NOTE}
     </p>
   );
-  const classicUnrankedNote = isClassicMutated && (phase === 'stopped-success' || phase === 'stopped-fail') && (
-    <p data-testid="mutator-unranked-note" className="w-full text-center text-xs text-neon-cyan/70 font-mono">
+  const mutatorUnrankedNote = isMutated && stopped && (
+    <p
+      data-testid="mutator-unranked-note"
+      className={`w-full text-center text-xs font-mono ${isWeenie ? 'text-amber-400/70' : 'text-neon-cyan/70'}`}
+    >
       {MUTATORS_UNRANKED_NOTE}
     </p>
   );
@@ -221,7 +226,6 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
   const resetButton = <ActionButton onClick={onReset} icon={RotateCcw} label="Reset" variant="reset" />;
 
   if (isWeenie) {
-    const stopped = phase === 'stopped-success' || phase === 'stopped-fail';
     return (
       <motion.div
         className="flex flex-col items-center gap-3 mt-8"
@@ -273,6 +277,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
         </div>
 
         {unrankedNote}
+        {mutatorUnrankedNote}
         {signInHint}
       </motion.div>
     );
@@ -308,7 +313,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
         </>
       )}
 
-      {classicUnrankedNote}
+      {mutatorUnrankedNote}
       {signInHint}
     </motion.div>
   );

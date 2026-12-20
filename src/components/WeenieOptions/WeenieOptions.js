@@ -17,7 +17,7 @@ export default function WeenieOptions({ onExtraEasyChange }) {
   return (
     <div
       data-testid="weenie-options"
-      className="mt-5 mx-auto w-full max-w-xs flex flex-col gap-3 rounded-xl border border-amber-400/15 bg-amber-950/10 px-4 py-3 font-mono text-xs text-amber-200/80"
+      className="mt-3 mx-auto w-full max-w-xs flex flex-col gap-3 rounded-xl border border-amber-400/15 bg-amber-950/10 px-4 py-3 font-mono text-xs text-amber-200/80"
     >
       {/* A real checkbox (so Space toggles it and the label names it), drawn
           as a pill switch: the input is visually hidden and the track /
