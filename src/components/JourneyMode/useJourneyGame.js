@@ -171,7 +171,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
     // Judge the exact moment of input, not the last painted frame.
     const currentMs = getElapsedNow();
     const result = journeyPress(currentMs, aim);
-    // A boss beaten on this press opened a perk draft: freeze at once.
+    // A special boss beaten on this press opened a perk draft: freeze at once.
     if (useJourneyStore.getState().perkDraft) freezeJourney();
 
     // Celebrate on the press that did it, whatever kind of press it was.

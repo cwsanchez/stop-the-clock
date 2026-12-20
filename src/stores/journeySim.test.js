@@ -10,7 +10,9 @@ import useJourneyStore from './useJourneyStore';
 //   from a normal distribution (mean 0, SD `sigmaMs`), and taps any boss orb
 //   or power-up orb on screen (orbs are clickable anytime);
 // - uses a stored power-up as soon as it can (a Shield waits while one is up);
-// - declines special-boss offers, never pauses, never mashes;
+// - accepts every special-boss offer (beating one is the only way to earn
+//   a perk draft) and plays it: aims at .50 while the Phantom Lord is up
+//   and taps any reaper orb on screen; never pauses, never mashes;
 // - takes a random card (its own seeded choice) whenever a perk draft opens.
 // With SD 20 ms, a Normal player misses about 1 press in 130 at the start
 // of a run: without tempo escalation that is a 10+ minute run decided by
@@ -57,7 +59,7 @@ function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
       nextTick += TICK_MS;
       const { ended } = store().tick(t);
       if (ended) return true;
-      if (store().specialBossOffer) store().declineSpecialBoss();
+      if (store().specialBossOffer) store().acceptSpecialBoss();
     }
     jest.advanceTimersByTime(to - t);
     t = to;
@@ -70,7 +72,9 @@ function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
     store().startJourney(0);
 
     for (let second = 1; t < MAX_RUN_MS; second++) {
-      const pressAt = Math.max(t, Math.round(second * 1000 + gaussian(playerRand) * sigmaMs));
+      // The Phantom Lord moves the target to .50.
+      const target = store().forceHalfSecond ? 500 : 0;
+      const pressAt = Math.max(t, Math.round(second * 1000 + target + gaussian(playerRand) * sigmaMs));
       if (runTo(pressAt)) break;
       const s = store();
       // Uses whatever is in the slots at once (a Shield waits while one is up).
@@ -80,6 +84,7 @@ function simulateRun({ seed, difficulty, sigmaMs = STEADY_PLAYER_SIGMA_MS }) {
       const after = store();
       if (after.bossOrbs[0]) after.journeyPress(t, { type: 'bossOrb', id: after.bossOrbs[0].id });
       if (after.floatingTargets[0]) after.journeyPress(t, { type: 'powerUp', id: after.floatingTargets[0].id });
+      store().reaperOrbs.forEach((o) => store().clickReaperOrb(o.id));
       // Drafting takes no game time (the run is frozen while it is open).
       while (store().perkDraft) {
         const { perkDraft } = store();
@@ -156,8 +161,11 @@ test('a steady average player\'s median Normal run ends within 3–6 minutes', (
   expect(r.medianSeconds).toBeLessThanOrEqual(360);
   // Every run ends: the tempo, not patience, decides it.
   expect(r.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
-  // …with the perks it drafted along the way (before perks, 5c: median 246 s).
-  expect(r.medianPerks).toBeGreaterThan(5);
+  // …with the perks it drafted along the way: one per special boss beaten,
+  // and at most 3 are accepted per run (perks after every boss, M1: median
+  // 217 s; drafts only after special bosses: median 183 s).
+  expect(r.medianPerks).toBeGreaterThanOrEqual(2);
+  expect(r.medianPerks).toBeLessThanOrEqual(3);
 });
 
 test('Easy runs end too, a little later than Normal', () => {
@@ -180,8 +188,8 @@ const ELITE_SIGMA_MS = 5;
 test('an elite player\'s Normal run ends too, within about 10 minutes', () => {
   const r = simulateMany('normal', ELITE_SIGMA_MS);
   report('normal, elite SD 5 ms', r);
-  // Perks included (before perks, 5c: median 581 s, max 688 s).
-  expect(r.medianPerks).toBeGreaterThan(5);
+  // Perks included (drafts only after special bosses: median 406 s, max 639 s).
+  expect(r.medianPerks).toBeGreaterThanOrEqual(2);
   expect(r.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
   expect(r.medianSeconds).toBeLessThanOrEqual(660);
 });

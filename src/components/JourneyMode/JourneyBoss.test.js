@@ -89,17 +89,6 @@ function setBoss(b, requirement, extra = {}) {
 
 const hitButton = () => screen.getByRole('button', { name: /hit!/i });
 
-// A beaten boss opens the perk draft (5c), which freezes the run: take a
-// card so play carries on. The draw is random, so the cards are pinned to
-// perks that can't change what these tests check (Heart at a Price's extra
-// life would, for one); key 1 takes Extra Time.
-function pickNeutralPerk() {
-  expect(journey().perkDraft).not.toBeNull();
-  act(() => useJourneyStore.setState({ perkDraft: ['extraTime', 'longDouble', 'perfectChain'] }));
-  fireEvent.keyDown(document.activeElement, { key: '1' });
-  expect(journey().perkDraft).toBeNull();
-}
-
 test('a chain boss celebrates on the defeating HIT, every time', () => {
   beginJourney();
   for (let round = 0; round < 3; round++) {
@@ -116,7 +105,9 @@ test('a chain boss celebrates on the defeating HIT, every time', () => {
     expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(round + 1);
     expect(confetti.mock.calls.length).toBeGreaterThan(confettiBefore);
     expect(journey().bossesDefeated).toBe(round + 1);
-    pickNeutralPerk();
+    // A regular mini-boss opens no perk draft: play carries straight on.
+    expect(journey().perkDraft).toBeNull();
+    expect(journey().pausedAt).toBeNull();
 
     advance(2500); // the defeat animation clears the boss
     expect(journey().currentBoss).toBeNull();
@@ -136,7 +127,7 @@ test('an orb boss celebrates on the defeating :00 orb click', () => {
   expect(confetti).toHaveBeenCalled();
 });
 
-test('an orb boss celebrates and freezes for the perk draft on an off-:00 defeating orb click, with no life lost or accuracy miss', () => {
+test('an orb boss celebrates on an off-:00 defeating orb click, with no life lost, accuracy miss or perk draft', () => {
   const useRunStatsStore = require('../../stores/useRunStatsStore').default;
   beginJourney();
   advanceClockTo(2400);
@@ -148,8 +139,8 @@ test('an orb boss celebrates and freezes for the perk draft on an off-:00 defeat
   expect(journey().bossesDefeated).toBe(1);
   expect(journey().lives).toBe(5);
   expect(journey().totalHits).toBe(0);
-  expect(journey().perkDraft).not.toBeNull();
-  expect(journey().pausedAt).not.toBeNull();
+  expect(journey().perkDraft).toBeNull();
+  expect(journey().pausedAt).toBeNull();
   expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
   expect(confetti).toHaveBeenCalled();
   expect(mockSounds.playLifeLost).not.toHaveBeenCalled();
@@ -249,8 +240,8 @@ test('the end screen shows the breakdown the final score was computed from', () 
   advanceClockTo(1000);
   fireEvent.click(hitButton());
   advanceClockTo(2000);
-  fireEvent.click(hitButton()); // defeats the boss
-  pickNeutralPerk();
+  fireEvent.click(hitButton()); // defeats the boss (no perk draft for a mini-boss)
+  expect(journey().perkDraft).toBeNull();
   advanceClockTo(3300);
   fireEvent.click(hitButton()); // a miss
   advanceClockTo(4000);
@@ -365,7 +356,7 @@ describe('hit feedback (juice)', () => {
     expect(mockSounds.playHitTier).toHaveBeenCalledWith('perfect', 1);
     expect(mockSounds.playBossDefeat).toHaveBeenCalledTimes(1);
     expect(confetti).not.toHaveBeenCalled();
-    pickNeutralPerk();
+    expect(journey().perkDraft).toBeNull(); // a mini-boss opens no draft
 
     advanceClockTo(2400);
     fireEvent.click(hitButton());
@@ -446,10 +437,14 @@ describe('Visual Slice 5: boss arenas and the special-boss strip', () => {
   test('special-boss pills share one in-flow strip above the boss slot (no stacked absolute banners)', () => {
     const { SPECIAL_BOSSES } = require('../../stores/useJourneyStore');
     beginJourney();
-    // Nothing to show: no strip at all, so it adds no dead space above the
-    // boss slot and doesn't push the clock down.
-    expect(screen.queryByTestId('special-boss-strip')).not.toBeInTheDocument();
-    expect(screen.getByTestId('boss-slot').previousElementSibling).toBe(screen.getByTestId('journey-hud'));
+    // Nothing to show: the row is still reserved (empty), so a special boss
+    // arriving or leaving never moves the clock or HIT! below it.
+    const emptyStrip = screen.getByTestId('special-boss-strip');
+    expect(emptyStrip).toBeEmptyDOMElement();
+    expect(emptyStrip).toHaveAttribute('data-empty', 'true');
+    expect(emptyStrip.className).toMatch(/\bh-6\b/);
+    expect(emptyStrip.previousElementSibling).toBe(screen.getByTestId('journey-hud'));
+    expect(emptyStrip.nextElementSibling).toBe(screen.getByTestId('boss-slot'));
 
     act(() => useJourneyStore.setState({
       currentSpecialBoss: SPECIAL_BOSSES.powerUps,
@@ -483,6 +478,46 @@ describe('Visual Slice 5: boss arenas and the special-boss strip', () => {
     expect(fx).toHaveAttribute('data-effect', 'psychedelic');
     expect(fx).toBeEmptyDOMElement();
     expect(fx.className).toMatch(/pointer-events-none/);
+  });
+
+  test('HIT! keeps its layout: run-time HUD extras float out of flow and the clock box is fixed', () => {
+    const { SPECIAL_BOSSES } = require('../../stores/useJourneyStore');
+    beginJourney();
+    const hud = screen.getByTestId('journey-hud');
+    const status = screen.getByTestId('journey-hud-status');
+    expect(hud).toContainElement(status);
+    expect(status.className).toMatch(/\babsolute\b/);
+    expect(status.className).toMatch(/pointer-events-none/);
+    const strip = screen.getByTestId('special-boss-strip');
+
+    // A running power-up and a perk show up inside the floating container,
+    // and the special strip row is the same element before and after.
+    act(() => useJourneyStore.setState({
+      powerUpEndsAt: { doublePoints: Date.now() + 10000 },
+      perks: { steadyHand: 1 },
+      currentSpecialBoss: SPECIAL_BOSSES.powerUps,
+      specialBonusBoss: SPECIAL_BOSSES.powerUps,
+      specialBossMultiplierEndMs: Date.now() + 20000,
+    }));
+    advance(300);
+    expect(status).toContainElement(screen.getByTestId('journey-perks'));
+    expect(status).toContainElement(screen.getByTestId('powerup-active-doublePoints'));
+    expect(screen.getByTestId('special-boss-strip')).toBe(strip);
+    expect(strip).toHaveAttribute('data-empty', 'false');
+
+    // The clock's box is held at the ×3 size by a hidden sizer, whatever
+    // the multiplier: only the digits' own font size changes.
+    const sizer = screen.getByTestId('journey-clock-sizer');
+    expect(screen.getByTestId('journey-clock-box')).toContainElement(sizer);
+    expect(sizer).toHaveAttribute('aria-hidden', 'true');
+    expect(sizer.className).toMatch(/\binvisible\b/);
+    act(() => useJourneyStore.setState({ currentMultiplier: 4 }));
+    expect(screen.getByTestId('journey-clock-sizer')).toBe(sizer);
+
+    // The status line under the clock is one fixed-height line.
+    const line = screen.getByTestId('journey-status');
+    expect(line.className).toMatch(/\bh-5\b/);
+    expect(line.className).toMatch(/whitespace-nowrap/);
   });
 
   test('a beaten boss card says "Defeated" instead of spinning away', () => {

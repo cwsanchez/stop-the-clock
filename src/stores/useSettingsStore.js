@@ -11,8 +11,11 @@ export const SETTINGS_KEY = 'stc:v1:settings';
 export const START_GAP_MAX_MS = 5000;
 export const START_GAP_STEP_MS = 500;
 
+// `muted` silences sound effects only; `musicMuted` silences the background
+// music only. They are independent so players can keep one without the other.
 export const DEFAULT_SETTINGS = Object.freeze({
   muted: false,
+  musicMuted: false,
   weenieExtraEasy: false,
   weenieStartGapMs: 0,
   feverDifficulty: DEFAULT_FEVER_DIFFICULTY,
@@ -42,6 +45,7 @@ export function readSettings() {
   const stored = readStored();
   return {
     muted: stored.muted === true,
+    musicMuted: stored.musicMuted === true, // missing (older saves) = music on
     weenieExtraEasy: stored.weenieExtraEasy === true,
     weenieStartGapMs: normalizeStartGapMs(stored.weenieStartGapMs),
     feverDifficulty: normalizeFeverDifficulty(stored.feverDifficulty),
@@ -65,6 +69,12 @@ const useSettingsStore = create((set, get) => ({
     set({ muted });
   },
   toggleMuted: () => get().setMuted(!get().muted),
+  setMusicMuted: (on) => {
+    const musicMuted = on === true;
+    writeSettings({ musicMuted });
+    set({ musicMuted });
+  },
+  toggleMusicMuted: () => get().setMusicMuted(!get().musicMuted),
   setWeenieExtraEasy: (on) => {
     const weenieExtraEasy = on === true;
     writeSettings({ weenieExtraEasy });

@@ -1,5 +1,5 @@
-// Journey perks: small run modifiers drafted after each beaten boss (pick 1
-// of 3; kept for the rest of the run). Pure: no React, stores or timers. The
+// Journey perks: small run modifiers drafted after each accepted special
+// boss the player beats (pick 1 of 3; kept for the rest of the run). Pure: no React, stores or timers. The
 // store calls these helpers; the rules panel, README and draft cards read
 // the constants and descriptions below, so the numbers players see are the
 // numbers the game uses.

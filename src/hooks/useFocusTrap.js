@@ -41,7 +41,9 @@ export default function useFocusTrap(ref, active, { onEscape, initialFocus = 'fi
       if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1');
       target = root;
     }
-    target.focus();
+    // preventScroll: focusing a dialog must not scroll the page, or the
+    // HIT! button ends up somewhere else once the dialog closes.
+    target.focus({ preventScroll: true });
 
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
@@ -63,10 +65,10 @@ export default function useFocusTrap(ref, active, { onEscape, initialFocus = 'fi
       const outside = !root.contains(current);
       if (e.shiftKey && (outside || current === first || current === root)) {
         e.preventDefault();
-        last.focus();
+        last.focus({ preventScroll: true });
       } else if (!e.shiftKey && (outside || current === last)) {
         e.preventDefault();
-        first.focus();
+        first.focus({ preventScroll: true });
       }
     };
     document.addEventListener('keydown', onKeyDown);

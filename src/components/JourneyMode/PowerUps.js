@@ -84,19 +84,22 @@ export function PowerUpIndicator({ powerUpId, endMs, frozen = false }) {
 
   if (!powerUp || !endMs || remaining <= 0) return null;
 
+  // A compact pill (the name from sm up) floating in the HUD; see JourneyMode.
   return (
     <div
-      className="flex items-center gap-2 px-3 py-1.5 rounded-full border"
+      data-testid={`powerup-active-${powerUp.id}`}
+      title={powerUp.name}
+      className="flex items-center gap-1.5 h-6 px-2 rounded-full border whitespace-nowrap"
       style={{
-        background: `${powerUp.color}15`,
+        backgroundColor: `${powerUp.color}15`,
         borderColor: `${powerUp.color}40`,
       }}
     >
-      <span className="text-base">{powerUp.emoji}</span>
-      <span className="text-xs font-mono" style={{ color: powerUp.color }}>
+      <span className="text-sm leading-none">{powerUp.emoji}</span>
+      <span className="hidden sm:inline text-xs font-mono" style={{ color: powerUp.color }}>
         {powerUp.name}
       </span>
-      <span className="text-[10px] font-mono text-gray-400">
+      <span className="text-[10px] font-mono text-gray-300 tabular-nums">
         {(remaining / 1000).toFixed(0)}s
       </span>
     </div>

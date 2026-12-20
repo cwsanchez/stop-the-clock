@@ -194,7 +194,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     <div
       ref={cardRef}
       data-flow-tier={journeyFlowTier}
-      className={`${CARD} min-h-[500px] overflow-hidden`}
+      className={`${CARD} min-h-[500px] overflow-hidden sm:!pt-4`}
       style={
         journeyActive && currentMultiplier >= 3
           ? { animation: 'journey-glow 1.5s ease-in-out infinite' }
@@ -231,25 +231,39 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
 
       {/* HUD Top Bar */}
       <div data-testid="journey-hud" className={`relative z-10 flex items-start justify-between gap-2 ${journeyActive ? 'mb-2' : 'mb-4'}`}>
-        <div className="flex flex-col gap-2 min-w-0">
+        <div className="relative flex flex-col gap-2 min-w-0">
           <LivesDisplay lives={lives} />
           {journeyActive && <PauseControls onPause={pause} onEndRun={requestEndRun} />}
+          {/* Perks and running power-up timers come and go during a run, so
+              they float under the pause controls (out of the layout flow,
+              in the room the taller right column leaves): the HUD row keeps
+              its height and the clock and HIT! never move. */}
+          {journeyActive && (
+            <div
+              data-testid="journey-hud-status"
+              className="absolute left-0 top-full mt-1.5 flex flex-col items-start gap-1 w-max pointer-events-none"
+            >
+              <PerkBadges owned={perks} steadyHandHits={steadyHandHits} />
+              <div className="flex items-center gap-1">
+                {POWERUPS.map((p) => (
+                  <PowerUpIndicator key={p.id} powerUpId={p.id} endMs={powerUpEndsAt[p.id]} frozen={frozen} />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
         {/* pr-5 on phones keeps clear of the rules (i) button in the corner */}
         <div className="flex flex-col items-end gap-2 min-w-0 pr-5 sm:pr-0">
           <MultiplierHUD multiplier={currentMultiplier} bumps={multiplierBumps} />
           <TempoHUD difficulty={difficulty} level={tempoLevel} />
           {journeyActive && <PowerUpSlots slots={powerUpSlots} onUse={handleUsePowerUp} fullNotice={slotsFullNotice} />}
-          {journeyActive && <PerkBadges owned={perks} steadyHandHits={steadyHandHits} />}
-          {POWERUPS.map((p) => (
-            <PowerUpIndicator key={p.id} powerUpId={p.id} endMs={powerUpEndsAt[p.id]} frozen={frozen} />
-          ))}
         </div>
       </div>
 
       {/* Boss: its own row above the clock, so it never covers the digits */}
       {/* Special boss: ×3 window, goal (+ Phantom's .50 target) and escape
-          notices, in one row above the boss slot (collapsed when empty). */}
+          notices, in one row above the boss slot (reserved all run, even
+          when empty, so nothing below moves). */}
       {journeyActive && (
         <SpecialBossStrip
           boss={currentSpecialBoss}
@@ -326,7 +340,12 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         {journeyActive && <HitTierLabel feedback={hitFeedback} />}
 
         {journeyActive && (
-          <p className="text-sm font-mono tracking-wide mt-2 text-purple-300/70">
+          // One fixed-height line (never wraps), so a new message as the
+          // multiplier changes can't move HIT! on a narrow phone.
+          <p
+            data-testid="journey-status"
+            className="h-5 max-w-full truncate whitespace-nowrap text-xs sm:text-sm leading-5 font-mono tracking-wide mt-2 text-purple-300/70"
+          >
             {currentMultiplier >= 4
               ? 'COSMIC POWER! Keep going! ✨'
               : currentMultiplier >= 3
@@ -338,7 +357,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
         )}
 
         {journeyActive && (
-          <div className="mt-8">
+          <div className="mt-3 sm:mt-4">
             <button
               {...pressHandlers(onHitPress)}
               data-primary-action=""

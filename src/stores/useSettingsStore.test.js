@@ -58,7 +58,7 @@ test('bad stored values fall back to defaults, one by one', () => {
     muted: true, weenieExtraEasy: 'yes', weenieStartGapMs: 99999, feverDifficulty: 'insanity',
   }));
   expect(readSettings()).toEqual({
-    muted: true, weenieExtraEasy: false, weenieStartGapMs: 0, feverDifficulty: 'normal',
+    muted: true, musicMuted: false, weenieExtraEasy: false, weenieStartGapMs: 0, feverDifficulty: 'normal',
   });
 
   ['hard', true, 123, null, ''].forEach((v) => {
@@ -105,4 +105,29 @@ test('feverDifficulty setter normalizes invalid values to normal', () => {
   store.getState().setFeverDifficulty('bogus');
   expect(store.getState().feverDifficulty).toBe('normal');
   expect(stored()).toEqual({ feverDifficulty: 'normal' });
+});
+
+test('music defaults on, persists on its own and is independent of SFX mute', () => {
+  const store = loadStore();
+  expect(store.getState().musicMuted).toBe(false);
+  store.getState().toggleMusicMuted();
+  expect(store.getState().musicMuted).toBe(true);
+  expect(store.getState().muted).toBe(false);
+  expect(stored()).toEqual({ musicMuted: true });
+  store.getState().setMuted(true);
+  expect(stored()).toEqual({ musicMuted: true, muted: true });
+  const again = loadStore().getState();
+  expect(again.musicMuted).toBe(true);
+  expect(again.muted).toBe(true);
+  again.setMusicMuted(false);
+  expect(stored()).toEqual({ musicMuted: false, muted: true });
+});
+
+test('older saves without musicMuted keep music on', () => {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ muted: true, weenieStartGapMs: 1000 }));
+  expect(readSettings().musicMuted).toBe(false);
+  ['yes', 1, null].forEach((v) => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ musicMuted: v }));
+    expect(readSettings().musicMuted).toBe(false);
+  });
 });
