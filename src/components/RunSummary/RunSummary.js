@@ -26,7 +26,9 @@ export default function RunSummary({
               className={`px-2 py-0.5 rounded-full border text-[10px] font-mono uppercase tracking-wider ${
                 mode === 'weenie'
                   ? 'border-amber-400/30 bg-amber-400/10 text-amber-300/90'
-                  : 'border-neon-cyan/30 bg-neon-cyan/10 text-neon-cyan/90'
+                  : mode === 'fever'
+                    ? 'border-red-400/30 bg-red-400/10 text-red-300/90'
+                    : 'border-neon-cyan/30 bg-neon-cyan/10 text-neon-cyan/90'
               }`}
             >
               {label}

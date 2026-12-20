@@ -1,6 +1,6 @@
-// LocalStorage persistence for Classic & Weenie Hut Jr mutator toggles and
-// per-mode, per-combo personal bests. All live under dedicated keys so vanilla
-// progress ('stc:v1:progress') is never touched by mutator runs.
+// LocalStorage persistence for Classic, Weenie Hut Jr, and Fever mutator
+// toggles and per-mode, per-combo personal bests. All live under dedicated
+// keys so vanilla progress ('stc:v1:progress') is never touched by mutator runs.
 import {
   DEFAULT_CLASSIC_MUTATORS,
   normalizeMutators,
@@ -9,19 +9,29 @@ import {
 
 export const CLASSIC_MUTATORS_KEY = 'stc:v1:classicMutators';
 export const WEENIE_MUTATORS_KEY = 'stc:v1:weenieMutators';
+export const FEVER_MUTATORS_KEY = 'stc:v1:feverMutators';
 export const CLASSIC_MUTATOR_BESTS_KEY = 'stc:v1:classicMutatorBests';
 export const WEENIE_MUTATOR_BESTS_KEY = 'stc:v1:weenieMutatorBests';
+export const FEVER_MUTATOR_BESTS_KEY = 'stc:v1:feverMutatorBests';
+export const FEVER_EASY_MUTATOR_BESTS_KEY = 'stc:v1:feverEasyMutatorBests';
 export const CLASSIC_MUTATOR_BESTS_VERSION = 1;
 
 const MUTATORS_KEY_BY_MODE = Object.freeze({
   classic: CLASSIC_MUTATORS_KEY,
   weenie: WEENIE_MUTATORS_KEY,
+  fever: FEVER_MUTATORS_KEY,
 });
 
 const BESTS_KEY_BY_MODE = Object.freeze({
   classic: CLASSIC_MUTATOR_BESTS_KEY,
   weenie: WEENIE_MUTATOR_BESTS_KEY,
+  fever: FEVER_MUTATOR_BESTS_KEY,
+  feverEasy: FEVER_EASY_MUTATOR_BESTS_KEY,
 });
+
+export function feverMutatorBestsMode(difficulty = 'normal') {
+  return difficulty === 'easy' ? 'feverEasy' : 'fever';
+}
 
 function getStorage(storage) {
   if (storage) return storage;

@@ -110,12 +110,14 @@ export function getJourneyTolerance(difficulty, tempoLevel = 0) {
 }
 
 // Which target window a press belongs to. A window is centred on the target
-// centisecond: for :00, a press at 4.97 and one at 5.03 share window 5. The
-// ids for :00 windows are even and those for .50 windows (Phantom Lord) odd,
-// so they never collide and always increase with time.
+// centisecond: for :00, a press at 4.97 and one at 5.03 share window 10; for
+// .50 (Phantom Lord), 5.50 is window 11. Dividing the window's centre in
+// centiseconds by 50 keeps exact integer ids for :00 (even) and :50 (odd)
+// while remaining distinct and strictly increasing for any Marked Target
+// centisecond (:25, :33, :66, :75, etc.).
 export function getWindowId(pressMs, targetCs = 0) {
-  const half = targetCs === 50 ? 1 : 0;
-  return 2 * Math.round((pressMs - half * 500) / 1000) + half;
+  const target = ((Math.floor(Number(targetCs) || 0) % 100) + 100) % 100;
+  return (Math.round((pressMs - target * 10) / 1000) * 100 + target) / 50;
 }
 
 // Milliseconds from the start of the target centisecond, in [-500, 500):

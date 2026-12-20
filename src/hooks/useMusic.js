@@ -23,6 +23,7 @@ export default function useMusic() {
   const score = useGameStore((s) => s.score);
   const feverRunActive = useGameStore((s) => s.feverRunActive);
   const currentMultiplier = useGameStore((s) => s.currentMultiplier);
+  const feverOverdriveActive = useGameStore((s) => s.feverOverdriveActive);
   const journeyActive = useJourneyStore((s) => s.journeyActive);
   const journeyEnded = useJourneyStore((s) => s.journeyEnded);
   const paused = useJourneyStore((s) => s.paused);
@@ -55,6 +56,7 @@ export default function useMusic() {
     score,
     feverRunActive,
     currentMultiplier,
+    feverOverdriveActive,
     journey: {
       journeyActive,
       journeyEnded,

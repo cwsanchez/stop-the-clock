@@ -52,8 +52,11 @@ const useTimerStore = create((set) => ({
 
   resumeClock: () => set({ running: true }),
 
-  resetTimer: () =>
-    set({ elapsedMs: 0, running: false, phase: 'idle' }),
+  resetTimer: () => {
+    timerClock.startTime = null;
+    timerClock.baseElapsed = 0;
+    set({ elapsedMs: 0, running: false, phase: 'idle' });
+  },
 }));
 
 export default useTimerStore;

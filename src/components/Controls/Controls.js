@@ -156,6 +156,14 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
   if (isFever) {
     const isFeverEasyRun = feverRunDifficulty === 'easy';
     const isEasySelected = feverEnded ? isFeverEasyRun : feverDifficulty === 'easy';
+    const isFeverMutated = hasActiveMutators(activeMutators);
+    const isFeverUnranked = isFeverEasyRun || isFeverMutated;
+    const isFeverRunning = feverRunActive && phase === 'running';
+    const isFeverIdleStart = phase === 'idle' && !feverRunActive && !feverEnded;
+    // Harden Fever controls: any non-running state that isn't a clean idle start
+    // always renders Play Again so Fever can never be stuck without a button.
+    const showPlayAgain = !isFeverRunning && !isFeverIdleStart;
+
     return (
       <motion.div
         className="flex flex-col items-center gap-3 mt-8"
@@ -168,7 +176,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
           centered here so they never shift position or change the container size.
         */}
         <div className="relative h-[64px] w-full">
-          {phase === 'idle' && !feverRunActive && !feverEnded && (
+          {isFeverIdleStart && (
             <div className="absolute inset-0 flex items-center justify-center">
               <ActionButton
                 onClick={onStart}
@@ -180,7 +188,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
               />
             </div>
           )}
-          {feverRunActive && phase === 'running' && (
+          {isFeverRunning && (
             <div className="absolute inset-0 flex items-center justify-center">
               <ActionButton
                 onPress={onFeverHit}
@@ -192,7 +200,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
               />
             </div>
           )}
-          {feverEnded && (
+          {showPlayAgain && (
             <div className="absolute inset-0 flex items-center justify-center">
               <ActionButton
                 onClick={onReset}
@@ -209,7 +217,7 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
           )}
         </div>
 
-        {feverEnded && user && score > 0 && !isFeverEasyRun && (
+        {feverEnded && user && score > 0 && !isFeverUnranked && (
           <ActionButton onClick={onSubmit} icon={Trophy} label="Submit Score" variant="submit" />
         )}
 
@@ -219,7 +227,13 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
           </p>
         )}
 
-        {supabaseConfigured && !user && !feverRunActive && !isEasySelected && (
+        {feverEnded && isFeverMutated && (
+          <p data-testid="mutator-unranked-note" className="w-full text-center text-xs text-red-300/80 font-mono">
+            {MUTATORS_UNRANKED_NOTE}
+          </p>
+        )}
+
+        {supabaseConfigured && !user && !feverRunActive && !isEasySelected && !isFeverMutated && (
           <p className="w-full text-center text-xs text-gray-600 font-mono mt-2">
             Sign in to save scores & compete on the leaderboard
           </p>

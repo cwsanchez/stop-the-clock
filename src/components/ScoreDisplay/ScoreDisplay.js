@@ -5,7 +5,7 @@ import useGameStore from '../../stores/useGameStore';
 import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
 import { hasActiveMutators } from '../../game/classicMutators';
 
-function MultiplierBadge({ multiplier }) {
+function MultiplierBadge({ multiplier, overdriveActive = false }) {
   const intensity = Math.min((multiplier - 1) / 4, 1);
   const isMax = multiplier >= 5;
   const isHigh = multiplier >= 4;
@@ -17,34 +17,42 @@ function MultiplierBadge({ multiplier }) {
       transition={isHigh ? { duration: 0.3, repeat: Infinity } : {}}
     >
       <div className="flex items-center gap-1 mb-1">
-        <Zap size={16} className="text-red-400" />
+        <Zap size={16} className={overdriveActive ? 'text-amber-300' : 'text-red-400'} />
         <span className="text-xs text-gray-500 uppercase tracking-widest font-mono">
           Multiplier
         </span>
       </div>
       <motion.span
-        key={multiplier}
+        key={`${multiplier}-${overdriveActive ? 'od' : 'base'}`}
         initial={{ scale: 1.5, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         className="text-3xl sm:text-4xl font-display tabular-nums"
         style={{
-          color: isMax
-            ? '#ff0066'
+          color: overdriveActive
+            ? '#fde047'
+            : isMax
+              ? '#ff0066'
+              : isHigh
+                ? '#ff2200'
+                : multiplier >= 3
+                  ? '#ff4400'
+                  : multiplier >= 2
+                    ? '#ff9500'
+                    : '#fbbf24',
+          textShadow: overdriveActive
+            ? '0 0 20px rgba(251, 191, 36, 0.8), 0 0 40px rgba(245, 158, 11, 0.45)'
             : isHigh
-              ? '#ff2200'
-              : multiplier >= 3
-                ? '#ff4400'
-                : multiplier >= 2
-                  ? '#ff9500'
-                  : '#fbbf24',
-          textShadow: isHigh
-            ? `0 0 20px rgba(255, 34, 0, ${0.5 + intensity * 0.3}), 0 0 40px rgba(255, 0, 68, ${intensity * 0.3})`
-            : `0 0 10px rgba(255, 149, 0, ${intensity * 0.5})`,
+              ? `0 0 20px rgba(255, 34, 0, ${0.5 + intensity * 0.3}), 0 0 40px rgba(255, 0, 68, ${intensity * 0.3})`
+              : `0 0 10px rgba(255, 149, 0, ${intensity * 0.5})`,
         }}
       >
         {multiplier.toFixed(1)}×
       </motion.span>
-      {isMax && (
+      {overdriveActive ? (
+        <span className="text-[10px] font-mono text-amber-300 uppercase tracking-wider">
+          2× OVERDRIVE
+        </span>
+      ) : isMax && (
         <motion.span
           initial={{ opacity: 0 }}
           animate={{ opacity: [0.5, 1, 0.5] }}
@@ -68,6 +76,7 @@ export default function ScoreDisplay() {
     feverRunActive,
     feverTotal,
     currentMultiplier,
+    feverOverdriveActive,
     totalHits,
     feverEnded,
   } = useGameStore();
@@ -107,7 +116,7 @@ export default function ScoreDisplay() {
 
         <div className="h-12 w-px bg-gray-700" />
 
-        <MultiplierBadge multiplier={currentMultiplier} />
+        <MultiplierBadge multiplier={currentMultiplier} overdriveActive={feverOverdriveActive} />
 
         <div className="h-12 w-px bg-gray-700" />
 

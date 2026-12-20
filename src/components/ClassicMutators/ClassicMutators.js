@@ -24,12 +24,13 @@ const MUTATOR_STYLE = {
   },
 };
 
-// Compact row of two toggleable mutator pills (Classic & Weenie Hut Jr),
+// Compact row of two toggleable mutator pills (Classic, Weenie Hut Jr, and Fever),
 // rendered below Controls so toggling never shifts the clock or action button.
 // Locked (disabled) during a countdown / active run / live streak while keeping
 // active mutators clearly highlighted and preserving exact layout height.
 export default function ClassicMutators({ mode = 'classic', locked = false, onToggle }) {
   const isWeenie = mode === 'weenie';
+  const isFever = mode === 'fever';
   const selected = useClassicMutatorsStore((s) => s.selectedByMode[mode] || s.selected);
   const runMutators = useClassicMutatorsStore((s) => s.runMutators);
   const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
@@ -41,15 +42,20 @@ export default function ClassicMutators({ mode = 'classic', locked = false, onTo
     : isWeenie && extraEasy
       ? 'Unranked · Extra easy (no Best)'
       : 'Unranked · Separate combo best';
+  const groupLabel = isWeenie
+    ? 'Weenie Hut Jr mutators'
+    : isFever
+      ? 'Fever mutators'
+      : 'Classic mutators';
 
   return (
     <div
       data-testid="classic-mutators"
-      className={`${isWeenie ? 'mt-3' : 'mt-5'} mx-auto w-full max-w-md flex flex-col items-center`}
+      className={`${isWeenie || isFever ? 'mt-3' : 'mt-5'} mx-auto w-full max-w-md flex flex-col items-center`}
     >
       <div
         role="group"
-        aria-label={isWeenie ? 'Weenie Hut Jr mutators' : 'Classic mutators'}
+        aria-label={groupLabel}
         className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 w-full"
       >
         {CLASSIC_MUTATORS.map((m) => {

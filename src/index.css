@@ -56,6 +56,10 @@
   .text-shadow-fever-inferno {
     text-shadow: 0 0 25px rgba(255, 0, 100, 0.9), 0 0 60px rgba(255, 34, 0, 0.7), 0 0 100px rgba(255, 0, 68, 0.5), 0 0 150px rgba(255, 140, 0, 0.3);
   }
+
+  .text-shadow-fever-overdrive {
+    text-shadow: 0 0 22px rgba(253, 224, 71, 0.95), 0 0 55px rgba(251, 191, 36, 0.7), 0 0 95px rgba(245, 158, 11, 0.45);
+  }
 }
 
 @keyframes ember-float {
@@ -79,6 +83,15 @@
   }
   50% {
     box-shadow: 0 0 40px rgba(255, 68, 0, 0.5), 0 0 80px rgba(255, 0, 68, 0.25), 0 0 120px rgba(255, 140, 0, 0.1);
+  }
+}
+
+@keyframes overdrive-glow {
+  0%, 100% {
+    box-shadow: 0 0 24px rgba(251, 191, 36, 0.35), 0 0 64px rgba(245, 158, 11, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 46px rgba(253, 224, 71, 0.55), 0 0 90px rgba(245, 158, 11, 0.3), 0 0 130px rgba(251, 191, 36, 0.15);
   }
 }
 

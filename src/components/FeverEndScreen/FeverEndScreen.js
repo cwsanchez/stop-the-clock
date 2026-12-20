@@ -3,6 +3,8 @@ import { motion } from 'framer-motion';
 import { Flame, Target, Clock, Zap, TrendingUp } from 'lucide-react';
 import useGameStore from '../../stores/useGameStore';
 import useRunStatsStore from '../../stores/useRunStatsStore';
+import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
+import { getActiveMutatorLabels } from '../../game/classicMutators';
 import RunSummary from '../RunSummary/RunSummary';
 
 export default function FeverEndScreen() {
@@ -16,6 +18,9 @@ export default function FeverEndScreen() {
     personalBest,
   } = useGameStore();
   const entries = useRunStatsStore((s) => s.offsets.fever);
+  const runMutators = useClassicMutatorsStore((s) => s.runMutators);
+  const mutators = getActiveMutatorLabels(runMutators);
+  const centerLabel = runMutators?.marked ? 'target' : ':00';
 
   const efficiencyPct = (feverEfficiency * 100).toFixed(1);
   const isHighEff = feverEfficiency >= 0.8;
@@ -111,6 +116,8 @@ export default function FeverEndScreen() {
         score={feverFinalScore}
         entries={entries}
         difficulty={feverRunDifficulty}
+        mutators={mutators}
+        centerLabel={centerLabel}
       />
     </motion.div>
   );

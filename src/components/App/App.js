@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
-import { Timer as TimerIcon, Trophy, Flame, Github } from 'lucide-react';
+import { Timer as TimerIcon, Trophy, Flame, Github, Shield } from 'lucide-react';
 
 import Timer from '../Timer/Timer';
 import Controls from '../Controls/Controls';
@@ -47,6 +47,7 @@ import useStartCountdown from '../../hooks/useStartCountdown';
 import { isStopSuccess, csToSeconds, getStopToleranceCs } from '../../utils/formatTime';
 import { shouldDecay } from '../../game/judge';
 import { feverRunBeatsBest } from '../../game/feverScore';
+import { isOverdriveActiveAt } from '../../game/feverHeat';
 import {
   formatTargetCs,
   getActiveMutatorLabels,
@@ -59,12 +60,17 @@ import { fireConfetti as launchConfetti, prefersReducedMotion } from '../../util
 import { formatPressOffset, getPressOffset } from '../../utils/pressOffset';
 import { pickStreakCelebration } from '../../utils/celebrations';
 import { getModeProgress, recordStreak, recordScore } from '../../lib/localProgress';
-import { getModeMutatorBest, recordModeMutatorBest } from '../../lib/classicMutatorsStorage';
+import {
+  feverMutatorBestsMode,
+  getModeMutatorBest,
+  recordModeMutatorBest,
+} from '../../lib/classicMutatorsStorage';
 import useRunStatsStore from '../../stores/useRunStatsStore';
 import { offsetEntry, pressEntry } from '../../game/accuracy';
 import RunSummary from '../RunSummary/RunSummary';
 
 const STREAK_MODES = ['classic', 'weenie'];
+const MUTATOR_MODES = ['classic', 'weenie', 'fever'];
 
 // Local best/streak storage is used when there is no account to save to:
 // Supabase isn't configured, or the player is a guest.
@@ -84,10 +90,10 @@ function isExtraEasyRun(mode) {
   return mode === 'weenie' && useSettingsStore.getState().weenieExtraEasy;
 }
 
-// Classic / Weenie with any mutator active: unranked, separate local combo best,
-// never touches vanilla PB or saved streak.
+// Classic / Weenie / Fever with any mutator active: unranked, separate local
+// combo best, never touches vanilla PB or saved streak.
 function isMutatorRun(mode) {
-  if (!STREAK_MODES.includes(mode)) return false;
+  if (!MUTATOR_MODES.includes(mode)) return false;
   const st = useClassicMutatorsStore.getState();
   return hasActiveMutators(st.runMutators || st.getSelected(mode));
 }
@@ -151,34 +157,47 @@ function StreakSummary({ phase, mode, score, extraEasy }) {
 
 function GameMessage({ countingDown = false }) {
   const { phase } = useTimerStore();
-  const { lastResult, mode, feverRunActive, feverEnded, currentMultiplier } = useGameStore();
+  const {
+    lastResult, mode, feverRunActive, feverEnded, currentMultiplier, feverOverdriveActive,
+  } = useGameStore();
   const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
   const runMutators = useClassicMutatorsStore((s) => s.runMutators);
   const targetCs = useClassicMutatorsStore((s) => s.targetCs);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
-  const markedRunningTarget = STREAK_MODES.includes(mode) && runMutators?.marked && targetCs !== null
+  const markedRunningTarget = MUTATOR_MODES.includes(mode) && runMutators?.marked && targetCs !== null
     ? formatTargetCs(targetCs)
     : null;
 
   if (isFever && feverRunActive) {
-    const urgency = currentMultiplier >= 4
-      ? 'NEON FIRE MODE! 🔥🔥🔥'
-      : currentMultiplier >= 3
-        ? 'ON FIRE! Keep going! 🔥🔥'
-        : currentMultiplier >= 2
-          ? 'Heating up! Hit at :00! 🔥'
-          : 'Hit when centiseconds reach :00!';
+    const targetLabel = markedRunningTarget || ':00';
+    const urgency = feverOverdriveActive
+      ? markedRunningTarget
+        ? `OVERDRIVE! Hit at ${targetLabel} for 2× gold beats! ⚡`
+        : 'OVERDRIVE! 2× GOLD BEATS! ⚡'
+      : currentMultiplier >= 4
+        ? 'NEON FIRE MODE! 🔥🔥🔥'
+        : currentMultiplier >= 3
+          ? 'ON FIRE! Keep going! 🔥🔥'
+          : currentMultiplier >= 2
+            ? `Heating up! Hit at ${targetLabel}! 🔥`
+            : `Hit when centiseconds reach ${targetLabel}!`;
 
     return (
       <AnimatePresence mode="wait">
         <motion.p
-          key={`fever-${currentMultiplier}`}
+          key={`fever-${currentMultiplier}-${feverOverdriveActive ? 'od' : 'base'}-${targetLabel}`}
           initial={{ opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -5 }}
           className={`text-sm font-mono tracking-wide mt-4 ${
-            currentMultiplier >= 4 ? 'text-red-400' : currentMultiplier >= 2 ? 'text-orange-400' : 'text-yellow-400'
+            feverOverdriveActive
+              ? 'text-amber-300 font-semibold'
+              : currentMultiplier >= 4
+                ? 'text-red-400'
+                : currentMultiplier >= 2
+                  ? 'text-orange-400'
+                  : 'text-yellow-400'
           }`}
         >
           {urgency}
@@ -240,7 +259,8 @@ export default function App() {
     mode, score, incrementScore, failAttempt, resetGame, setPersonalBest, setBestStreak,
     isNewBest, clearResult,
     feverRunActive, feverEnded, feverRunDifficulty, currentMultiplier, perfectStreak, feverHitStreak, lastHitElapsedMs,
-    startFeverRun, feverPress, feverResetMultiplier, endFeverRun, resetFever,
+    feverOverdriveActive,
+    startFeverRun, feverPress, feverResetMultiplier, feverExpireOverdrive, endFeverRun, resetFever,
   } = useGameStore();
   const {
     submitScore,
@@ -258,6 +278,7 @@ export default function App() {
   const {
     playSuccess, playFail, playNewBest,
     playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd, playBeatPulse,
+    playOverdriveStart, playHeatShieldSave, playShieldBreak,
   } = useSound();
 
   const [activeTab, setActiveTab] = useState('leaderboard');
@@ -267,7 +288,9 @@ export default function App() {
   // Fever's live hit timing ("GREAT · 12ms early"), shown under the clock
   // while a run is on. Cosmetic: set after judging, never read by it.
   const [feverHitFeedback, setFeverHitFeedback] = useState(null);
+  const [feverShieldSaved, setFeverShieldSaved] = useState(null);
   const feverIntervalRef = useRef(null);
+  const shieldSavedTimeoutRef = useRef(null);
   // The Fever "NEW BEST!" badge shows once per run (later PERFECTs get theirs).
   const feverBestCelebratedRef = useRef(false);
 
@@ -276,18 +299,21 @@ export default function App() {
   const isWeenie = mode === 'weenie';
   const isJourney = mode === 'journey';
   const isStreakMode = isClassic || isWeenie;
+  const isMutatorMode = isClassic || isWeenie || isFever;
   const weenieExtraEasy = useSettingsStore((s) => s.weenieExtraEasy);
   const feverDifficulty = useSettingsStore((s) => s.feverDifficulty);
   const mutatorSelected = useClassicMutatorsStore((s) => s.selectedByMode[mode] || s.selected);
   const mutatorRun = useClassicMutatorsStore((s) => s.runMutators);
-  // Active / finished Classic & Weenie runs stay bound to the mutators they started on.
-  const mutatorBestScope = isStreakMode
+  // Active / finished runs stay bound to the mutators they started on.
+  const mutatorBestScope = isMutatorMode
     ? getMutatorComboKey(mutatorRun || mutatorSelected)
     : '';
-  const mutatorsLocked = phase === 'running'
-    || phase === 'stopped-success'
-    || countdown.active
-    || (phase === 'idle' && Boolean(mutatorRun));
+  const mutatorsLocked = isFever
+    ? feverRunActive || phase === 'running' || (phase === 'idle' && !feverEnded && Boolean(mutatorRun))
+    : phase === 'running'
+      || phase === 'stopped-success'
+      || countdown.active
+      || (phase === 'idle' && Boolean(mutatorRun));
   // Active / finished Fever runs stay bound to the difficulty they started on.
   const feverBestScope = isFever
     ? (feverRunActive || feverEnded ? feverRunDifficulty : feverDifficulty)
@@ -302,12 +328,22 @@ export default function App() {
   useEffect(() => cancelCountdown, [mode, cancelCountdown]);
 
   // Accuracy stats describe the run / streak on screen: a new mode starts
-  // a fresh log, and any Classic mutator run snapshot clears.
+  // a fresh log, and any mutator run snapshot & Fever feedback clear.
   useEffect(() => {
     useRunStatsStore.getState().clearAll();
     useClassicMutatorsStore.getState().clearRun();
     setTierSwell({ n: 0, tier: 0 });
+    setFeverHitFeedback(null);
+    setFeverShieldSaved(null);
+    if (shieldSavedTimeoutRef.current) {
+      clearTimeout(shieldSavedTimeoutRef.current);
+      shieldSavedTimeoutRef.current = null;
+    }
   }, [mode]);
+
+  useEffect(() => () => {
+    if (shieldSavedTimeoutRef.current) clearTimeout(shieldSavedTimeoutRef.current);
+  }, []);
 
   useEffect(() => {
     if (!supabaseConfigured) return;
@@ -342,6 +378,14 @@ export default function App() {
       }
       return () => { cancelled = true; };
     }
+    if (mode === 'fever' && mutatorBestScope) {
+      // Fever mutator combos keep a separate local best per difficulty+combo
+      // (for both guests and signed-in players) and never touch vanilla Fever / feverEasy bests.
+      const comboBest = getModeMutatorBest(feverMutatorBestsMode(feverBestScope), mutatorBestScope);
+      setPersonalBest(comboBest);
+      setBestStreak(comboBest);
+      return () => { cancelled = true; };
+    }
     if (user && !isEasyFever) {
       fetchUserScores(user.id, mode).then(({ highScore }) => {
         if (!cancelled) setPersonalBest(highScore);
@@ -359,15 +403,20 @@ export default function App() {
   }, [user, mode, feverBestScope, mutatorBestScope, fetchUserScores, setPersonalBest, setBestStreak]);
 
   // Save finished Fever / Journey runs locally when there's no account.
-  // Easy Fever runs are always stored locally (never on the Normal leaderboard).
+  // Easy Fever and Fever mutator runs are always stored locally (never on the Normal leaderboard).
   const journeyEnded = useJourneyStore((s) => s.journeyEnded);
   useEffect(() => {
     if (!feverEnded) return;
     const runDifficulty = useGameStore.getState().feverRunDifficulty;
-    if (runDifficulty === 'easy') {
-      recordScore('feverEasy', useGameStore.getState().score);
+    const runMutators = useClassicMutatorsStore.getState().runMutators;
+    const comboKey = getMutatorComboKey(runMutators);
+    const finalScore = useGameStore.getState().score;
+    if (comboKey) {
+      recordModeMutatorBest(feverMutatorBestsMode(runDifficulty), comboKey, finalScore);
+    } else if (runDifficulty === 'easy') {
+      recordScore('feverEasy', finalScore);
     } else if (usesLocalProgress()) {
-      recordScore('fever', useGameStore.getState().score);
+      recordScore('fever', finalScore);
     }
   }, [feverEnded]);
   useEffect(() => {
@@ -477,18 +526,26 @@ export default function App() {
 
       if (!state.feverRunActive || !timerState.running) return;
 
-      const msSinceLastHit = timerState.elapsedMs - state.lastHitElapsedMs;
+      const nowMs = Math.max(timerState.elapsedMs, getElapsedNow());
+      const msSinceLastHit = nowMs - state.lastHitElapsedMs;
 
       if (msSinceLastHit >= FEVER_INACTIVITY_MS) {
-        endFeverRun(timerState.elapsedMs);
-        stopTimer(false);
+        endFeverRun(nowMs);
+        stopTimer(false, nowMs);
         playFeverEnd();
         return;
       }
 
+      if (
+        state.feverOverdriveActive
+        && !isOverdriveActiveAt(state.feverOverdriveActive, state.feverOverdriveEndMs, nowMs)
+      ) {
+        feverExpireOverdrive();
+      }
+
       // Display only: the judge decides decay at the next hit; this just
-      // stops the HUD showing a multiplier that hit will not keep.
-      if (shouldDecay(msSinceLastHit) && state.currentMultiplier > 1) {
+      // stops the HUD showing a multiplier / heat that hit will not keep.
+      if (shouldDecay(msSinceLastHit) && (state.currentMultiplier > 1 || state.feverHeat > 0)) {
         feverResetMultiplier();
       }
     }, 250);
@@ -499,7 +556,7 @@ export default function App() {
         feverIntervalRef.current = null;
       }
     };
-  }, [feverRunActive, endFeverRun, stopTimer, feverResetMultiplier, playFeverEnd]);
+  }, [feverRunActive, endFeverRun, stopTimer, feverResetMultiplier, feverExpireOverdrive, playFeverEnd]);
 
   const fireConfetti = useCallback(() => {
     const colors = isFever
@@ -545,8 +602,14 @@ export default function App() {
       const difficulty = useSettingsStore.getState().feverDifficulty;
       feverBestCelebratedRef.current = false;
       setFeverHitFeedback(null);
+      setFeverShieldSaved(null);
+      if (shieldSavedTimeoutRef.current) {
+        clearTimeout(shieldSavedTimeoutRef.current);
+        shieldSavedTimeoutRef.current = null;
+      }
       resetFever();
       useRunStatsStore.getState().clear('fever');
+      useClassicMutatorsStore.getState().startRun('fever');
       resetTimerLoop();
       resetTimer();
       setTimeout(() => {
@@ -660,20 +723,58 @@ export default function App() {
 
     const prevFeverStreak = useGameStore.getState().feverHitStreak;
     const currentMs = getElapsedNow();
-    const result = feverPress(currentMs);
+    const mutatorsState = useClassicMutatorsStore.getState();
+    const activeRunMutators = mutatorsState.runMutators;
+    const targetCs = activeRunMutators?.marked && mutatorsState.targetCs !== null
+      ? mutatorsState.targetCs
+      : 0;
+    const result = feverPress(currentMs, { targetCs });
 
-    // A second press in the same :00 window is ignored: no hit, no miss.
+    // A second press in the same target window is ignored: no hit, no miss.
     if (result.outcome === 'ignored') return;
     useRunStatsStore.getState().record('fever', offsetEntry(result.offsetMs, result.outcome === 'hit'));
 
+    // Heat Shield absorbed a mistimed press during Overdrive: keep running at 3×.
+    if (result.outcome === 'shield-saved') {
+      setFeverHitFeedback(null);
+      setFeverShieldSaved((prev) => ({
+        n: (prev?.n || 0) + 1,
+        multiplier: result.multiplier,
+        motion: !prefersReducedMotion(),
+      }));
+      if (shieldSavedTimeoutRef.current) clearTimeout(shieldSavedTimeoutRef.current);
+      shieldSavedTimeoutRef.current = setTimeout(() => {
+        setFeverShieldSaved(null);
+        shieldSavedTimeoutRef.current = null;
+      }, 1400);
+      emitStageFx({ type: 'miss', channel: 'fever' });
+      if (playHeatShieldSave) {
+        playHeatShieldSave();
+      } else if (playShieldBreak) {
+        playShieldBreak();
+      }
+      return;
+    }
+
     if (result.outcome === 'miss') {
+      mutatorsState.recordMissTarget(targetCs);
       endFeverRun(currentMs);
       stopTimer(false, currentMs);
       playFeverEnd();
       return;
     }
 
-    const { isPerfect, multiplier: newMultiplier, oldMultiplier } = result;
+    if (activeRunMutators?.marked) {
+      mutatorsState.advanceTargetAfterHit(targetCs);
+    }
+
+    if (shieldSavedTimeoutRef.current) {
+      clearTimeout(shieldSavedTimeoutRef.current);
+      shieldSavedTimeoutRef.current = null;
+    }
+    setFeverShieldSaved(null);
+
+    const { isPerfect, multiplier: newMultiplier, oldMultiplier, overdriveStarted } = result;
     const nextFeverStreak = useGameStore.getState().feverHitStreak;
     const withMotion = !prefersReducedMotion();
     setFeverHitFeedback((prev) => ({
@@ -705,7 +806,13 @@ export default function App() {
       playFeverHit(nextFeverStreak);
     }
 
-    if (newMultiplier > oldMultiplier && newMultiplier !== oldMultiplier) {
+    if (overdriveStarted) {
+      if (playOverdriveStart) {
+        setTimeout(() => playOverdriveStart(), 120);
+      } else if (playMultiplierChime) {
+        setTimeout(() => playMultiplierChime(newMultiplier), 120);
+      }
+    } else if (newMultiplier > oldMultiplier && newMultiplier !== oldMultiplier) {
       const wholeOld = Math.floor(oldMultiplier);
       const wholeNew = Math.floor(newMultiplier);
       if (wholeNew > wholeOld || newMultiplier >= 5) {
@@ -734,7 +841,11 @@ export default function App() {
         emitStageFx({ type: 'celebrate', channel: 'fever', kind: 'perfect', value: result.perfectStreak });
       }
     }
-  }, [feverRunActive, feverPress, endFeverRun, stopTimer, playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd, fireConfetti]);
+  }, [
+    feverRunActive, feverPress, endFeverRun, stopTimer,
+    playFeverHit, playFeverPerfect, playMultiplierChime, playFeverEnd,
+    playOverdriveStart, playHeatShieldSave, playShieldBreak, fireConfetti,
+  ]);
 
   const handleChain = useCallback(() => {
     clearResult();
@@ -819,13 +930,19 @@ export default function App() {
     setTierSwell({ n: 0, tier: 0 });
     const chosenFeverDiff = useSettingsStore.getState().feverDifficulty;
     const isStreak = STREAK_MODES.includes(mode);
-    const wasMutated = isStreak && hasActiveMutators(useClassicMutatorsStore.getState().runMutators);
-    if (isStreak) {
+    const isMutMode = MUTATOR_MODES.includes(mode);
+    const wasMutated = isMutMode && hasActiveMutators(useClassicMutatorsStore.getState().runMutators);
+    if (isMutMode) {
       useClassicMutatorsStore.getState().clearRun();
     }
     if (isFever) {
       resetFever();
       setFeverHitFeedback(null);
+      setFeverShieldSaved(null);
+      if (shieldSavedTimeoutRef.current) {
+        clearTimeout(shieldSavedTimeoutRef.current);
+        shieldSavedTimeoutRef.current = null;
+      }
     }
     resetTimerLoop();
     resetTimer();
@@ -846,11 +963,20 @@ export default function App() {
           useGameStore.setState({ score: savedStreak(mode) });
         }
       }
-    } else if (isFever && chosenFeverDiff === 'easy') {
-      // Easy Fever best is always local (even when signed in).
-      setPersonalBest(getModeProgress('feverEasy').best);
+    } else if (isFever) {
+      const nextComboKey = getMutatorComboKey(useClassicMutatorsStore.getState().getSelected('fever'));
+      if (nextComboKey) {
+        const best = getModeMutatorBest(feverMutatorBestsMode(chosenFeverDiff), nextComboKey);
+        setPersonalBest(best);
+        setBestStreak(best);
+      } else if (chosenFeverDiff === 'easy') {
+        // Easy Fever best is always local (even when signed in).
+        setPersonalBest(getModeProgress('feverEasy').best);
+      } else if (usesLocalProgress()) {
+        // The finished run was saved when it ended; show it as the new Best.
+        setPersonalBest(getModeProgress(mode).best);
+      }
     } else if (usesLocalProgress()) {
-      // The finished run was saved when it ended; show it as the new Best.
       setPersonalBest(getModeProgress(mode).best);
     }
   }, [isFever, mode, cancelCountdown, resetFever, resetTimerLoop, resetTimer, resetGame, setPersonalBest, setBestStreak]);
@@ -864,12 +990,32 @@ export default function App() {
     if (usesLocalProgress()) useGameStore.setState({ score: savedStreak('weenie') });
   }, [resetGame]);
 
-  // Toggle a Classic / Weenie mutator between runs (idle or after a miss).
-  // When idle, swaps immediately between vanilla saved streak/PB and the
-  // chosen mutator combo's local best without touching vanilla progress.
+  // Toggle a Classic / Weenie / Fever mutator between runs (idle or after a run ends).
+  // When idle, swaps immediately between vanilla PB/streak and the chosen
+  // mutator combo's local best without touching vanilla progress.
   const handleMutatorToggle = useCallback((key) => {
-    if (!STREAK_MODES.includes(mode)) return;
+    if (!MUTATOR_MODES.includes(mode)) return;
     const currentPhase = useTimerStore.getState().phase;
+    if (mode === 'fever') {
+      const gState = useGameStore.getState();
+      if (gState.feverRunActive || currentPhase === 'running') return;
+      if (currentPhase === 'idle' && !gState.feverEnded && useClassicMutatorsStore.getState().runMutators) return;
+      const next = useClassicMutatorsStore.getState().toggleMutator(key, 'fever');
+      if (currentPhase === 'idle' && !gState.feverEnded) {
+        const diff = useSettingsStore.getState().feverDifficulty;
+        const comboKey = getMutatorComboKey(next);
+        if (comboKey) {
+          const best = getModeMutatorBest(feverMutatorBestsMode(diff), comboKey);
+          setPersonalBest(best);
+          setBestStreak(best);
+        } else if (diff === 'easy' || usesLocalProgress()) {
+          const saved = getModeProgress(progressKeyFor('fever', diff));
+          setPersonalBest(saved.best);
+          setBestStreak(saved.bestStreak);
+        }
+      }
+      return;
+    }
     if (currentPhase === 'running' || currentPhase === 'stopped-success' || countdown.active) return;
     if (currentPhase === 'idle' && useClassicMutatorsStore.getState().runMutators) return;
     const next = useClassicMutatorsStore.getState().toggleMutator(key, mode);
@@ -930,20 +1076,26 @@ export default function App() {
             <div
               className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full blur-3xl transition-all duration-500"
               style={{
-                background: `rgba(255, ${Math.floor(68 - feverBgIntensity * 68)}, 0, ${0.02 + feverBgIntensity * 0.06})`,
+                background: feverOverdriveActive
+                  ? 'rgba(251, 191, 36, 0.11)'
+                  : `rgba(255, ${Math.floor(68 - feverBgIntensity * 68)}, 0, ${0.02 + feverBgIntensity * 0.06})`,
               }}
             />
             <div
               className="absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full blur-3xl transition-all duration-500"
               style={{
-                background: `rgba(255, 0, ${Math.floor(68 + feverBgIntensity * 32)}, ${0.02 + feverBgIntensity * 0.04})`,
+                background: feverOverdriveActive
+                  ? 'rgba(245, 158, 11, 0.09)'
+                  : `rgba(255, 0, ${Math.floor(68 + feverBgIntensity * 32)}, ${0.02 + feverBgIntensity * 0.04})`,
               }}
             />
             {showScreenPulse && (
               <div
                 className="absolute inset-0 animate-screen-pulse"
                 style={{
-                  background: `radial-gradient(ellipse at center, rgba(255, 34, 0, ${0.03 + feverBgIntensity * 0.05}) 0%, transparent 70%)`,
+                  background: feverOverdriveActive
+                    ? 'radial-gradient(ellipse at center, rgba(251, 191, 36, 0.09) 0%, transparent 70%)'
+                    : `radial-gradient(ellipse at center, rgba(255, 34, 0, ${0.03 + feverBgIntensity * 0.05}) 0%, transparent 70%)`,
                 }}
               />
             )}
@@ -980,7 +1132,7 @@ export default function App() {
           </div>
         </motion.header>
 
-        <ModeSwitcher />
+        <ModeSwitcher resetTimerLoop={resetTimerLoop} />
 
         {isJourney ? (
           <div className="flex flex-col gap-6">
@@ -996,24 +1148,43 @@ export default function App() {
             <div className="flex flex-col items-center">
               <motion.div
                 data-flow-tier={activeFlowTier}
+                data-overdrive={isFever && feverRunActive && feverOverdriveActive ? 'true' : 'false'}
                 className={`relative w-full border rounded-3xl p-6 sm:p-10 backdrop-blur-sm transition-all duration-500 ${
                   isFever
                     ? feverRunActive
-                      ? 'bg-red-950/20 border-red-500/20 overflow-hidden'
+                      ? feverOverdriveActive
+                        ? 'bg-amber-950/25 border-amber-400/50 overflow-hidden'
+                        : 'bg-red-950/20 border-red-500/20 overflow-hidden'
                       : 'bg-red-950/10 border-red-500/10 overflow-hidden'
                     : isWeenie
                       ? 'bg-amber-900/10 border-amber-400/10'
                       : 'bg-dark-800/30 border-gray-800/50'
                 }`}
                 style={
-                  isFever && feverRunActive && currentMultiplier >= 3
-                    ? { animation: 'fire-glow 1s ease-in-out infinite' }
+                  isFever && feverRunActive && !prefersReducedMotion()
+                    ? feverOverdriveActive
+                      ? { animation: 'overdrive-glow 0.9s ease-in-out infinite' }
+                      : currentMultiplier >= 3
+                        ? { animation: 'fire-glow 1s ease-in-out infinite' }
+                        : {}
                     : {}
                 }
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.5 }}
               >
+                {isFever && feverShieldSaved && feverShieldSaved.motion && (
+                  <div
+                    key={feverShieldSaved.n}
+                    aria-hidden="true"
+                    data-testid="fever-shield-flash"
+                    className="pointer-events-none absolute inset-0 rounded-3xl z-20"
+                    style={{
+                      background: 'radial-gradient(ellipse at center, rgba(251, 191, 36, 0.28) 0%, rgba(56, 189, 248, 0.14) 55%, transparent 80%)',
+                      animation: 'journey-flash 0.7s ease-out forwards',
+                    }}
+                  />
+                )}
                 {tierSwell.n > 0 && (
                   <div
                     key={tierSwell.n}
@@ -1063,9 +1234,24 @@ export default function App() {
                     <Timer />
                   </div>
                   <GameMessage countingDown={countdown.active} />
-                  {isFever
-                    ? <HitTierLabel feedback={feverRunActive ? feverHitFeedback : null} />
-                    : <PressOffsetReadout />}
+                  {isFever ? (
+                    feverRunActive && feverShieldSaved ? (
+                      <div className="h-7 mt-1 flex items-center justify-center">
+                        <span
+                          role="status"
+                          data-testid="fever-shield-saved"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-amber-300/60 bg-amber-400/15 text-amber-200 font-display text-xs uppercase tracking-wider shadow-[0_0_12px_rgba(251,191,36,0.35)]"
+                        >
+                          <Shield size={12} aria-hidden="true" />
+                          <span>SHIELD SAVED! → {feverShieldSaved.multiplier.toFixed(1)}×</span>
+                        </span>
+                      </div>
+                    ) : (
+                      <HitTierLabel feedback={feverRunActive ? feverHitFeedback : null} />
+                    )
+                  ) : (
+                    <PressOffsetReadout />
+                  )}
 
                   <AnimatePresence>
                     {rateLimitMsg && (
@@ -1089,7 +1275,7 @@ export default function App() {
                     onFeverHit={handleFeverHit}
                     countdownMs={countdown.remainingMs}
                   />
-                  {isStreakMode && (
+                  {isMutatorMode && (
                     <ClassicMutators
                       mode={mode}
                       locked={mutatorsLocked}

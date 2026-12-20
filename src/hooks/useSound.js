@@ -282,6 +282,20 @@ export default function useSound() {
     setTimeout(() => playToneImmediate(200, 0.3, 'triangle', 0.06), 100);
   }, [playToneImmediate]);
 
+  // Fever 2.0 Overdrive activation: bright harmonic chord bloom.
+  const playOverdriveStart = useCallback(() => {
+    playMilestoneChord('newBest', 10);
+  }, [playMilestoneChord]);
+
+  // Fever 2.0 Heat Shield save: resonant harmonic cushion + soft shield absorb chime.
+  const playHeatShieldSave = useCallback(() => {
+    playVoices([
+      { frequency: 587.33, type: 'triangle', gain: 0.11, attack: 0.006, duration: 0.14, delay: 0 },
+      { frequency: 440, type: 'sine', gain: 0.1, attack: 0.008, duration: 0.22, delay: 0.05 },
+      { frequency: 392, type: 'sine', gain: 0.09, attack: 0.01, duration: 0.28, delay: 0.11 },
+    ]);
+  }, [playVoices]);
+
   // Journey hit: warm pentatonic voices per tier; PERFECT climbs the scale
   // and blooms into a harmonic chord swell on chains / milestones.
   const playHitTier = useCallback((tier, perfectStreak = 0) => {
@@ -359,6 +373,8 @@ export default function useSound() {
     playBossDefeat,
     playPowerUp,
     playShieldBreak,
+    playOverdriveStart,
+    playHeatShieldSave,
     playBeatPulse,
     playMilestoneChord,
   };
