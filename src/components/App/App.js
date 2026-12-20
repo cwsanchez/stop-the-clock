@@ -48,7 +48,6 @@ import { shouldDecay } from '../../game/judge';
 import {
   formatTargetCs,
   getActiveMutatorLabels,
-  getClockSpeedScale,
   getMutatorComboKey,
   hasActiveMutators,
 } from '../../game/classicMutators';
@@ -547,25 +546,23 @@ export default function App() {
       }, 50);
     } else if (isClassic) {
       clearResult();
-      const { runMutators } = useClassicMutatorsStore.getState().startRun('classic');
-      startTimer(getClockSpeedScale(runMutators));
+      useClassicMutatorsStore.getState().startRun('classic');
+      startTimer();
     } else {
       clearResult();
-      const { runMutators } = useClassicMutatorsStore.getState().startRun('weenie');
-      const speedScale = getClockSpeedScale(runMutators);
+      useClassicMutatorsStore.getState().startRun('weenie');
       const gapMs = isWeenie ? useSettingsStore.getState().weenieStartGapMs : 0;
       // Presses during the countdown do nothing: there is no Stop button (or
       // primary action) until the clock is running.
-      if (gapMs > 0) startCountdown(gapMs, () => startTimer(speedScale));
-      else startTimer(speedScale);
+      if (gapMs > 0) startCountdown(gapMs, startTimer);
+      else startTimer();
     }
   }, [isClassic, isFever, isWeenie, startCountdown, clearResult, startTimer, resetFever, resetTimerLoop, resetTimer, startFeverRun]);
 
   const handleStop = useCallback(() => {
     if (!useTimerStore.getState().running) return;
     // Judge the exact moment of input, not the last painted frame, and
-    // freeze the display on that same value. When Overclock is active,
-    // getElapsedNow() already returns the 1.25x-scaled clock time.
+    // freeze the display on that same value.
     const judgedMs = getElapsedNow();
     const isStreak = STREAK_MODES.includes(mode);
     const mutatorsState = isStreak ? useClassicMutatorsStore.getState() : null;
@@ -718,11 +715,8 @@ export default function App() {
     clearResult();
     resetTimerLoop();
     resetTimer();
-    const speedScale = STREAK_MODES.includes(mode)
-      ? getClockSpeedScale(useClassicMutatorsStore.getState().runMutators)
-      : 1;
-    setTimeout(() => startTimer(speedScale), 50);
-  }, [mode, clearResult, resetTimerLoop, resetTimer, startTimer]);
+    setTimeout(() => startTimer(), 50);
+  }, [clearResult, resetTimerLoop, resetTimer, startTimer]);
 
   const handleSubmit = useCallback(() => {
     if (!user || score === 0) return;

@@ -16,10 +16,10 @@ test('Classic: streak, emoji grid and accuracy line', () => {
 
 test('Weenie Extra easy, Weenie mutators, Fever Easy, and Journey difficulty are named', () => {
   expect(modeLabel('weenie', { extraEasy: true })).toBe('Weenie Hut Jr (Extra easy)');
-  expect(modeLabel('weenie', { mutators: ['Marked Target', 'Overclock'] }))
-    .toBe('Weenie Hut Jr (Marked Target + Overclock)');
-  expect(modeLabel('weenie', { extraEasy: true, mutators: ['Echo'] }))
-    .toBe('Weenie Hut Jr (Extra easy, Echo)');
+  expect(modeLabel('weenie', { mutators: ['Marked Target', 'Blind Finish'] }))
+    .toBe('Weenie Hut Jr (Marked Target + Blind Finish)');
+  expect(modeLabel('weenie', { extraEasy: true, mutators: ['Blind Finish'] }))
+    .toBe('Weenie Hut Jr (Extra easy, Blind Finish)');
   expect(modeLabel('weenie')).toBe('Weenie Hut Jr');
   expect(modeLabel('classic', { extraEasy: true })).toBe('Classic');
   expect(modeLabel('fever', { difficulty: 'easy' })).toBe('Fever (Easy)');

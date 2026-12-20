@@ -1,7 +1,6 @@
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import {
   MARKED_TARGET_POOL,
-  ECHO_GHOST_OPACITY,
   formatTargetCs,
 } from '../../game/classicMutators';
 import {
@@ -59,7 +58,6 @@ beforeEach(() => {
   jest.spyOn(performance, 'now').mockImplementation(() => now);
   timerClock.startTime = null;
   timerClock.baseElapsed = 0;
-  timerClock.speedScale = 1;
   useTimerStore.getState().resetTimer();
   useClassicMutatorsStore.getState().hydrateFromStorage();
   useRunStatsStore.getState().clearAll();
@@ -91,31 +89,34 @@ function chainAndStop(realMs) {
 }
 
 describe('Classic Mutators toggles, persistence, and locking', () => {
-  test('defaults all off, shown in Classic and Weenie Hut Jr, hidden in Fever/Journey, persisted under stc:v1:classicMutators', () => {
+  test('renders exactly two pills (Marked Target, Blind Finish) in Classic and Weenie, hidden in Fever/Journey, persisted under stc:v1:classicMutators', () => {
     const { unmount } = render(<App />);
 
-    const marked = screen.getByTestId('mutator-marked');
-    const overclock = screen.getByTestId('mutator-overclock');
-    const echo = screen.getByTestId('mutator-echo');
+    const mutatorsEl = screen.getByTestId('classic-mutators');
+    expect(within(mutatorsEl).getAllByRole('button')).toHaveLength(2);
 
+    const marked = screen.getByTestId('mutator-marked');
+    const blind = screen.getByTestId('mutator-blind');
+    expect(marked).toHaveTextContent('Marked Target');
+    expect(blind).toHaveTextContent('Blind Finish');
     expect(marked).toHaveAttribute('aria-pressed', 'false');
-    expect(overclock).toHaveAttribute('aria-pressed', 'false');
-    expect(echo).toHaveAttribute('aria-pressed', 'false');
+    expect(blind).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(marked);
-    fireEvent.click(overclock);
+    fireEvent.click(blind);
     expect(marked).toHaveAttribute('aria-pressed', 'true');
-    expect(overclock).toHaveAttribute('aria-pressed', 'true');
+    expect(blind).toHaveAttribute('aria-pressed', 'true');
     expect(JSON.parse(localStorage.getItem(CLASSIC_MUTATORS_KEY))).toEqual({
       marked: true,
-      overclock: true,
-      echo: false,
+      blind: true,
     });
 
-    // Visible in Weenie Hut Jr (with its own separate default-off selection)
+    // Visible in Weenie Hut Jr (exactly 2 pills, separate default-off selection)
     fireEvent.click(modeTab('Weenie Hut Jr'));
-    expect(screen.getByTestId('classic-mutators')).toBeInTheDocument();
+    const weenieMutators = screen.getByTestId('classic-mutators');
+    expect(within(weenieMutators).getAllByRole('button')).toHaveLength(2);
     expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'false');
 
     // Hidden in Fever and Journey
     ['Fever', 'Journey'].forEach((name) => {
@@ -129,31 +130,48 @@ describe('Classic Mutators toggles, persistence, and locking', () => {
     useClassicMutatorsStore.getState().hydrateFromStorage();
     render(<App />);
     expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('mutator-overclock')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('mutator-echo')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('toggles are locked during an active run and unlocked again after a miss', () => {
     render(<App />);
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
 
     // Locked while running
     expect(screen.getByTestId('mutator-marked')).toBeDisabled();
-    expect(screen.getByTestId('mutator-overclock')).toBeDisabled();
-    expect(screen.getByTestId('mutator-echo')).toBeDisabled();
-    expect(screen.getByTestId('mutator-overclock')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('mutator-blind')).toBeDisabled();
+    expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'true');
 
-    // Hit at 800ms real (= 1000ms clock): still locked mid-streak (stopped-success)
-    now += 800;
+    // Hit at 1000ms (:00): still locked mid-streak (stopped-success)
+    now += 1000;
     fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
     expect(useTimerStore.getState().phase).toBe('stopped-success');
-    expect(screen.getByTestId('mutator-overclock')).toBeDisabled();
+    expect(screen.getByTestId('mutator-blind')).toBeDisabled();
 
     // Miss on next chain: unlocked again after run ends
     chainAndStop(500);
     expect(useTimerStore.getState().phase).toBe('stopped-fail');
-    expect(screen.getByTestId('mutator-overclock')).not.toBeDisabled();
+    expect(screen.getByTestId('mutator-blind')).not.toBeDisabled();
+  });
+
+  test('ignores stale removed mutator keys in localStorage without crashing while keeping marked', () => {
+    localStorage.setItem(CLASSIC_MUTATORS_KEY, JSON.stringify({
+      marked: true,
+      overclock: true,
+      echo: true,
+    }));
+    localStorage.setItem(CLASSIC_MUTATOR_BESTS_KEY, JSON.stringify({
+      version: 1,
+      combos: { marked: 6, overclock: 9, 'marked+echo': 4 },
+    }));
+    useClassicMutatorsStore.getState().hydrateFromStorage();
+
+    render(<App />);
+    expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('score-best-label')).toHaveTextContent('Mutator Best');
+    expect(screen.getByTestId('score-best-value')).toHaveTextContent('6');
   });
 });
 
@@ -201,83 +219,97 @@ describe('Marked Target mutator', () => {
   });
 });
 
-describe('Overclock mutator', () => {
-  test('real elapsed 800ms maps to 1000ms (:00) and scores; 1000ms maps to 1250ms (:25) and misses', () => {
+describe('Blind Finish mutator', () => {
+  test('hides only centiseconds from :65–:99 for target :00, keeps min/sec visible, and snaps back on Stop', () => {
     render(<App />);
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
-
-    // 800ms real * 1.25 = 1000ms clock (:00) -> hit, frozen display matches judged value
-    startAndStop(800);
-    expect(useTimerStore.getState().phase).toBe('stopped-success');
-    expect(useTimerStore.getState().elapsedMs).toBe(1000);
-    expect(screen.getByTestId('timer-centiseconds')).toHaveTextContent('00');
-    expect(useGameStore.getState().score).toBe(1);
-
-    // Chaining preserves 1.25x speed
-    chainAndStop(800);
-    expect(useTimerStore.getState().phase).toBe('stopped-success');
-    expect(useTimerStore.getState().elapsedMs).toBe(1000);
-    expect(useGameStore.getState().score).toBe(2);
-
-    // 1000ms real (would score at 1x) * 1.25 = 1250ms (:25) -> miss
-    chainAndStop(1000);
-    expect(useTimerStore.getState().phase).toBe('stopped-fail');
-    expect(useTimerStore.getState().elapsedMs).toBe(1250);
-    expect(screen.getByTestId('timer-centiseconds')).toHaveTextContent('25');
-    expect(screen.getByTestId('press-offset')).toHaveTextContent('Late by 0.25s');
-
-    // Reset restores normal timer scale and other modes are unaffected
-    fireEvent.click(screen.getByRole('button', { name: /reset/i }));
-    expect(timerClock.speedScale).toBe(1);
-    fireEvent.click(modeTab('Weenie Hut Jr'));
-    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
-    advance(400);
-    now += 1000;
-    fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
-    expect(useTimerStore.getState().elapsedMs).toBe(1000);
-  });
-});
-
-describe('Echo mutator', () => {
-  test('dims digits mid-second while running, keeps them visible when stopped, and keeps target badge visible', () => {
-    render(<App />);
-    fireEvent.click(screen.getByTestId('mutator-echo'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
 
-    // Mid-second (:50): dimmed
-    act(() => { useTimerStore.getState().setElapsedMs(1500); });
-    const digits = screen.getByTestId('timer-digits');
-    expect(digits).toHaveAttribute('data-echo-hidden', 'true');
-    expect(digits.style.opacity).toBe(String(ECHO_GHOST_OPACITY));
-
-    // Near :00 (:90): visible again
-    act(() => { useTimerStore.getState().setElapsedMs(1900); });
-    expect(screen.getByTestId('timer-digits')).toHaveAttribute('data-echo-hidden', 'false');
+    // :64 -> visible
+    act(() => { useTimerStore.getState().setElapsedMs(1640); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+    expect(screen.getByTestId('timer-centiseconds-col').style.opacity).toBe('');
     expect(screen.getByTestId('timer-digits').style.opacity).toBe('');
 
-    // Stopping inside the Echo window makes digits visible immediately
-    now += 1500;
+    // :65 and :99 -> ONLY centiseconds column is opacity 0; minutes & seconds stay visible
+    act(() => { useTimerStore.getState().setElapsedMs(1650); });
+    const csCol = screen.getByTestId('timer-centiseconds-col');
+    expect(csCol).toHaveAttribute('data-blind-hidden', 'true');
+    expect(csCol.style.opacity).toBe('0');
+    expect(screen.getByTestId('timer-digits').style.opacity).toBe('');
+
+    act(() => { useTimerStore.getState().setElapsedMs(1990); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'true');
+    expect(screen.getByTestId('timer-centiseconds-col').style.opacity).toBe('0');
+
+    // :00 -> visible again
+    act(() => { useTimerStore.getState().setElapsedMs(2000); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+    expect(screen.getByTestId('timer-centiseconds-col').style.opacity).toBe('');
+
+    // Stopping inside the hidden window (:80) immediately snaps centiseconds back to visible
+    act(() => { useTimerStore.getState().setElapsedMs(1800); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'true');
+    now += 1800;
     fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
     expect(useTimerStore.getState().phase).toBe('stopped-fail');
-    expect(screen.getByTestId('timer-digits')).toHaveAttribute('data-echo-hidden', 'false');
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+    expect(screen.getByTestId('timer-centiseconds-col').style.opacity).toBe('');
   });
 
-  test('combined with Marked Target, dims only :10–:18 and keeps the TARGET badge visible', () => {
+  test('combined with Marked Target :25, respects 200ms start/chain grace, wraps :90–:99/:00–:24, and keeps TARGET badge visible', () => {
+    // Math.random() = 0 picks index 0 -> :25 on first run, then :33 on chain
+    jest.spyOn(Math, 'random').mockReturnValue(0);
     render(<App />);
     fireEvent.click(screen.getByTestId('mutator-marked'));
-    fireEvent.click(screen.getByTestId('mutator-echo'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
 
-    act(() => { useTimerStore.getState().setElapsedMs(1150); }); // :15 -> dimmed
-    expect(screen.getByTestId('timer-digits')).toHaveAttribute('data-echo-hidden', 'true');
-    // Target badge is outside timer-digits so it stays fully visible
+    expect(useClassicMutatorsStore.getState().targetCs).toBe(25);
     const badge = screen.getByTestId('marked-target-badge');
-    expect(badge).toBeInTheDocument();
-    expect(screen.getByTestId('timer-digits')).not.toContainElement(badge);
+    expect(badge).toHaveTextContent('TARGET :25');
+    expect(screen.getByTestId('timer-centiseconds-col')).not.toContainElement(badge);
 
-    // Visible again before the earliest target (:25)
+    // First 200 ms grace: visible even though :00–:19 is within 35 cs of :25
+    act(() => { useTimerStore.getState().setElapsedMs(0); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+    act(() => { useTimerStore.getState().setElapsedMs(199); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+
+    // Past 200 ms (:20, :24): hidden
+    act(() => { useTimerStore.getState().setElapsedMs(200); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'true');
+    expect(screen.getByTestId('timer-centiseconds-col').style.opacity).toBe('0');
+
+    // :25 and :89: visible
+    act(() => { useTimerStore.getState().setElapsedMs(250); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+    act(() => { useTimerStore.getState().setElapsedMs(890); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+
+    // Wrap across :00 -> :90, :99, 1.00 (:00), 1.24 (:24) hidden; 1.25 (:25) visible
+    [900, 990, 1000, 1240].forEach((ms) => {
+      act(() => { useTimerStore.getState().setElapsedMs(ms); });
+      expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'true');
+    });
     act(() => { useTimerStore.getState().setElapsedMs(1250); });
-    expect(screen.getByTestId('timer-digits')).toHaveAttribute('data-echo-hidden', 'false');
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+
+    // Score a hit on :25 and Chain -> new target :33, elapsedMs resets to 0 so 200ms grace applies again
+    now += 1250;
+    fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
+    expect(useTimerStore.getState().phase).toBe('stopped-success');
+    expect(useClassicMutatorsStore.getState().targetCs).toBe(33);
+    expect(JSON.parse(localStorage.getItem(CLASSIC_MUTATOR_BESTS_KEY)).combos['marked+blind']).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /chain/i }));
+    advance(50);
+    // At 100 ms (:10, within 35 cs of :33), 200 ms grace keeps centiseconds visible
+    act(() => { useTimerStore.getState().setElapsedMs(100); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+    // At 200 ms (:20, within 35 cs of :33), now hidden
+    act(() => { useTimerStore.getState().setElapsedMs(200); });
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'true');
   });
 });
 
@@ -294,24 +326,28 @@ describe('Personal best, saved streak isolation, and unranked Submit gating', ()
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('5');
     expect(useGameStore.getState().score).toBe(3);
 
-    // Turn on Overclock + Echo -> switches to Mutator Best (0) and fresh streak (0)
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
-    fireEvent.click(screen.getByTestId('mutator-echo'));
+    // Turn on Marked Target + Blind Finish -> switches to Mutator Best (0) and fresh streak (0)
+    fireEvent.click(screen.getByTestId('mutator-marked'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     expect(screen.getByTestId('score-best-label')).toHaveTextContent('Mutator Best');
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('0');
     expect(useGameStore.getState().score).toBe(0);
 
-    // Score a streak of 2 in Overclock + Echo, then miss
-    startAndStop(800); // 1000ms -> hit 1
-    chainAndStop(800); // 1000ms -> hit 2
-    chainAndStop(500); // 625ms -> miss
+    // Score a streak of 2 in Marked Target + Blind Finish, then miss
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    const t1 = useClassicMutatorsStore.getState().targetCs;
+    now += 1000 + t1 * 10;
+    fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
+    const t2 = useClassicMutatorsStore.getState().targetCs;
+    chainAndStop(1000 + t2 * 10);
+    chainAndStop(1000); // :00 always misses Marked Target
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('2');
-    expect(JSON.parse(localStorage.getItem(CLASSIC_MUTATOR_BESTS_KEY)).combos['overclock+echo']).toBe(2);
+    expect(JSON.parse(localStorage.getItem(CLASSIC_MUTATOR_BESTS_KEY)).combos['marked+blind']).toBe(2);
 
     // RunSummary lists both active mutators
     const summary = screen.getByTestId('run-summary');
-    expect(within(summary).getByTestId('run-summary-mutators')).toHaveTextContent('Overclock');
-    expect(within(summary).getByTestId('run-summary-mutators')).toHaveTextContent('Echo');
+    expect(within(summary).getByTestId('run-summary-mutators')).toHaveTextContent('Marked Target');
+    expect(within(summary).getByTestId('run-summary-mutators')).toHaveTextContent('Blind Finish');
 
     // Vanilla Classic progress is completely untouched even after Reset
     fireEvent.click(screen.getByRole('button', { name: /reset/i }));
@@ -322,8 +358,8 @@ describe('Personal best, saved streak isolation, and unranked Submit gating', ()
     });
 
     // Turning mutators back OFF restores vanilla Classic PB (5) and guest streak (3)
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
-    fireEvent.click(screen.getByTestId('mutator-echo'));
+    fireEvent.click(screen.getByTestId('mutator-marked'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     expect(screen.getByTestId('score-best-label')).toHaveTextContent(/^Best$/);
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('5');
     expect(useGameStore.getState().score).toBe(3);
@@ -333,15 +369,15 @@ describe('Personal best, saved streak isolation, and unranked Submit gating', ()
     useAuthStore.setState({ user: { id: 'u1' } });
     render(<App />);
     await act(async () => { await Promise.resolve(); });
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
 
-    startAndStop(800); // hit 1
+    startAndStop(1000); // hit 1
     expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument();
     expect(screen.getByTestId('mutator-unranked-note')).toHaveTextContent("Mutator runs aren't ranked");
 
-    // Even if user toggles Overclock off on stopped-fail, finished mutator run stays unranked
+    // Even if user toggles Blind Finish off on stopped-fail, finished mutator run stays unranked
     chainAndStop(500); // miss
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument();
     expect(screen.getByTestId('mutator-unranked-note')).toHaveTextContent("Mutator runs aren't ranked");
 
@@ -352,34 +388,11 @@ describe('Personal best, saved streak isolation, and unranked Submit gating', ()
     expect(screen.getByRole('button', { name: /submit/i })).toBeInTheDocument();
   });
 
-  test('all three mutators combine cleanly (Marked Target + Overclock + Echo)', () => {
-    render(<App />);
-    fireEvent.click(screen.getByTestId('mutator-marked'));
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
-    fireEvent.click(screen.getByTestId('mutator-echo'));
-
-    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
-    const target = useClassicMutatorsStore.getState().targetCs;
-    expect(MARKED_TARGET_POOL).toContain(target);
-
-    // Real elapsed required to hit clock time (1000 + target * 10) at 1.25x:
-    const desiredClockMs = 1000 + target * 10;
-    const realMs = desiredClockMs / 1.25;
-    now += realMs;
-    fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
-
-    expect(useTimerStore.getState().phase).toBe('stopped-success');
-    expect(useTimerStore.getState().elapsedMs).toBe(desiredClockMs);
-    expect(screen.getByTestId('press-offset')).toHaveTextContent('Perfect');
-    expect(JSON.parse(localStorage.getItem(CLASSIC_MUTATOR_BESTS_KEY)).combos['marked+overclock+echo']).toBe(1);
-  });
-
-  test('Classic rules panel describes the three mutators', () => {
+  test('Classic rules panel describes the two mutators', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'How Classic Works' }));
     const dialog = screen.getByRole('dialog', { name: 'How Classic Works' });
     expect(dialog).toHaveTextContent(/Marked Target/i);
-    expect(dialog).toHaveTextContent(/Overclock/i);
-    expect(dialog).toHaveTextContent(/Echo/i);
+    expect(dialog).toHaveTextContent(/Blind Finish/i);
   });
 });

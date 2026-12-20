@@ -1,11 +1,11 @@
-// Pure rules and helpers for Classic mode's optional mutators:
+// Pure rules and helpers for Classic & Weenie Hut Jr optional mutators:
 //   - Marked Target: aim for a random non-:00 centisecond target that changes
 //     after every hit (never repeating twice in a row).
-//   - Overclock: displayed and judged clock runs 1.25x faster.
-//   - Echo: clock digits ghost/dim during a mid-second window while running,
-//     reappearing before the target (and always visible when stopped).
+//   - Blind Finish: hides only the centiseconds column for the 35 cs
+//     immediately preceding the target while running (after a 200 ms start/chain
+//     grace period), snapping back immediately when stopped.
 //
-// All three are OFF by default and may be freely combined.
+// Both are OFF by default and may be freely combined.
 
 export const CLASSIC_MUTATORS = Object.freeze([
   {
@@ -15,16 +15,10 @@ export const CLASSIC_MUTATORS = Object.freeze([
     description: 'Aim for a rotating marked centisecond instead of :00',
   },
   {
-    key: 'overclock',
-    label: 'Overclock',
-    shortLabel: 'Overclock 1.25×',
-    description: 'Clock runs 1.25× faster',
-  },
-  {
-    key: 'echo',
-    label: 'Echo',
-    shortLabel: 'Echo',
-    description: 'Digits dim mid-second, then reappear before the target',
+    key: 'blind',
+    label: 'Blind Finish',
+    shortLabel: 'Blind Finish',
+    description: 'Centiseconds disappear for the final 35 cs before the target',
   },
 ]);
 
@@ -32,25 +26,19 @@ export const MUTATOR_KEYS = Object.freeze(CLASSIC_MUTATORS.map((m) => m.key));
 
 export const DEFAULT_CLASSIC_MUTATORS = Object.freeze({
   marked: false,
-  overclock: false,
-  echo: false,
+  blind: false,
 });
 
 // Readable, non-:00 centisecond targets for Marked Target.
 export const MARKED_TARGET_POOL = Object.freeze([25, 33, 50, 66, 75]);
 
-// Clock multiplier for Overclock (clock time = real elapsed * 1.25).
-export const OVERCLOCK_SPEED = 1.25;
+// Number of centiseconds immediately preceding the target during which
+// Blind Finish hides the centiseconds column.
+export const BLIND_FINISH_LEAD_CS = 35;
 
-// Ghost opacity when Echo dims the digits (layout stays identical).
-export const ECHO_GHOST_OPACITY = 0.12;
-
-// Displayed centisecond ranges (inclusive) where Echo dims the digits:
-//   - Standard (target :00): :35 through :80 — reappears 19 cs before :00.
-//   - With Marked Target (earliest target :25): :10 through :18 — reappears
-//     at :19, well before :25.
-export const ECHO_WINDOW_DEFAULT = Object.freeze({ startCs: 35, endCs: 80 });
-export const ECHO_WINDOW_MARKED = Object.freeze({ startCs: 10, endCs: 18 });
+// Keep centiseconds visible for the first 200 ms of each run / Chain segment
+// so the player always sees the clock start moving (even when target is :25).
+export const BLIND_FINISH_GRACE_MS = 200;
 
 export function normalizeMutators(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -58,18 +46,17 @@ export function normalizeMutators(raw) {
   }
   return {
     marked: raw.marked === true,
-    overclock: raw.overclock === true,
-    echo: raw.echo === true,
+    blind: raw.blind === true,
   };
 }
 
 export function hasActiveMutators(mutators) {
   if (!mutators || typeof mutators !== 'object') return false;
-  return Boolean(mutators.marked || mutators.overclock || mutators.echo);
+  return Boolean(mutators.marked || mutators.blind);
 }
 
-// Canonical combo key in fixed order, e.g. 'marked+overclock', or '' when all
-// mutators are off (vanilla Classic).
+// Canonical combo key in fixed order, e.g. 'marked+blind', or '' when all
+// mutators are off (vanilla).
 export function getMutatorComboKey(mutators) {
   if (!mutators || typeof mutators !== 'object') return '';
   return MUTATOR_KEYS.filter((k) => mutators[k] === true).join('+');
@@ -97,23 +84,20 @@ export function formatTargetCs(cs) {
   return `:${String(n).padStart(2, '0')}`;
 }
 
-export function getClockSpeedScale(mutators) {
-  return mutators && mutators.overclock === true ? OVERCLOCK_SPEED : 1;
-}
-
-export function scaleClockMs(realElapsedMs, speedScale = 1) {
-  return realElapsedMs * speedScale;
-}
-
-export function getEchoWindow({ marked = false } = {}) {
-  return marked ? ECHO_WINDOW_MARKED : ECHO_WINDOW_DEFAULT;
-}
-
-// Pure Echo visibility phase based on the displayed clock time (so it stays
-// aligned with Overclock). Always visible when not running or when Echo is off.
-export function isEchoHidden(displayedElapsedMs, { echo = false, running = false, marked = false } = {}) {
-  if (!echo || !running) return false;
-  const cs = Math.floor(Math.max(0, Number(displayedElapsedMs) || 0) / 10) % 100;
-  const { startCs, endCs } = getEchoWindow({ marked });
-  return cs >= startCs && cs <= endCs;
+// Pure Blind Finish visibility check based on displayed elapsed time since the
+// current run/chain segment started. Always visible when Blind Finish is off,
+// when not running (snaps back on Stop), or during the initial 200 ms grace.
+// Otherwise hidden for the 35 cs immediately preceding `targetCs` modulo 100
+// (for target :00 -> :65–:99; for target :25 -> :90–:99 and :00–:24).
+export function isBlindFinishHidden(
+  displayedElapsedMs,
+  { blind = false, running = false, targetCs = 0 } = {},
+) {
+  if (!blind || !running) return false;
+  const elapsed = Math.max(0, Number(displayedElapsedMs) || 0);
+  if (elapsed < BLIND_FINISH_GRACE_MS) return false;
+  const cs = Math.floor(elapsed / 10) % 100;
+  const target = ((Math.floor(Number(targetCs) || 0) % 100) + 100) % 100;
+  const distToTarget = (target - cs + 100) % 100;
+  return distToTarget >= 1 && distToTarget <= BLIND_FINISH_LEAD_CS;
 }

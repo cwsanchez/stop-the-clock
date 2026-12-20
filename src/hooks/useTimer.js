@@ -39,7 +39,6 @@ export default function useTimer() {
   const reset = useCallback(() => {
     timerClock.startTime = null;
     timerClock.baseElapsed = 0;
-    timerClock.speedScale = 1;
     setElapsedMs(0);
   }, [setElapsedMs]);
 

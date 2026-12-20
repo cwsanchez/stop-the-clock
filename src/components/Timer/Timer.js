@@ -6,9 +6,8 @@ import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
 import { formatTime } from '../../utils/formatTime';
 import { prefersReducedMotion } from '../../utils/motion';
 import {
-  ECHO_GHOST_OPACITY,
   formatTargetCs,
-  isEchoHidden,
+  isBlindFinishHidden,
 } from '../../game/classicMutators';
 
 function TimerDigit({ value, label }) {
@@ -162,10 +161,11 @@ export default function Timer() {
   const showMarkedTarget = Boolean(
     isStreakMode && activeMutators?.marked && targetCs !== null,
   );
-  const echoHidden = isStreakMode && isEchoHidden(elapsedMs, {
-    echo: Boolean(activeMutators?.echo),
+  const blindTargetCs = activeMutators?.marked && targetCs !== null ? targetCs : 0;
+  const blindHidden = isStreakMode && isBlindFinishHidden(elapsedMs, {
+    blind: Boolean(activeMutators?.blind),
     running: phase === 'running',
-    marked: Boolean(activeMutators?.marked),
+    targetCs: blindTargetCs,
   });
 
   // Crisp, brief lock-in pop on a hit (Classic / Weenie stop-success, or Fever hit).
@@ -251,8 +251,6 @@ export default function Timer() {
       <div
         data-testid="timer-digits"
         data-lock-in={isLockInActive ? 'true' : 'false'}
-        data-echo-hidden={echoHidden ? 'true' : 'false'}
-        style={echoHidden ? { opacity: ECHO_GHOST_OPACITY } : undefined}
         className={`flex items-baseline justify-center font-display ${timerSizeClass} tracking-tight transition-colors duration-300 ${getTimerColor()} ${lockInClass}`}
       >
         <TimerDigit value={minutes} label="min" />
@@ -260,6 +258,9 @@ export default function Timer() {
         <TimerDigit value={seconds} label="sec" />
         <TimerSeparator colorClass={getSeparatorColor()} />
         <motion.div
+          data-testid="timer-centiseconds-col"
+          data-blind-hidden={blindHidden ? 'true' : 'false'}
+          style={blindHidden ? { opacity: 0 } : undefined}
           className="flex flex-col items-center"
           animate={
             phase === 'stopped-success'

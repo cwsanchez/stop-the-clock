@@ -1,18 +1,16 @@
 import {
+  CLASSIC_MUTATORS,
   DEFAULT_CLASSIC_MUTATORS,
   MARKED_TARGET_POOL,
-  OVERCLOCK_SPEED,
-  ECHO_WINDOW_DEFAULT,
-  ECHO_WINDOW_MARKED,
+  BLIND_FINISH_LEAD_CS,
+  BLIND_FINISH_GRACE_MS,
   normalizeMutators,
   hasActiveMutators,
   getMutatorComboKey,
   getActiveMutatorLabels,
   pickNextMarkedTarget,
   formatTargetCs,
-  getClockSpeedScale,
-  scaleClockMs,
-  isEchoHidden,
+  isBlindFinishHidden,
 } from './classicMutators';
 import {
   CLASSIC_MUTATORS_KEY,
@@ -23,6 +21,7 @@ import {
   saveClassicMutators,
   loadMutators,
   saveMutators,
+  loadModeMutatorBests,
   getMutatorBest,
   recordMutatorBest,
   getModeMutatorBest,
@@ -117,73 +116,73 @@ describe('Marked Target pure helpers', () => {
   });
 });
 
-describe('Overclock pure helpers', () => {
-  test('scales real elapsed time by 1.25x when enabled and 1x when disabled', () => {
-    expect(getClockSpeedScale(DEFAULT_CLASSIC_MUTATORS)).toBe(1);
-    expect(getClockSpeedScale({ overclock: true })).toBe(OVERCLOCK_SPEED);
-    expect(OVERCLOCK_SPEED).toBe(1.25);
-
-    // 800ms real -> 1000ms clock (:00) scores
-    const scaledHit = scaleClockMs(800, OVERCLOCK_SPEED);
-    expect(scaledHit).toBe(1000);
-    expect(isStopSuccess(scaledHit, 'classic')).toBe(true);
-
-    // 1000ms real (would score at 1x) -> 1250ms clock (:25) misses vanilla :00
-    const scaledMiss = scaleClockMs(1000, OVERCLOCK_SPEED);
-    expect(scaledMiss).toBe(1250);
-    expect(isStopSuccess(scaledMiss, 'classic')).toBe(false);
-  });
-});
-
-describe('Echo visibility phase (pure helper)', () => {
-  test('always visible when Echo is off or timer is not running', () => {
-    expect(isEchoHidden(1500, { echo: false, running: true })).toBe(false);
-    expect(isEchoHidden(1500, { echo: true, running: false })).toBe(false);
+describe('Blind Finish visibility (pure helper)', () => {
+  test('always visible when Blind Finish is off or timer is not running', () => {
+    expect(isBlindFinishHidden(1800, { blind: false, running: true })).toBe(false);
+    expect(isBlindFinishHidden(1800, { blind: true, running: false })).toBe(false);
   });
 
-  test('standard Echo dims across :35–:80 and reappears before :00', () => {
-    const { startCs, endCs } = ECHO_WINDOW_DEFAULT;
-    expect(startCs).toBe(35);
-    expect(endCs).toBe(80);
-
-    expect(isEchoHidden(1000, { echo: true, running: true })).toBe(false); // :00
-    expect(isEchoHidden(1340, { echo: true, running: true })).toBe(false); // :34
-    expect(isEchoHidden(1350, { echo: true, running: true })).toBe(true); // :35
-    expect(isEchoHidden(1550, { echo: true, running: true })).toBe(true); // :55
-    expect(isEchoHidden(1809, { echo: true, running: true })).toBe(true); // :80
-    expect(isEchoHidden(1810, { echo: true, running: true })).toBe(false); // :81
-    expect(isEchoHidden(1990, { echo: true, running: true })).toBe(false); // :99
+  test('target :00 (Marked Target OFF) hides :65–:99 and shows :00–:64', () => {
+    expect(BLIND_FINISH_LEAD_CS).toBe(35);
+    expect(isBlindFinishHidden(1000, { blind: true, running: true, targetCs: 0 })).toBe(false); // :00
+    expect(isBlindFinishHidden(1649, { blind: true, running: true, targetCs: 0 })).toBe(false); // :64
+    expect(isBlindFinishHidden(1650, { blind: true, running: true, targetCs: 0 })).toBe(true); // :65
+    expect(isBlindFinishHidden(1800, { blind: true, running: true, targetCs: 0 })).toBe(true); // :80
+    expect(isBlindFinishHidden(1999, { blind: true, running: true, targetCs: 0 })).toBe(true); // :99
+    expect(isBlindFinishHidden(2000, { blind: true, running: true, targetCs: 0 })).toBe(false); // :00
   });
 
-  test('Echo with Marked Target shifts/shrinks window so digits reappear well before earliest target', () => {
-    const earliestTarget = Math.min(...MARKED_TARGET_POOL);
-    expect(ECHO_WINDOW_MARKED.endCs).toBeLessThan(earliestTarget);
+  test('Marked Target ON hides the 35 cs immediately preceding target T mod 100 (including :25 wrap)', () => {
+    // T = 25 -> hidden :90–:99 and :00–:24; visible :25–:89
+    expect(isBlindFinishHidden(899, { blind: true, running: true, targetCs: 25 })).toBe(false); // :89
+    expect(isBlindFinishHidden(900, { blind: true, running: true, targetCs: 25 })).toBe(true); // :90
+    expect(isBlindFinishHidden(999, { blind: true, running: true, targetCs: 25 })).toBe(true); // :99
+    expect(isBlindFinishHidden(1000, { blind: true, running: true, targetCs: 25 })).toBe(true); // :00
+    expect(isBlindFinishHidden(1249, { blind: true, running: true, targetCs: 25 })).toBe(true); // :24
+    expect(isBlindFinishHidden(1250, { blind: true, running: true, targetCs: 25 })).toBe(false); // :25
 
-    expect(isEchoHidden(1050, { echo: true, running: true, marked: true })).toBe(false); // :05
-    expect(isEchoHidden(1100, { echo: true, running: true, marked: true })).toBe(true); // :10
-    expect(isEchoHidden(1180, { echo: true, running: true, marked: true })).toBe(true); // :18
-    expect(isEchoHidden(1190, { echo: true, running: true, marked: true })).toBe(false); // :19
-    expect(isEchoHidden(1000 + earliestTarget * 10, { echo: true, running: true, marked: true })).toBe(false);
+    // T = 33 -> hidden :98–:99 and :00–:32; visible :33–:97
+    expect(isBlindFinishHidden(979, { blind: true, running: true, targetCs: 33 })).toBe(false); // :97
+    expect(isBlindFinishHidden(980, { blind: true, running: true, targetCs: 33 })).toBe(true); // :98
+    expect(isBlindFinishHidden(1000, { blind: true, running: true, targetCs: 33 })).toBe(true); // :00
+    expect(isBlindFinishHidden(1329, { blind: true, running: true, targetCs: 33 })).toBe(true); // :32
+    expect(isBlindFinishHidden(1330, { blind: true, running: true, targetCs: 33 })).toBe(false); // :33
+
+    // T = 50 -> hidden :15–:49; visible :50–:14
+    expect(isBlindFinishHidden(1149, { blind: true, running: true, targetCs: 50 })).toBe(false); // :14
+    expect(isBlindFinishHidden(1150, { blind: true, running: true, targetCs: 50 })).toBe(true); // :15
+    expect(isBlindFinishHidden(1499, { blind: true, running: true, targetCs: 50 })).toBe(true); // :49
+    expect(isBlindFinishHidden(1500, { blind: true, running: true, targetCs: 50 })).toBe(false); // :50
+
+    // T = 75 -> hidden :40–:74; visible :75–:39
+    expect(isBlindFinishHidden(1399, { blind: true, running: true, targetCs: 75 })).toBe(false); // :39
+    expect(isBlindFinishHidden(1400, { blind: true, running: true, targetCs: 75 })).toBe(true); // :40
+    expect(isBlindFinishHidden(1749, { blind: true, running: true, targetCs: 75 })).toBe(true); // :74
+    expect(isBlindFinishHidden(1750, { blind: true, running: true, targetCs: 75 })).toBe(false); // :75
   });
 
-  test('uses displayed clock time so it aligns with Overclock scaling', () => {
-    // Real 400ms * 1.25 = 500ms displayed (:50 -> hidden in standard Echo)
-    expect(isEchoHidden(scaleClockMs(400, OVERCLOCK_SPEED), { echo: true, running: true })).toBe(true);
-    // Real 700ms * 1.25 = 875ms displayed (:87 -> visible before :00)
-    expect(isEchoHidden(scaleClockMs(700, OVERCLOCK_SPEED), { echo: true, running: true })).toBe(false);
+  test('elapsedMs < 200 grace keeps centiseconds visible at start even when T = 25', () => {
+    expect(BLIND_FINISH_GRACE_MS).toBe(200);
+    expect(isBlindFinishHidden(0, { blind: true, running: true, targetCs: 25 })).toBe(false);
+    expect(isBlindFinishHidden(100, { blind: true, running: true, targetCs: 25 })).toBe(false);
+    expect(isBlindFinishHidden(199, { blind: true, running: true, targetCs: 25 })).toBe(false);
+    // At 200 ms (:20), grace has elapsed and :20 is 5 cs before :25 -> hidden
+    expect(isBlindFinishHidden(200, { blind: true, running: true, targetCs: 25 })).toBe(true);
+    expect(isBlindFinishHidden(249, { blind: true, running: true, targetCs: 25 })).toBe(true);
+    expect(isBlindFinishHidden(250, { blind: true, running: true, targetCs: 25 })).toBe(false);
   });
 });
 
 describe('Mutator combo keys and localStorage persistence', () => {
-  test('canonical combo keys and labels stay deterministic regardless of field order', () => {
+  test('exactly two mutators exist and combo keys/labels stay deterministic', () => {
+    expect(CLASSIC_MUTATORS.map((m) => m.key)).toEqual(['marked', 'blind']);
     expect(hasActiveMutators(DEFAULT_CLASSIC_MUTATORS)).toBe(false);
     expect(getMutatorComboKey(DEFAULT_CLASSIC_MUTATORS)).toBe('');
-    expect(getMutatorComboKey({ echo: true, marked: true })).toBe('marked+echo');
-    expect(getMutatorComboKey({ overclock: true, marked: true })).toBe('marked+overclock');
-    expect(getMutatorComboKey({ marked: true, overclock: true, echo: true })).toBe('marked+overclock+echo');
-    expect(getActiveMutatorLabels({ marked: true, overclock: true, echo: false })).toEqual([
+    expect(getMutatorComboKey({ blind: true, marked: true })).toBe('marked+blind');
+    expect(getMutatorComboKey({ blind: true })).toBe('blind');
+    expect(getActiveMutatorLabels({ marked: true, blind: true })).toEqual([
       'Marked Target',
-      'Overclock',
+      'Blind Finish',
     ]);
   });
 
@@ -192,26 +191,64 @@ describe('Mutator combo keys and localStorage persistence', () => {
     expect(CLASSIC_MUTATORS_KEY).toBe('stc:v1:classicMutators');
     expect(loadClassicMutators(store)).toEqual(DEFAULT_CLASSIC_MUTATORS);
 
-    saveClassicMutators({ marked: true, overclock: true, echo: false }, store);
-    expect(loadClassicMutators(store)).toEqual({ marked: true, overclock: true, echo: false });
+    saveClassicMutators({ marked: true, blind: false }, store);
+    expect(loadClassicMutators(store)).toEqual({ marked: true, blind: false });
 
     const corrupt = memoryStorage({ [CLASSIC_MUTATORS_KEY]: '{not-json' });
     expect(loadClassicMutators(corrupt)).toEqual(DEFAULT_CLASSIC_MUTATORS);
     expect(normalizeMutators(null)).toEqual(DEFAULT_CLASSIC_MUTATORS);
   });
 
+  test('stale legacy keys in toggle and bests storage are ignored gracefully while preserving marked', () => {
+    const store = memoryStorage({
+      [CLASSIC_MUTATORS_KEY]: JSON.stringify({ marked: true, overclock: true, echo: true }),
+      [WEENIE_MUTATORS_KEY]: JSON.stringify({ marked: false, overclock: true, echo: true }),
+      [CLASSIC_MUTATOR_BESTS_KEY]: JSON.stringify({
+        version: 1,
+        combos: {
+          marked: 7,
+          overclock: 9,
+          echo: 3,
+          'marked+overclock': 4,
+          'marked+echo': 5,
+          'overclock+echo': 2,
+          'marked+overclock+echo': 1,
+        },
+      }),
+      [WEENIE_MUTATOR_BESTS_KEY]: JSON.stringify({
+        version: 1,
+        combos: {
+          marked: 11,
+          overclock: 8,
+          echo: 6,
+        },
+      }),
+    });
+
+    expect(loadMutators('classic', store)).toEqual({ marked: true, blind: false });
+    expect(loadMutators('weenie', store)).toEqual({ marked: false, blind: false });
+
+    expect(loadModeMutatorBests('classic', store)).toEqual({ version: 1, combos: { marked: 7 } });
+    expect(loadModeMutatorBests('weenie', store)).toEqual({ version: 1, combos: { marked: 11 } });
+    expect(getModeMutatorBest('classic', 'marked', store)).toBe(7);
+    expect(getModeMutatorBest('weenie', 'marked', store)).toBe(11);
+    expect(getModeMutatorBest('classic', 'overclock', store)).toBe(0);
+    expect(getModeMutatorBest('classic', 'echo', store)).toBe(0);
+    expect(getModeMutatorBest('classic', 'blind', store)).toBe(0);
+  });
+
   test('per-combo bests persist separately and never overwrite higher records', () => {
     const store = memoryStorage();
     expect(CLASSIC_MUTATOR_BESTS_KEY).toBe('stc:v1:classicMutatorBests');
-    expect(getMutatorBest('marked+overclock', store)).toBe(0);
+    expect(getMutatorBest('marked+blind', store)).toBe(0);
 
-    expect(recordMutatorBest('marked+overclock', 4, store)).toEqual({ best: 4, isNewBest: true });
-    expect(recordMutatorBest('marked+overclock', 2, store)).toEqual({ best: 4, isNewBest: false });
-    expect(recordMutatorBest('marked+overclock', 6, store)).toEqual({ best: 6, isNewBest: true });
-    expect(recordMutatorBest('echo', 3, store)).toEqual({ best: 3, isNewBest: true });
+    expect(recordMutatorBest('marked+blind', 4, store)).toEqual({ best: 4, isNewBest: true });
+    expect(recordMutatorBest('marked+blind', 2, store)).toEqual({ best: 4, isNewBest: false });
+    expect(recordMutatorBest('marked+blind', 6, store)).toEqual({ best: 6, isNewBest: true });
+    expect(recordMutatorBest('blind', 3, store)).toEqual({ best: 3, isNewBest: true });
 
-    expect(getMutatorBest('marked+overclock', store)).toBe(6);
-    expect(getMutatorBest('echo', store)).toBe(3);
+    expect(getMutatorBest('marked+blind', store)).toBe(6);
+    expect(getMutatorBest('blind', store)).toBe(3);
     expect(getMutatorBest('marked', store)).toBe(0);
     // Invalid / vanilla empty key ignored
     expect(recordMutatorBest('', 10, store)).toEqual({ best: 0, isNewBest: false });
@@ -235,9 +272,9 @@ describe('Mutator combo keys and localStorage persistence', () => {
     expect(getModeMutatorBest('weenie', 'marked', store)).toBe(12);
 
     // Toggles persist separately per mode
-    saveMutators('classic', { marked: true, overclock: false, echo: false }, store);
-    saveMutators('weenie', { marked: false, overclock: true, echo: true }, store);
-    expect(loadMutators('classic', store)).toEqual({ marked: true, overclock: false, echo: false });
-    expect(loadMutators('weenie', store)).toEqual({ marked: false, overclock: true, echo: true });
+    saveMutators('classic', { marked: true, blind: false }, store);
+    saveMutators('weenie', { marked: false, blind: true }, store);
+    expect(loadMutators('classic', store)).toEqual({ marked: true, blind: false });
+    expect(loadMutators('weenie', store)).toEqual({ marked: false, blind: true });
   });
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Target, Gauge, EyeOff, Lock } from 'lucide-react';
+import { Target, EyeOff, Lock } from 'lucide-react';
 import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
 import useSettingsStore from '../../stores/useSettingsStore';
 import { CLASSIC_MUTATORS, hasActiveMutators } from '../../game/classicMutators';
@@ -15,14 +15,7 @@ const MUTATOR_STYLE = {
     activeBorder: 'rgba(244, 114, 182, 0.65)',
     activeShadow: '0 0 12px rgba(244, 114, 182, 0.28)',
   },
-  overclock: {
-    icon: Gauge,
-    color: '#fb923c',
-    activeBg: 'rgba(251, 146, 60, 0.16)',
-    activeBorder: 'rgba(251, 146, 60, 0.65)',
-    activeShadow: '0 0 12px rgba(251, 146, 60, 0.28)',
-  },
-  echo: {
+  blind: {
     icon: EyeOff,
     color: '#a78bfa',
     activeBg: 'rgba(167, 139, 250, 0.16)',
@@ -31,7 +24,7 @@ const MUTATOR_STYLE = {
   },
 };
 
-// Compact row of three toggleable mutator pills (Classic & Weenie Hut Jr),
+// Compact row of two toggleable mutator pills (Classic & Weenie Hut Jr),
 // rendered below Controls so toggling never shifts the clock or action button.
 // Locked (disabled) during a countdown / active run / live streak while keeping
 // active mutators clearly highlighted and preserving exact layout height.

@@ -3,12 +3,7 @@ import { Flame, Baby } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import { STOP_TOLERANCE_CS, csToSeconds } from '../../utils/formatTime';
 import { START_GAP_MAX_MS } from '../../stores/useSettingsStore';
-import {
-  OVERCLOCK_SPEED,
-  ECHO_WINDOW_DEFAULT,
-  ECHO_WINDOW_MARKED,
-  formatTargetCs,
-} from '../../game/classicMutators';
+import { BLIND_FINISH_LEAD_CS } from '../../game/classicMutators';
 
 const THEMES = {
   classic: {
@@ -77,8 +72,7 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
       <RuleRow icon="🎛️" iconClass={theme.accent}>
         <strong className={theme.strong}>Mutators</strong> (combine freely between runs; unranked with separate combo bests):{' '}
         <strong className="text-pink-300">Marked Target</strong> (rotating target per hit{isWeenie ? ', using your Weenie window' : ''}),{' '}
-        <strong className="text-orange-300">Overclock</strong> ({OVERCLOCK_SPEED}× speed),{' '}
-        <strong className="text-violet-300">Echo</strong> (digits dim {formatTargetCs(ECHO_WINDOW_DEFAULT.startCs)}–{formatTargetCs(ECHO_WINDOW_DEFAULT.endCs)}, or {formatTargetCs(ECHO_WINDOW_MARKED.startCs)}–{formatTargetCs(ECHO_WINDOW_MARKED.endCs)} with Marked Target)
+        <strong className="text-violet-300">Blind Finish</strong> (centiseconds disappear for the final {BLIND_FINISH_LEAD_CS} cs before the target and snap back on Stop)
       </RuleRow>
       <RuleRow icon="⌨️" iconClass="text-gray-500" footer footerClass={theme.footer}>
         Space or Enter works as Start / Stop{isWeenie ? ' / Chain' : ''}

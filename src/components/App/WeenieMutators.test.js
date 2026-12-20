@@ -1,7 +1,6 @@
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import {
   MARKED_TARGET_POOL,
-  ECHO_GHOST_OPACITY,
   formatTargetCs,
 } from '../../game/classicMutators';
 import {
@@ -65,7 +64,6 @@ beforeEach(() => {
   jest.spyOn(performance, 'now').mockImplementation(() => now);
   timerClock.startTime = null;
   timerClock.baseElapsed = 0;
-  timerClock.speedScale = 1;
   useTimerStore.getState().resetTimer();
   useSettingsStore.setState({ muted: false, weenieExtraEasy: false, weenieStartGapMs: 0 });
   useClassicMutatorsStore.getState().hydrateFromStorage();
@@ -101,26 +99,26 @@ function chainAndStop(realMs) {
 }
 
 describe('Weenie Hut Jr mutator pills visibility, persistence, and locking', () => {
-  test('pills are visible in Weenie and Classic, hidden in Fever/Journey, and persisted per mode', () => {
+  test('renders exactly two pills in Weenie and Classic, hidden in Fever/Journey, and persisted per mode', () => {
     const { unmount } = render(<App />);
 
-    expect(screen.getByTestId('classic-mutators')).toBeInTheDocument();
+    const weenieMutators = screen.getByTestId('classic-mutators');
+    expect(within(weenieMutators).getAllByRole('button')).toHaveLength(2);
     expect(screen.getByTestId('weenie-options')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('mutator-marked'));
-    fireEvent.click(screen.getByTestId('mutator-echo'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     expect(JSON.parse(localStorage.getItem(WEENIE_MUTATORS_KEY))).toEqual({
       marked: true,
-      overclock: false,
-      echo: true,
+      blind: true,
     });
     expect(localStorage.getItem(CLASSIC_MUTATORS_KEY)).toBeNull();
 
-    // Classic has its own independent toggle state
+    // Classic has its own independent toggle state with exactly two pills
     fireEvent.click(modeTab('Classic'));
-    expect(screen.getByTestId('classic-mutators')).toBeInTheDocument();
+    expect(within(screen.getByTestId('classic-mutators')).getAllByRole('button')).toHaveLength(2);
     expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByTestId('mutator-echo')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'false');
 
     // Hidden in Fever and Journey
     ['Fever', 'Journey'].forEach((name) => {
@@ -134,46 +132,43 @@ describe('Weenie Hut Jr mutator pills visibility, persistence, and locking', () 
     useClassicMutatorsStore.getState().hydrateFromStorage();
     render(<App />);
     expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('mutator-overclock')).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByTestId('mutator-echo')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('respects Weenie countdown: locks toggles during countdown/run/streak and applies Overclock after countdown', () => {
+  test('respects Weenie countdown: locks toggles during countdown/run/streak and unlocks after miss', () => {
     useSettingsStore.setState({ weenieStartGapMs: 2000 });
     render(<App />);
 
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     fireEvent.click(screen.getByTestId('mutator-marked'));
     fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
 
-    // Countdown active: toggles are locked, TARGET badge already visible, digits not dimmed
+    // Countdown active: toggles are locked, TARGET badge already visible, centiseconds visible
     expect(screen.getByTestId('start-countdown')).toBeInTheDocument();
-    expect(screen.getByTestId('mutator-overclock')).toBeDisabled();
     expect(screen.getByTestId('mutator-marked')).toBeDisabled();
-    expect(screen.getByTestId('mutator-echo')).toBeDisabled();
+    expect(screen.getByTestId('mutator-blind')).toBeDisabled();
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
     const target = useClassicMutatorsStore.getState().targetCs;
     expect(MARKED_TARGET_POOL).toContain(target);
     expect(screen.getByTestId('marked-target-badge')).toHaveTextContent(`TARGET ${formatTargetCs(target)}`);
 
-    // Countdown finishes -> clock starts with 1.25x speed
+    // Countdown finishes -> clock starts
     advance(2000);
     expect(useTimerStore.getState().phase).toBe('running');
-    expect(timerClock.speedScale).toBe(1.25);
-    expect(screen.getByTestId('mutator-overclock')).toBeDisabled();
+    expect(screen.getByTestId('mutator-blind')).toBeDisabled();
 
-    // Stop on target + 2 cs (within Weenie ±5 cs) at 1.25x speed -> hit
+    // Stop on target + 2 cs (within Weenie ±5 cs) -> hit
     advance(SLOT_ARM_DELAY_MS);
-    const desiredClockMs = 1000 + (target + 2) * 10;
-    now += desiredClockMs / 1.25;
+    now += 1000 + (target + 2) * 10;
     fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
     expect(useTimerStore.getState().phase).toBe('stopped-success');
     expect(useGameStore.getState().score).toBe(1);
-    expect(screen.getByTestId('mutator-overclock')).toBeDisabled();
+    expect(screen.getByTestId('mutator-blind')).toBeDisabled();
 
-    // Miss on next chain (800ms * 1.25 = 1000ms = :00, always outside any Marked Target window) -> toggles unlock
-    chainAndStop(800);
+    // Miss on next chain (1000ms = :00, always outside any Marked Target window) -> toggles unlock
+    chainAndStop(1000);
     expect(useTimerStore.getState().phase).toBe('stopped-fail');
-    expect(screen.getByTestId('mutator-overclock')).not.toBeDisabled();
+    expect(screen.getByTestId('mutator-blind')).not.toBeDisabled();
   });
 
   test('cancelling a Weenie countdown via Reset clears the snapshotted mutator run and unlocks toggles', () => {
@@ -189,6 +184,25 @@ describe('Weenie Hut Jr mutator pills visibility, persistence, and locking', () 
     expect(screen.queryByTestId('marked-target-badge')).not.toBeInTheDocument();
     expect(screen.getByTestId('mutator-marked')).not.toBeDisabled();
     expect(screen.getByTestId('weenie-options')).toBeInTheDocument();
+  });
+
+  test('ignores stale removed mutator keys in Weenie localStorage without crashing while keeping marked', () => {
+    localStorage.setItem(WEENIE_MUTATORS_KEY, JSON.stringify({
+      marked: true,
+      overclock: true,
+      echo: true,
+    }));
+    localStorage.setItem(WEENIE_MUTATOR_BESTS_KEY, JSON.stringify({
+      version: 1,
+      combos: { marked: 8, overclock: 5, echo: 3 },
+    }));
+    useClassicMutatorsStore.getState().hydrateFromStorage();
+
+    render(<App />);
+    expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('mutator-blind')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('score-best-label')).toHaveTextContent('Mutator Best');
+    expect(screen.getByTestId('score-best-value')).toHaveTextContent('8');
   });
 });
 
@@ -251,49 +265,51 @@ describe('Marked Target in Weenie Hut Jr', () => {
   });
 });
 
-describe('Overclock and Echo in Weenie Hut Jr', () => {
-  test('Overclock runs 1.25x in Weenie including across Chain and applies Weenie ±5 cs window', () => {
+describe('Blind Finish in Weenie Hut Jr', () => {
+  test('hides only centiseconds from :65–:99 while running and snaps back immediately on Stop', () => {
     render(<App />);
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
-
-    // 832ms real * 1.25 = 1040ms (:04) -> HIT in Weenie (±5 cs)
-    startAndStop(832);
-    expect(useTimerStore.getState().phase).toBe('stopped-success');
-    expect(useTimerStore.getState().elapsedMs).toBe(1040);
-    expect(useGameStore.getState().score).toBe(1);
-
-    // Chain preserves 1.25x: 800ms real -> 1000ms (:00) -> HIT
-    chainAndStop(800);
-    expect(useTimerStore.getState().phase).toBe('stopped-success');
-    expect(useTimerStore.getState().elapsedMs).toBe(1000);
-    expect(useGameStore.getState().score).toBe(2);
-
-    // 848ms real * 1.25 = 1060ms (:06) -> MISS in Weenie (±5 cs)
-    chainAndStop(848);
-    expect(useTimerStore.getState().phase).toBe('stopped-fail');
-    expect(useTimerStore.getState().elapsedMs).toBe(1060);
-    expect(screen.getByTestId('press-offset')).toHaveTextContent('Late by 0.06s');
-  });
-
-  test('Echo dims digits mid-second in Weenie while running and reveals them on stop', () => {
-    render(<App />);
-    fireEvent.click(screen.getByTestId('mutator-echo'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
 
-    act(() => { useTimerStore.getState().setElapsedMs(1500); }); // :50 -> dimmed
-    const digits = screen.getByTestId('timer-digits');
-    expect(digits).toHaveAttribute('data-echo-hidden', 'true');
-    expect(digits.style.opacity).toBe(String(ECHO_GHOST_OPACITY));
+    act(() => { useTimerStore.getState().setElapsedMs(1640); }); // :64 -> visible
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
 
-    act(() => { useTimerStore.getState().setElapsedMs(1900); }); // :90 -> visible
-    expect(screen.getByTestId('timer-digits')).toHaveAttribute('data-echo-hidden', 'false');
+    act(() => { useTimerStore.getState().setElapsedMs(1650); }); // :65 -> hidden
+    const csCol = screen.getByTestId('timer-centiseconds-col');
+    expect(csCol).toHaveAttribute('data-blind-hidden', 'true');
+    expect(csCol.style.opacity).toBe('0');
+    expect(screen.getByTestId('timer-digits').style.opacity).toBe('');
 
-    // Stopping inside Echo window makes digits immediately visible
+    act(() => { useTimerStore.getState().setElapsedMs(1990); }); // :99 -> hidden
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'true');
+
+    // Stopping inside hidden window (:97, a hit in Weenie ±5 cs) reveals centiseconds immediately
     advance(SLOT_ARM_DELAY_MS);
-    now += 1500;
+    now += 1970;
     fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
-    expect(useTimerStore.getState().phase).toBe('stopped-fail');
-    expect(screen.getByTestId('timer-digits')).toHaveAttribute('data-echo-hidden', 'false');
+    expect(useTimerStore.getState().phase).toBe('stopped-success');
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+    expect(screen.getByTestId('timer-centiseconds-col').style.opacity).toBe('');
+  });
+
+  test('combined with Marked Target :25 in Weenie, honors 200ms grace and :90–:99/:00–:24 wrap', () => {
+    jest.spyOn(Math, 'random').mockReturnValue(0); // target :25
+    render(<App />);
+    fireEvent.click(screen.getByTestId('mutator-marked'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+
+    act(() => { useTimerStore.getState().setElapsedMs(100); }); // grace
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
+
+    act(() => { useTimerStore.getState().setElapsedMs(900); }); // :90 -> hidden
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'true');
+
+    act(() => { useTimerStore.getState().setElapsedMs(1100); }); // :10 -> hidden
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'true');
+
+    act(() => { useTimerStore.getState().setElapsedMs(1250); }); // :25 -> visible
+    expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
   });
 });
 
@@ -302,7 +318,7 @@ describe('Per-mode + combo best isolation and unranked Submit gating in Weenie H
     // Seed existing Classic mutator bests and vanilla Weenie progress
     localStorage.setItem(CLASSIC_MUTATOR_BESTS_KEY, JSON.stringify({
       version: 1,
-      combos: { overclock: 9 },
+      combos: { blind: 9 },
     }));
     localStorage.setItem(PROGRESS_KEY, JSON.stringify({
       version: 1,
@@ -315,21 +331,21 @@ describe('Per-mode + combo best isolation and unranked Submit gating in Weenie H
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('6');
     expect(useGameStore.getState().score).toBe(4);
 
-    // Enable Overclock in Weenie -> Mutator Best (0), fresh streak (0)
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
+    // Enable Blind Finish in Weenie -> Mutator Best (0), fresh streak (0)
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     expect(screen.getByTestId('score-best-label')).toHaveTextContent('Mutator Best');
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('0');
     expect(useGameStore.getState().score).toBe(0);
 
-    // Score a streak of 2 in Weenie Overclock, then miss
-    startAndStop(800);
-    chainAndStop(800);
-    chainAndStop(400);
+    // Score a streak of 2 in Weenie Blind Finish, then miss
+    startAndStop(1000);
+    chainAndStop(1040); // :04 hits in Weenie (±5 cs)
+    chainAndStop(500);
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('2');
-    expect(JSON.parse(localStorage.getItem(WEENIE_MUTATOR_BESTS_KEY)).combos.overclock).toBe(2);
+    expect(JSON.parse(localStorage.getItem(WEENIE_MUTATOR_BESTS_KEY)).combos.blind).toBe(2);
 
     // Existing Classic mutator best (9) is untouched
-    expect(JSON.parse(localStorage.getItem(CLASSIC_MUTATOR_BESTS_KEY)).combos.overclock).toBe(9);
+    expect(JSON.parse(localStorage.getItem(CLASSIC_MUTATOR_BESTS_KEY)).combos.blind).toBe(9);
 
     // Reset returns to idle without touching vanilla Weenie progress
     fireEvent.click(screen.getByRole('button', { name: /reset/i }));
@@ -339,16 +355,16 @@ describe('Per-mode + combo best isolation and unranked Submit gating in Weenie H
       bestStreak: 6,
     });
 
-    // Switching to Classic + Overclock reads existing Classic best (9)
+    // Switching to Classic + Blind Finish reads existing Classic best (9)
     fireEvent.click(modeTab('Classic'));
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     expect(screen.getByTestId('score-best-label')).toHaveTextContent('Mutator Best');
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('9');
 
-    // Switching back to Weenie and turning Overclock off restores vanilla Weenie PB (6) & streak (4)
+    // Switching back to Weenie and turning Blind Finish off restores vanilla Weenie PB (6) & streak (4)
     fireEvent.click(modeTab('Weenie Hut Jr'));
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('2');
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     expect(screen.getByTestId('score-best-label')).toHaveTextContent(/^Best$/);
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('6');
     expect(useGameStore.getState().score).toBe(4);
@@ -364,14 +380,14 @@ describe('Per-mode + combo best isolation and unranked Submit gating in Weenie H
     render(<App />);
     await act(async () => { await Promise.resolve(); });
 
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
-    startAndStop(800); // hit 1
+    fireEvent.click(screen.getByTestId('mutator-blind'));
+    startAndStop(1000); // hit 1
     expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument();
     expect(screen.getByTestId('mutator-unranked-note')).toHaveTextContent("Mutator runs aren't ranked");
 
-    // Miss, then toggle Overclock off on stopped-fail -> finished run stays unranked
-    chainAndStop(400);
-    fireEvent.click(screen.getByTestId('mutator-overclock'));
+    // Miss, then toggle Blind Finish off on stopped-fail -> finished run stays unranked
+    chainAndStop(500);
+    fireEvent.click(screen.getByTestId('mutator-blind'));
     expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument();
     expect(screen.getByTestId('mutator-unranked-note')).toHaveTextContent("Mutator runs aren't ranked");
 
@@ -382,12 +398,11 @@ describe('Per-mode + combo best isolation and unranked Submit gating in Weenie H
     expect(screen.getByRole('button', { name: /submit/i })).toBeInTheDocument();
   });
 
-  test('Weenie Hut Jr rules panel describes the three mutators', () => {
+  test('Weenie Hut Jr rules panel describes the two mutators', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'How Weenie Hut Jr Works' }));
     const dialog = screen.getByRole('dialog', { name: 'How Weenie Hut Jr Works' });
     expect(dialog).toHaveTextContent(/Marked Target/i);
-    expect(dialog).toHaveTextContent(/Overclock/i);
-    expect(dialog).toHaveTextContent(/Echo/i);
+    expect(dialog).toHaveTextContent(/Blind Finish/i);
   });
 });
