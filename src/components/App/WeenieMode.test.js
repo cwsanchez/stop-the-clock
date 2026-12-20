@@ -114,6 +114,7 @@ describe('Extra easy', () => {
     render(<App />);
     playOneStop(3080); // 03.08: a miss on normal Weenie (±5 cs)
     expect(useTimerStore.getState().phase).toBe('stopped-fail');
+    advance(400); // Reset arms after a miss
     fireEvent.click(screen.getByRole('button', { name: /reset/i }));
 
     fireEvent.click(extraEasyBox());
@@ -126,6 +127,7 @@ describe('Extra easy', () => {
     expect(useTimerStore.getState().phase).toBe('stopped-fail');
 
     // Classic ignores the setting.
+    advance(400); // Reset arms after a miss
     fireEvent.click(screen.getByRole('button', { name: /reset/i }));
     fireEvent.click(modeTab('Classic'));
     playOneStop(3010);
@@ -416,18 +418,30 @@ describe('Chain sits where Stop was', () => {
     expect(screen.getByRole('button', { name: /reset/i })).toBeInTheDocument();
   });
 
-  test('Classic keeps its row: Chain beside Reset, no slot, no arming delay', () => {
+  test('Classic gets the same fixed slot: Chain replaces Stop, armed, primary for Space / Enter', () => {
     render(<App />);
     fireEvent.click(modeTab('Classic'));
-    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
-    now += 1000;
-    fireEvent.click(stopBtn()); // at once: Classic has no delay
-    expect(phase()).toBe('stopped-success');
     expect(screen.queryByTestId('weenie-main-slot')).not.toBeInTheDocument();
+    const classicSlot = screen.getByTestId('classic-main-slot');
+    fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+    const stop = stopBtn();
+    expect(classicSlot).toContainElement(stop);
+    fireEvent.click(stop); // at once: ignored, Stop is still arming
+    expect(phase()).toBe('running');
+    advance(SLOT_ARM_DELAY_MS);
+    now += 1000;
+    fireEvent.click(stop);
+    expect(phase()).toBe('stopped-success');
     const chain = chainBtn();
-    expect(chain).not.toHaveAttribute('data-primary-action');
-    expect(chain.parentElement).toContainElement(screen.getByRole('button', { name: /reset/i }));
-    fireEvent.click(chain);
+    expect(classicSlot).toContainElement(chain);
+    expect(chain).toHaveAttribute('data-primary-action');
+    expect(chain.className).toBe(stop.className.replace(/neon-pink/g, 'neon-green'));
+    expect(classicSlot).not.toContainElement(screen.getByRole('button', { name: /reset/i }));
+    space(); // at once: ignored, Chain is still arming
+    advance(50);
+    expect(phase()).toBe('stopped-success');
+    advance(SLOT_ARM_DELAY_MS);
+    space();
     advance(50);
     expect(phase()).toBe('running');
   });

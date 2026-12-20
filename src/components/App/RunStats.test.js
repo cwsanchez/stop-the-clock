@@ -84,10 +84,12 @@ describe('Classic: offsets recorded, histogram + Share after the miss', () => {
     fireEvent.click(button(/^stop$/i)); // 02:00 hit
     expect(screen.queryByTestId('run-summary')).not.toBeInTheDocument(); // not mid-streak
 
+    advance(400); // Chain arms
     fireEvent.click(button(/chain/i));
     advance(50);
     advanceClockTo(1000);
     fireEvent.click(button(/^stop$/i)); // 01:00 hit
+    advance(400); // Chain arms
     fireEvent.click(button(/chain/i));
     advance(50);
     advanceClockTo(1980);
@@ -103,6 +105,7 @@ describe('Classic: offsets recorded, histogram + Share after the miss', () => {
     expect(within(summary).getByRole('button', { name: 'Share your Classic result' })).toBeInTheDocument();
 
     // Reset ends it: summary gone, fresh log.
+    advance(400); // Reset arms after a miss
     fireEvent.click(button(/reset/i));
     expect(screen.queryByTestId('run-summary')).not.toBeInTheDocument();
     expect(useRunStatsStore.getState().offsets.classic).toEqual([]);
@@ -115,6 +118,7 @@ describe('Classic: offsets recorded, histogram + Share after the miss', () => {
     fireEvent.click(button(/^start$/i));
     advanceClockTo(1000);
     fireEvent.click(button(/^stop$/i));
+    advance(400); // Chain arms
     fireEvent.click(button(/chain/i));
     advance(50);
     advanceClockTo(1300);
@@ -133,10 +137,12 @@ describe('Classic: offsets recorded, histogram + Share after the miss', () => {
     advanceClockTo(1500);
     fireEvent.click(button(/^stop$/i));
     expect(useRunStatsStore.getState().offsets.classic).toHaveLength(1);
+    advance(400); // Reset arms after a miss
     fireEvent.click(button(/reset/i));
     fireEvent.click(button(/^start$/i));
     advanceClockTo(1000);
     fireEvent.click(button(/^stop$/i));
+    advance(400); // Reset arms after a miss
     fireEvent.click(button(/reset/i));
     fireEvent.click(modeTab('Weenie Hut Jr') || screen.getAllByRole('button').find((b) => /weenie/i.test(b.textContent)));
     expect(useRunStatsStore.getState().offsets.classic).toEqual([]);
@@ -179,6 +185,7 @@ test('Fever: each judged press is recorded; the end screen shows the histogram a
   expect(button('Share your Fever result')).toBeInTheDocument();
 
   // Play Again → Start clears the log.
+  advance(400); // Play Again arms after the run ends
   fireEvent.click(button(/play again/i));
   fireEvent.click(button(/start fever/i));
   expect(useRunStatsStore.getState().offsets.fever).toEqual([]);
@@ -253,12 +260,14 @@ describe('Daily Challenge', () => {
     render(<App />);
     playDaily(4);
     const best = useJourneyStore.getState().finalScore;
-    fireEvent.click(button(/play again/i));
+    advance(400); // Play Again arms after the run ends
+  fireEvent.click(button(/play again/i));
     playDaily(1);
     expect(useJourneyStore.getState().finalScore).toBeLessThan(best);
     expect(screen.getByTestId('daily-result')).toHaveTextContent(`Today's best ${best.toFixed(1)} · 2 tries`);
     expect(screen.getByTestId('daily-result')).not.toHaveTextContent(/new best today/i);
-    fireEvent.click(button(/play again/i));
+    advance(400); // Play Again arms after the run ends
+  fireEvent.click(button(/play again/i));
     expect(screen.getByTestId('daily-best')).toHaveTextContent(`Today's best ${best.toFixed(1)}`);
 
     // Next local day: a new seed and an empty best; yesterday is history.
@@ -275,7 +284,8 @@ describe('Daily Challenge', () => {
     useGameStore.getState().setMode('journey');
     render(<App />);
     playDaily(2);
-    fireEvent.click(button(/play again/i));
+    advance(400); // Play Again arms after the run ends
+  fireEvent.click(button(/play again/i));
     fireEvent.click(button(/begin journey/i));
     advance(50);
     expect(useJourneyStore.getState().daily).toBeNull();

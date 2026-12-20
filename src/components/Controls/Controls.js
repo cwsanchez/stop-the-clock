@@ -22,9 +22,17 @@ import { supabaseConfigured } from '../../lib/supabaseClient';
 // a quarter second of a hit is almost always that same press repeated.
 export const SLOT_ARM_DELAY_MS = 250;
 
+// After a miss (Classic / Weenie) or a Fever run's end, Reset / Play Again
+// becomes the Space / Enter primary action (and R presses it too). It waits
+// this long before accepting presses, so a second tap of the press that
+// ended the run doesn't wipe the result before the player has seen it. (A
+// held key never repeats into it: see handlePrimaryActionKey.)
+export const RETRY_ARM_DELAY_MS = 400;
+
 // `armDelayMs`: ignore presses (pointer, click or Space / Enter) for this
 // long after the button mounts.
-function ActionButton({ onClick, icon: Icon, label, variant = 'default', disabled = false, size = 'normal', onPress, primary = false, armDelayMs = 0, className = '', testId }) {
+// `resetAction`: the button R presses (Reset / Play Again).
+function ActionButton({ onClick, icon: Icon, label, variant = 'default', disabled = false, size = 'normal', onPress, primary = false, resetAction = false, armDelayMs = 0, className = '', testId }) {
   const armedRef = useRef(armDelayMs === 0);
   const [rippleCount, setRippleCount] = useState(0);
   useEffect(() => {
@@ -63,6 +71,7 @@ function ActionButton({ onClick, icon: Icon, label, variant = 'default', disable
       whileTap={{ scale: 0.95 }}
       {...(onPress ? pressHandlers(guard(onPress)) : { onClick: guard(onClick) })}
       data-primary-action={primary ? '' : undefined}
+      data-reset-action={resetAction ? '' : undefined}
       data-testid={testId}
       data-ripple-count={rippleCount}
       disabled={disabled}
@@ -191,6 +200,10 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
                 label="Play Again"
                 variant="start-fever"
                 size="large"
+                armDelayMs={RETRY_ARM_DELAY_MS}
+                testId="fever-play-again"
+                primary
+                resetAction
               />
             </div>
           )}
@@ -223,96 +236,82 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
   const submitButton = canSubmit && (
     <ActionButton onClick={onSubmit} icon={Trophy} label="Submit" variant="submit" />
   );
-  const resetButton = <ActionButton onClick={onReset} icon={RotateCcw} label="Reset" variant="reset" />;
+  // After a miss, Reset is the Space / Enter primary action (a quick retry);
+  // otherwise Space / Enter belong to the main slot (Start / Stop / Chain).
+  // R presses Reset whenever it is shown.
+  const failed = phase === 'stopped-fail';
+  const resetButton = (
+    <ActionButton
+      onClick={onReset}
+      icon={RotateCcw}
+      label="Reset"
+      variant="reset"
+      armDelayMs={failed ? RETRY_ARM_DELAY_MS : 0}
+      testId="reset-button"
+      primary={failed}
+      resetAction
+    />
+  );
 
-  if (isWeenie) {
-    return (
-      <motion.div
-        className="flex flex-col items-center gap-3 mt-8"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-      >
-        {/*
-          One fixed slot for Start, the countdown, Stop and Chain: after a hit,
-          Chain appears exactly where Stop was, so a mouse player can keep
-          clicking in rhythm. Submit / Reset sit in the row below.
-        */}
-        <div className="relative h-[46px] w-full" data-testid="weenie-main-slot">
-          <div className="absolute inset-0 flex items-center justify-center">
-            {phase === 'idle' && countdownMs !== null && <CountdownDisplay remainingMs={countdownMs} />}
-            {phase === 'idle' && countdownMs === null && (
-              <ActionButton onClick={onStart} icon={Play} label="Start" variant="start-weenie" className={SLOT_SIZE} primary />
-            )}
-            {phase === 'running' && (
-              <ActionButton
-                onPress={onStop}
-                icon={Square}
-                label="Stop"
-                variant="stop"
-                className={SLOT_SIZE}
-                armDelayMs={SLOT_ARM_DELAY_MS}
-                testId="weenie-stop"
-                primary
-              />
-            )}
-            {phase === 'stopped-success' && (
-              <ActionButton
-                onPress={onChain}
-                icon={Zap}
-                label="Chain"
-                variant="chain-weenie"
-                className={SLOT_SIZE}
-                armDelayMs={SLOT_ARM_DELAY_MS}
-                testId="weenie-chain"
-                primary
-              />
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap justify-center gap-3 min-h-[46px]">
-          {stopped && submitButton}
-          {(stopped || countdownMs !== null) && resetButton}
-        </div>
-
-        {unrankedNote}
-        {mutatorUnrankedNote}
-        {signInHint}
-      </motion.div>
-    );
-  }
-
+  // Classic and Weenie Hut Jr share one layout: one fixed slot for Start,
+  // (Weenie's countdown,) Stop and Chain. After a hit, Chain appears exactly
+  // where Stop was, so a mouse player can keep clicking in rhythm and a
+  // keyboard player can keep pressing Space / Enter. Submit / Reset sit in
+  // the row below.
+  const slotPrefix = isWeenie ? 'weenie' : 'classic';
   return (
     <motion.div
-      className="flex flex-wrap justify-center gap-3 mt-8"
+      className="flex flex-col items-center gap-3 mt-8"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.2 }}
     >
-      {phase === 'idle' && !feverRunActive && !feverEnded && (
-        <ActionButton onClick={onStart} icon={Play} label="Start" variant="start" primary />
-      )}
+      <div className="relative h-[46px] w-full" data-testid={`${slotPrefix}-main-slot`}>
+        <div className="absolute inset-0 flex items-center justify-center">
+          {phase === 'idle' && countdownMs !== null && <CountdownDisplay remainingMs={countdownMs} />}
+          {phase === 'idle' && countdownMs === null && (
+            <ActionButton
+              onClick={onStart}
+              icon={Play}
+              label="Start"
+              variant={isWeenie ? 'start-weenie' : 'start'}
+              className={SLOT_SIZE}
+              primary
+            />
+          )}
+          {phase === 'running' && (
+            <ActionButton
+              onPress={onStop}
+              icon={Square}
+              label="Stop"
+              variant="stop"
+              className={SLOT_SIZE}
+              armDelayMs={SLOT_ARM_DELAY_MS}
+              testId={`${slotPrefix}-stop`}
+              primary
+            />
+          )}
+          {phase === 'stopped-success' && (
+            <ActionButton
+              onPress={onChain}
+              icon={Zap}
+              label="Chain"
+              variant={isWeenie ? 'chain-weenie' : 'chain'}
+              className={SLOT_SIZE}
+              armDelayMs={SLOT_ARM_DELAY_MS}
+              testId={`${slotPrefix}-chain`}
+              primary
+            />
+          )}
+        </div>
+      </div>
 
-      {phase === 'running' && (
-        <ActionButton onPress={onStop} icon={Square} label="Stop" variant="stop" primary />
-      )}
+      <div className="flex flex-wrap justify-center gap-3 min-h-[46px]">
+        {stopped && submitButton}
+        {(stopped || countdownMs !== null) && resetButton}
+      </div>
 
-      {phase === 'stopped-success' && (
-        <>
-          {submitButton}
-          <ActionButton onClick={onChain} icon={Zap} label="Chain" variant="chain" />
-          {resetButton}
-        </>
-      )}
-
-      {phase === 'stopped-fail' && (
-        <>
-          {submitButton}
-          {resetButton}
-        </>
-      )}
-
+      {unrankedNote}
       {mutatorUnrankedNote}
       {signInHint}
     </motion.div>

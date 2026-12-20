@@ -130,6 +130,7 @@ describe('Fever difficulty selector and persistence', () => {
     hitAt(1500);
     expect(useGameStore.getState().feverEnded).toBe(true);
     expect(screen.queryByTestId('fever-difficulty-select')).not.toBeInTheDocument();
+    advance(400); // Play Again arms after the run ends
     fireEvent.click(screen.getByRole('button', { name: /play again/i }));
     expect(easyBtn()).toHaveAttribute('aria-pressed', 'true');
 
@@ -157,6 +158,7 @@ describe('Fever Easy hit window', () => {
     hitAt(1080);
     expect(useGameStore.getState().feverEnded).toBe(true);
     expect(useGameStore.getState().totalHits).toBe(0);
+    advance(400); // Play Again arms after the run ends
     fireEvent.click(screen.getByRole('button', { name: /play again/i }));
 
     // Switch to Easy: 8 cs late (1080 ms) and 8 cs early (1920 ms) are near hits.
@@ -243,6 +245,7 @@ describe('Fever score separation and Reset', () => {
     expect(afterEasy.modes.fever.best).toBe(50);
 
     // Play Again keeps Easy selected and shows the new Easy best.
+    advance(400); // Play Again arms after the run ends
     fireEvent.click(screen.getByRole('button', { name: /play again/i }));
     expect(easyBtn()).toHaveAttribute('aria-pressed', 'true');
     expect(bestValue()).toBe(String(easyScore));
@@ -256,6 +259,7 @@ describe('Fever score separation and Reset', () => {
     const higherEasyScore = useGameStore.getState().score;
     expect(higherEasyScore).toBeGreaterThan(easyScore);
     expect(screen.getByText(/new personal best/i)).toBeInTheDocument();
+    advance(400); // Play Again arms after the run ends
     fireEvent.click(screen.getByRole('button', { name: /play again/i }));
     expect(bestValue()).toBe(String(higherEasyScore));
 
@@ -308,6 +312,7 @@ describe('Fever score separation and Reset', () => {
     expect(submitScore).not.toHaveBeenCalled();
 
     // Play Again keeps Easy selected and shows the updated local Easy best.
+    advance(400); // Play Again arms after the run ends
     fireEvent.click(screen.getByRole('button', { name: /play again/i }));
     expect(easyBtn()).toHaveAttribute('aria-pressed', 'true');
     expect(bestValue()).toBe(String(easyScore));

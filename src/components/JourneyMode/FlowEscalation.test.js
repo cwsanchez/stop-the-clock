@@ -303,6 +303,7 @@ describe('App end-to-end tier-up emission & card glow swell', () => {
 
     render(<App />);
     const hitStop = (ms) => {
+      act(() => { jest.advanceTimersByTime(400); }); // Stop arms
       now += ms;
       fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
     };
@@ -313,12 +314,14 @@ describe('App end-to-end tier-up emission & card glow swell', () => {
     expect(screen.queryByTestId('tier-swell-glow')).not.toBeInTheDocument();
 
     // Hit 2 (tier 1)
+    act(() => { jest.advanceTimersByTime(400); }); // Chain arms
     fireEvent.click(screen.getByRole('button', { name: /chain/i }));
     act(() => { jest.advanceTimersByTime(50); });
     hitStop(1000);
     expect(emitSpy).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'tierUp' }));
 
     // Hit 3 -> crosses into Flow Tier 2!
+    act(() => { jest.advanceTimersByTime(400); }); // Chain arms
     fireEvent.click(screen.getByRole('button', { name: /chain/i }));
     act(() => { jest.advanceTimersByTime(50); });
     hitStop(1000);
@@ -329,6 +332,7 @@ describe('App end-to-end tier-up emission & card glow swell', () => {
     expect(screen.getByTestId('classic-stage-canvas')).toHaveAttribute('data-flow-tier', '2');
 
     // Miss settles flow tier back to 0 immediately on the canvas prop
+    act(() => { jest.advanceTimersByTime(400); }); // Chain arms
     fireEvent.click(screen.getByRole('button', { name: /chain/i }));
     act(() => { jest.advanceTimersByTime(50); });
     hitStop(1500);

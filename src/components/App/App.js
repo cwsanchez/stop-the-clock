@@ -16,6 +16,7 @@ import ClassicRulesPanel from '../ClassicRulesPanel/ClassicRulesPanel';
 import FeverEndScreen from '../FeverEndScreen/FeverEndScreen';
 import JourneyMode from '../JourneyMode/JourneyMode';
 import JourneyStageCanvas from '../JourneyMode/JourneyStageCanvas';
+import { HitTierLabel } from '../JourneyMode/JourneyHud';
 import { emitStageFx } from '../JourneyMode/stageFx';
 import {
   streakToStageMultiplier,
@@ -45,6 +46,7 @@ import useMusic from '../../hooks/useMusic';
 import useStartCountdown from '../../hooks/useStartCountdown';
 import { isStopSuccess, csToSeconds, getStopToleranceCs } from '../../utils/formatTime';
 import { shouldDecay } from '../../game/judge';
+import { feverRunBeatsBest } from '../../game/feverScore';
 import {
   formatTargetCs,
   getActiveMutatorLabels,
@@ -52,7 +54,7 @@ import {
   hasActiveMutators,
 } from '../../game/classicMutators';
 import { checkAndRecoverHealth, supabaseConfigured } from '../../lib/supabaseClient';
-import { handlePrimaryActionKey, handlePrimaryActionKeyUp } from '../../utils/pressHandlers';
+import { handlePrimaryActionKey, handlePrimaryActionKeyUp, handleResetKey } from '../../utils/pressHandlers';
 import { fireConfetti as launchConfetti, prefersReducedMotion } from '../../utils/motion';
 import { formatPressOffset, getPressOffset } from '../../utils/pressOffset';
 import { pickStreakCelebration } from '../../utils/celebrations';
@@ -213,10 +215,10 @@ function GameMessage({ countingDown = false }) {
     ? { text: 'Get ready… the clock starts at 0', color: 'text-amber-400' }
     : messages[phase] || messages.idle;
 
-  // Weenie keeps its Start / Stop / Chain slot in one place: on a phone a
-  // message can wrap to two lines, so it always reserves two.
+  // Classic and Weenie keep their Start / Stop / Chain slot in one place: on
+  // a phone a message can wrap to two lines, so it always reserves two.
   return (
-    <div className={isWeenie ? 'min-h-[2.5rem] sm:min-h-0' : undefined}>
+    <div className={STREAK_MODES.includes(mode) ? 'min-h-[2.5rem] sm:min-h-0' : undefined}>
     <AnimatePresence mode="wait">
       <motion.p
         key={phase + (lastResult || '') + mode + (countingDown ? '-countdown' : '')}
@@ -262,6 +264,9 @@ export default function App() {
   const [showChallenge, setShowChallenge] = useState(false);
   const [rateLimitMsg, setRateLimitMsg] = useState('');
   const [tierSwell, setTierSwell] = useState({ n: 0, tier: 0 });
+  // Fever's live hit timing ("GREAT · 12ms early"), shown under the clock
+  // while a run is on. Cosmetic: set after judging, never read by it.
+  const [feverHitFeedback, setFeverHitFeedback] = useState(null);
   const feverIntervalRef = useRef(null);
   // The Fever "NEW BEST!" badge shows once per run (later PERFECTs get theirs).
   const feverBestCelebratedRef = useRef(false);
@@ -309,13 +314,17 @@ export default function App() {
     fetchAllLeaderboards();
   }, [fetchAllLeaderboards]);
 
-  // Space / Enter press the on-screen primary action (Start / Stop / HIT!).
+  // Space / Enter press the on-screen primary action (Start / Stop / Chain /
+  // HIT!, or Reset / Play Again once a run has ended); R presses Reset /
+  // Play Again.
   useEffect(() => {
     window.addEventListener('keydown', handlePrimaryActionKey);
     window.addEventListener('keyup', handlePrimaryActionKeyUp);
+    window.addEventListener('keydown', handleResetKey);
     return () => {
       window.removeEventListener('keydown', handlePrimaryActionKey);
       window.removeEventListener('keyup', handlePrimaryActionKeyUp);
+      window.removeEventListener('keydown', handleResetKey);
     };
   }, []);
 
@@ -535,6 +544,7 @@ export default function App() {
     if (isFever) {
       const difficulty = useSettingsStore.getState().feverDifficulty;
       feverBestCelebratedRef.current = false;
+      setFeverHitFeedback(null);
       resetFever();
       useRunStatsStore.getState().clear('fever');
       resetTimerLoop();
@@ -665,6 +675,14 @@ export default function App() {
 
     const { isPerfect, multiplier: newMultiplier, oldMultiplier } = result;
     const nextFeverStreak = useGameStore.getState().feverHitStreak;
+    const withMotion = !prefersReducedMotion();
+    setFeverHitFeedback((prev) => ({
+      n: (prev?.n || 0) + 1,
+      tier: result.tier,
+      offsetMs: result.offsetMs,
+      perfectStreak: result.perfectStreak,
+      motion: withMotion,
+    }));
 
     emitStageFx({
       type: 'hit',
@@ -697,7 +715,14 @@ export default function App() {
 
     if (isPerfect) {
       const state = useGameStore.getState();
-      const beatsBest = state.feverTotal > state.personalBest;
+      // personalBest is a final (efficiency-weighted) score, so compare it
+      // with what this run would score if it ended now, never the raw total.
+      const beatsBest = feverRunBeatsBest({
+        feverTotal: state.feverTotal,
+        totalHits: state.totalHits,
+        durationMs: currentMs - state.feverStartMs,
+        personalBest: state.personalBest,
+      });
       if (beatsBest) {
         fireConfetti();
       }
@@ -800,6 +825,7 @@ export default function App() {
     }
     if (isFever) {
       resetFever();
+      setFeverHitFeedback(null);
     }
     resetTimerLoop();
     resetTimer();
@@ -1037,7 +1063,9 @@ export default function App() {
                     <Timer />
                   </div>
                   <GameMessage countingDown={countdown.active} />
-                  <PressOffsetReadout />
+                  {isFever
+                    ? <HitTierLabel feedback={feverRunActive ? feverHitFeedback : null} />
+                    : <PressOffsetReadout />}
 
                   <AnimatePresence>
                     {rateLimitMsg && (
