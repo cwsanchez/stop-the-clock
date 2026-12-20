@@ -348,6 +348,7 @@ describe('Per-mode + combo best isolation and unranked Submit gating in Weenie H
     expect(JSON.parse(localStorage.getItem(CLASSIC_MUTATOR_BESTS_KEY)).combos.blind).toBe(9);
 
     // Reset returns to idle without touching vanilla Weenie progress
+    advance(400); // Reset arms after a miss
     fireEvent.click(screen.getByRole('button', { name: /reset/i }));
     expect(JSON.parse(localStorage.getItem(PROGRESS_KEY)).modes.weenie).toEqual({
       best: 6,
@@ -392,6 +393,7 @@ describe('Per-mode + combo best isolation and unranked Submit gating in Weenie H
     expect(screen.getByTestId('mutator-unranked-note')).toHaveTextContent("Mutator runs aren't ranked");
 
     // After Reset with mutators off, a vanilla Weenie hit can submit normally
+    advance(400); // Reset arms after a miss
     fireEvent.click(screen.getByRole('button', { name: /reset/i }));
     await act(async () => { await Promise.resolve(); });
     startAndStop(1000);

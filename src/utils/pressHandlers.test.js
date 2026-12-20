@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import Controls from '../components/Controls/Controls';
+import Controls, { SLOT_ARM_DELAY_MS } from '../components/Controls/Controls';
 import useTimerStore from '../stores/useTimerStore';
 import useGameStore from '../stores/useGameStore';
 import {
@@ -62,7 +62,11 @@ function JourneyLikeHit({ onPress }) {
 const cases = [
   ['Classic Stop', () => {
     const onPress = jest.fn();
+    // Classic's Stop ignores presses for SLOT_ARM_DELAY_MS after it appears.
+    jest.useFakeTimers();
     renderControls('classic', onPress);
+    act(() => { jest.advanceTimersByTime(SLOT_ARM_DELAY_MS); });
+    jest.useRealTimers();
     return { onPress, button: screen.getByRole('button', { name: /^stop$/i }) };
   }],
   ['Fever HIT!', () => {

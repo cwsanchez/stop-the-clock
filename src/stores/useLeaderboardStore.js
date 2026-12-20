@@ -106,6 +106,20 @@ function formatTimeUntilReset() {
   return `${h}h ${m}m`;
 }
 
+// The row to write when `score` (and `streak`) are submitted over the player's
+// stored all-time row `existing` (from `scores`, or null for a first submit).
+// Never lower than what is stored: a worse run keeps the stored best.
+// `high_score` is NUMERIC in Postgres, so coerce defensively.
+export function mergeBestScore(existing, score, streak) {
+  const storedHigh = Number(existing?.high_score);
+  const storedStreak = Number(existing?.best_streak);
+  const hasHigh = existing != null && Number.isFinite(storedHigh);
+  const highScore = hasHigh ? Math.max(storedHigh, score) : score;
+  const bestStreak = existing != null && Number.isFinite(storedStreak) ? Math.max(storedStreak, streak) : streak;
+  const isNewHigh = hasHigh ? highScore > storedHigh : true;
+  return { highScore, bestStreak, isNewHigh };
+}
+
 const useLeaderboardStore = create((set, get) => ({
   classicLeaderboard: [],
   weenieLeaderboard: [],
@@ -209,12 +223,16 @@ const useLeaderboardStore = create((set, get) => ({
 
     const streak = bestStreak ?? score;
 
-    // Read existing row with timeout+retry so we never hang here.
+    // Read the player's stored all-time row with timeout+retry so we never
+    // hang here. This must be `scores` itself, not the `leaderboard_daily`
+    // view: the view only holds today's (UTC) rows, so after midnight it
+    // returns nothing and the upsert below would overwrite a higher
+    // all-time best with today's score.
     const { data: existing, error: readErr } = await withRetry(
       () =>
         supabase
-          .from('leaderboard_daily')
-          .select('*')
+          .from('scores')
+          .select('high_score, best_streak, last_submit')
           .eq('user_id', userId)
           .eq('mode', mode)
           .maybeSingle(),
@@ -237,9 +255,7 @@ const useLeaderboardStore = create((set, get) => ({
 
     const submitTs = new Date().toISOString();
 
-    const newHighScore = existing ? Math.max(existing.high_score, score) : score;
-    const newBestStreak = existing ? Math.max(existing.best_streak, streak) : streak;
-    const isNewHigh = existing ? newHighScore > existing.high_score : true;
+    const { highScore: newHighScore, bestStreak: newBestStreak, isNewHigh } = mergeBestScore(existing, score, streak);
 
     const { error: writeErr } = await withRetry(
       () =>
@@ -307,9 +323,11 @@ const useLeaderboardStore = create((set, get) => ({
   fetchUserScores: async (userId, mode) => {
     if (!supabaseConfigured || !userId) return { highScore: 0, bestStreak: 0 };
 
+    // All-time personal best: read `scores`, not the daily view (which is
+    // empty for this player after UTC midnight, so Best would drop to 0).
     const doQuery = () =>
       supabase
-        .from('leaderboard_daily')
+        .from('scores')
         .select('high_score, best_streak')
         .eq('user_id', userId)
         .eq('mode', mode)
@@ -318,7 +336,7 @@ const useLeaderboardStore = create((set, get) => ({
     const { data, error } = await withRetry(doQuery);
 
     if (error || !data) return { highScore: 0, bestStreak: 0 };
-    return { highScore: data.high_score, bestStreak: data.best_streak };
+    return { highScore: Number(data.high_score) || 0, bestStreak: Number(data.best_streak) || 0 };
   },
 }));
 

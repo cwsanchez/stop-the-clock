@@ -74,18 +74,24 @@ afterEach(() => {
 
 const advance = (ms) => act(() => { jest.advanceTimersByTime(ms); });
 const modeTab = (name) => screen.getAllByRole('button').find((b) => b.textContent.trim() === name);
+// Classic's Stop / Chain (250 ms) and Reset after a miss (400 ms) ignore
+// presses for a moment after they appear: wait that out, then press.
+const clickArmed = (name) => {
+  advance(400);
+  fireEvent.click(screen.getByRole('button', { name }));
+};
 
 function startAndStop(realMs) {
   fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
   now += realMs;
-  fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
+  clickArmed(/^stop$/i);
 }
 
 function chainAndStop(realMs) {
-  fireEvent.click(screen.getByRole('button', { name: /chain/i }));
+  clickArmed(/chain/i);
   advance(50);
   now += realMs;
-  fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
+  clickArmed(/^stop$/i);
 }
 
 describe('Classic Mutators toggles, persistence, and locking', () => {
@@ -145,7 +151,7 @@ describe('Classic Mutators toggles, persistence, and locking', () => {
 
     // Hit at 1000ms (:00): still locked mid-streak (stopped-success)
     now += 1000;
-    fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
+    clickArmed(/^stop$/i);
     expect(useTimerStore.getState().phase).toBe('stopped-success');
     expect(screen.getByTestId('mutator-blind')).toBeDisabled();
 
@@ -189,7 +195,7 @@ describe('Marked Target mutator', () => {
 
     // Stop exactly on the marked target -> scores & readout is Perfect
     now += 1000 + firstTarget * 10;
-    fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
+    clickArmed(/^stop$/i);
     expect(useTimerStore.getState().phase).toBe('stopped-success');
     expect(useGameStore.getState().score).toBe(1);
     expect(screen.getByTestId('press-offset')).toHaveTextContent('Perfect');
@@ -251,7 +257,7 @@ describe('Blind Finish mutator', () => {
     act(() => { useTimerStore.getState().setElapsedMs(1800); });
     expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'true');
     now += 1800;
-    fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
+    clickArmed(/^stop$/i);
     expect(useTimerStore.getState().phase).toBe('stopped-fail');
     expect(screen.getByTestId('timer-centiseconds-col')).toHaveAttribute('data-blind-hidden', 'false');
     expect(screen.getByTestId('timer-centiseconds-col').style.opacity).toBe('');
@@ -297,12 +303,12 @@ describe('Blind Finish mutator', () => {
 
     // Score a hit on :25 and Chain -> new target :33, elapsedMs resets to 0 so 200ms grace applies again
     now += 1250;
-    fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
+    clickArmed(/^stop$/i);
     expect(useTimerStore.getState().phase).toBe('stopped-success');
     expect(useClassicMutatorsStore.getState().targetCs).toBe(33);
     expect(JSON.parse(localStorage.getItem(CLASSIC_MUTATOR_BESTS_KEY)).combos['marked+blind']).toBe(1);
 
-    fireEvent.click(screen.getByRole('button', { name: /chain/i }));
+    clickArmed(/chain/i);
     advance(50);
     // At 100 ms (:10, within 35 cs of :33), 200 ms grace keeps centiseconds visible
     act(() => { useTimerStore.getState().setElapsedMs(100); });
@@ -337,7 +343,7 @@ describe('Personal best, saved streak isolation, and unranked Submit gating', ()
     fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
     const t1 = useClassicMutatorsStore.getState().targetCs;
     now += 1000 + t1 * 10;
-    fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
+    clickArmed(/^stop$/i);
     const t2 = useClassicMutatorsStore.getState().targetCs;
     chainAndStop(1000 + t2 * 10);
     chainAndStop(1000); // :00 always misses Marked Target
@@ -350,7 +356,7 @@ describe('Personal best, saved streak isolation, and unranked Submit gating', ()
     expect(within(summary).getByTestId('run-summary-mutators')).toHaveTextContent('Blind Finish');
 
     // Vanilla Classic progress is completely untouched even after Reset
-    fireEvent.click(screen.getByRole('button', { name: /reset/i }));
+    clickArmed(/reset/i);
     expect(JSON.parse(localStorage.getItem(PROGRESS_KEY)).modes.classic).toEqual({
       best: 5,
       streak: 3,
@@ -382,7 +388,7 @@ describe('Personal best, saved streak isolation, and unranked Submit gating', ()
     expect(screen.getByTestId('mutator-unranked-note')).toHaveTextContent("Mutator runs aren't ranked");
 
     // After Reset with mutators off, a vanilla Classic hit can submit normally
-    fireEvent.click(screen.getByRole('button', { name: /reset/i }));
+    clickArmed(/reset/i);
     await act(async () => { await Promise.resolve(); });
     startAndStop(1000);
     expect(screen.getByRole('button', { name: /submit/i })).toBeInTheDocument();

@@ -1,8 +1,11 @@
 import { create } from 'zustand';
 import {
   judgePress, getJourneyTolerance, getMaxTempoLevel, journeyScoreBreakdown, shouldDecay,
-  JOURNEY_DIFFICULTIES, DEFAULT_JOURNEY_DIFFICULTY,
+  DEFAULT_JOURNEY_DIFFICULTY,
 } from '../game/judge';
+import {
+  normalizeJourneyDifficulty, readJourneyDifficulty, writeJourneyDifficulty,
+} from '../lib/journeyDifficulty';
 import {
   applyPerkPick, drawPerkDraft, perfectChainPoints, perkBossTimeBonusMs, perkCount, perkPowerUpDurationMs, perkToleranceCs,
 } from '../game/perks';
@@ -131,7 +134,7 @@ function getBossObjectiveDesc(boss, requirement) {
 
 const INITIAL_STATE = {
   lives: STARTING_LIVES,
-  difficulty: 'normal',
+  difficulty: DEFAULT_JOURNEY_DIFFICULTY, // replaced by the saved choice (journeyDifficulty.js)
   journeyActive: false,
   journeyEnded: false,
   journeyStartMs: 0,
@@ -198,11 +201,15 @@ const INITIAL_STATE = {
 
 const useJourneyStore = create((set, get) => ({
   ...INITIAL_STATE,
+  difficulty: readJourneyDifficulty(),
 
   // An unknown key (e.g. 'weenieJr', removed in 5e) falls back to the default.
-  setDifficulty: (difficulty) => set({
-    difficulty: JOURNEY_DIFFICULTIES.some((d) => d.key === difficulty) ? difficulty : DEFAULT_JOURNEY_DIFFICULTY,
-  }),
+  // The choice is saved so it survives reloads.
+  setDifficulty: (difficulty) => {
+    const next = normalizeJourneyDifficulty(difficulty);
+    writeJourneyDifficulty(next);
+    set({ difficulty: next });
+  },
 
   // `daily` (getDailyRun()) makes this a Daily Challenge run: its
   // difficulty, and seeded draws instead of Math.random.
@@ -885,7 +892,8 @@ const useJourneyStore = create((set, get) => ({
 
   resetJourney: () => {
     dailyRngs = null;
-    set({ ...INITIAL_STATE });
+    // Back to the player's saved difficulty (a Daily run uses its own).
+    set({ ...INITIAL_STATE, difficulty: readJourneyDifficulty() });
   },
 }));
 

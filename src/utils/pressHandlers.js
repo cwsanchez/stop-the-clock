@@ -99,3 +99,21 @@ export function handlePrimaryActionKeyUp(e) {
   if (!heldKeys.delete(e.key)) return;
   e.preventDefault();
 }
+
+// R presses the on-screen Reset / Play Again button (marked with
+// `data-reset-action`) for a quick retry. Only a fresh press counts (no
+// auto-repeat, no modifiers, so Ctrl+R still reloads), and never while a
+// modal is open or the player is typing. The button itself still applies
+// its arm delay, so R mashed as a run ends can't reset it at once.
+export function handleResetKey(e) {
+  if (e.key !== 'r' && e.key !== 'R') return;
+  if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (document.querySelector('[aria-modal="true"]')) return;
+  const active = document.activeElement;
+  if (active && active.closest && active.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+
+  const reset = document.querySelector('[data-reset-action]');
+  if (!reset || reset.disabled) return;
+  e.preventDefault();
+  reset.click();
+}

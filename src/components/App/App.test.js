@@ -45,6 +45,10 @@ afterAll(() => {
 
 let now = 0;
 beforeEach(() => {
+  // Fake timers: Classic's Stop / Chain and Reset after a miss ignore presses
+  // for a moment after they appear (Controls' arm delays); `wait` steps past
+  // them deterministically.
+  jest.useFakeTimers();
   localStorage.clear();
   // Most tests are about play, not first-run guidance: treat every mode's
   // rules panel as already seen. Guidance tests clear this.
@@ -68,13 +72,16 @@ function freshTimer() {
 }
 
 afterEach(() => {
+  act(() => { jest.runOnlyPendingTimers(); });
+  jest.useRealTimers();
   jest.restoreAllMocks();
   confetti.mockClear();
   Object.values(sounds).forEach((fn) => fn.mockClear());
   delete window.matchMedia;
 });
 
-const wait = (ms) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+const wait = async (ms) => act(() => { jest.advanceTimersByTime(ms); });
+const advance = (ms) => act(() => { jest.advanceTimersByTime(ms); });
 
 function modeTab(name) {
   return screen.getAllByRole('button').find((b) => b.textContent.trim() === name);
@@ -94,6 +101,7 @@ function streakValue() {
 // activation so the press is judged at exactly that time.
 function playOneStop(ms) {
   fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
+  advance(400); // Stop arms
   now += ms;
   fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
 }
@@ -118,6 +126,7 @@ test('shows early / late / perfect after a Classic stop, from the judged time', 
   render(<App />);
   playOneStop(3970); // 03.97 -> missed, early by 0.03s
   expect(screen.getByTestId('press-offset')).toHaveTextContent('Early by 0.03s');
+  advance(400); // Reset arms after a miss
   fireEvent.click(screen.getByRole('button', { name: /reset/i }));
   expect(screen.queryByTestId('press-offset')).not.toBeInTheDocument();
 
@@ -130,29 +139,30 @@ test('offline best and streak are saved locally and shown after reload', () => {
   expect(bestValue()).toBe('0');
 
   playOneStop(2000); // hit
+  advance(400); // Chain arms
   fireEvent.click(screen.getByRole('button', { name: /chain/i }));
-  return new Promise((resolve) => setTimeout(resolve, 80)).then(() => {
-    now += 1000;
-    fireEvent.click(screen.getByRole('button', { name: /^stop$/i })); // 01.00 -> hit
-    expect(streakValue()).toBe('2');
+  advance(80);
+  advance(400); // Stop arms
+  now += 1000;
+  fireEvent.click(screen.getByRole('button', { name: /^stop$/i })); // 01.00 -> hit
+  expect(streakValue()).toBe('2');
 
-    const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY));
-    expect(saved.version).toBe(1);
-    expect(saved.modes.classic).toEqual({ best: 2, streak: 2, bestStreak: 2 });
+  const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY));
+  expect(saved.version).toBe(1);
+  expect(saved.modes.classic).toEqual({ best: 2, streak: 2, bestStreak: 2 });
 
-    // "Reload": fresh game state, same storage.
-    unmount();
-    freshTimer();
-    useGameStore.setState({ score: 0, personalBest: 0, bestStreak: 0 });
-    render(<App />);
-    expect(bestValue()).toBe('2');
-    expect(streakValue()).toBe('2');
+  // "Reload": fresh game state, same storage.
+  unmount();
+  freshTimer();
+  useGameStore.setState({ score: 0, personalBest: 0, bestStreak: 0 });
+  render(<App />);
+  expect(bestValue()).toBe('2');
+  expect(streakValue()).toBe('2');
 
-    // A miss ends the stored streak but keeps the best.
-    playOneStop(1500);
-    expect(JSON.parse(localStorage.getItem(PROGRESS_KEY)).modes.classic)
-      .toEqual({ best: 2, streak: 0, bestStreak: 2 });
-  });
+  // A miss ends the stored streak but keeps the best.
+  playOneStop(1500);
+  expect(JSON.parse(localStorage.getItem(PROGRESS_KEY)).modes.classic)
+    .toEqual({ best: 2, streak: 0, bestStreak: 2 });
 });
 
 test('corrupt saved progress does not break the app', () => {
@@ -278,8 +288,10 @@ describe('first-run rules panels', () => {
 
 describe('new personal best', () => {
   async function chainAndHit(ms) {
+    await wait(400); // Chain arms
     fireEvent.click(screen.getByRole('button', { name: /chain/i }));
     await wait(80);
+    await wait(400); // Stop arms
     now += ms;
     fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
   }
@@ -297,7 +309,7 @@ describe('new personal best', () => {
     expect(confetti).toHaveBeenCalledTimes(2);
 
     // New streak: 1 and 2 only tie or trail the best of 2.
-    fireEvent.click(screen.getByRole('button', { name: /reset/i }));
+    fireEvent.click(screen.getByRole('button', { name: /reset/i })); // after a hit: no arm delay
     playOneStop(3000);
     await chainAndHit(1000);
     await wait(250);

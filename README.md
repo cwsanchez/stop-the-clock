@@ -16,7 +16,7 @@ A precision-timing game where milliseconds decide everything. Built with **React
 4. **Stop / Hit** when the display reads **:00** (or within tolerance, depending on mode).
 5. **Submit** your score to the global leaderboard when you're done.
 
-**Tip:** Press **Space** or **Enter** to Start / Stop / HIT! (and Chain in Weenie Hut Jr) when no text field or dialog has focus. On touch screens, Stop, HIT! and Weenie Hut Jr's Chain register the moment your finger goes down.
+**Tip:** Press **Space** or **Enter** to Start / Stop / Chain / HIT! when no text field or dialog has focus — a Classic or Weenie Hut Jr streak plays entirely on Space. After a miss (or when a Fever run ends) Space / Enter press **Reset** / **Play Again** instead, and **R** does too at any stopped moment. Those wait 0.4 s after the run ends (`RETRY_ARM_DELAY_MS` in `Controls.js`), and a held key never repeats, so the press that ended a run can't also wipe its result. On touch screens, Stop, HIT! and Chain register the moment your finger goes down.
 
 **Fair timing:** The display is redrawn every animation frame, but every Stop / HIT! is judged on the exact `performance.now()` time of the input event, not the last painted frame — so a `:00` can't slip between frames. When the clock stops, it freezes on exactly the value that was judged.
 
@@ -53,7 +53,7 @@ Two options under the Start button, shown only before a game starts and saved on
 - **Extra easy** doubles the window to **±0.1 s** (centiseconds 0–10 or 90–99), the same window Journey's Easy starts with. Extra easy runs are **unranked**: there is no Submit button ("Extra easy runs aren't ranked"), they never raise your Weenie Hut Jr best, and a guest's saved streak is left alone (switching it on starts a fresh streak from 0; switching it off brings the saved one back). It's drawn as a pill switch but is a real checkbox underneath: Space toggles it and it shows a focus ring.
 - **Countdown** (0–5 s in 0.5 s steps, default 0) gives you seconds to get ready: Start shows a 3… 2… 1… countdown and the clock starts when it reaches 0. Presses, Space and Enter during the countdown do nothing; Reset or switching mode cancels it. It applies to Start only; Chain restarts the clock straight away as before.
 
-After a hit, **Chain** appears exactly where Stop was (same size, same spot) so a mouse player can keep clicking in rhythm; Submit and Reset sit below it. Stop and Chain each ignore presses for 250 ms after they appear (`SLOT_ARM_DELAY_MS` in `Controls.js`), so a double click or double tap of Space can't stop and then instantly chain, or chain and then instantly stop.
+After a hit, **Chain** appears exactly where Stop was (same size, same spot) so a mouse player can keep clicking in rhythm; Submit and Reset sit below it. Classic uses the same fixed slot. Stop and Chain each ignore presses for 250 ms after they appear (`SLOT_ARM_DELAY_MS` in `Controls.js`), so a double click or double tap of Space can't stop and then instantly chain, or chain and then instantly stop.
 
 ### Fever 🔥
 
@@ -71,9 +71,11 @@ The timer **never stops**. Keep hitting at `:00` to rack up points.
 
 **Final Score** = `rawPoints × (totalHits / totalSeconds)`
 
+During a run, each hit's timing shows under the clock (`PERFECT`, or e.g. `GREAT · 12ms early`). The mid-run **NEW BEST!** compares your best with what the run would score if it ended right now (the same efficiency-weighted formula), never with the raw running total.
+
 ### Journey ⚔️
 
-A gauntlet with lives, difficulty tiers, timed mini-bosses, run objectives, floating power-up orbs, and an efficiency-weighted final score. Every boss you beat raises the **tempo**: the hit window narrows a little, so each run escalates and ends, and skill decides how long it lasts (a steady player's Normal run lasts about 3–6 minutes). Bosses that run out of time escape and cost a life. Power-ups go into two slots and are used when you choose (keys 1 / 2). When you accept a special boss and beat it, you draft one of three perks (below). Every hit is graded PERFECT / GREAT / GOOD (cosmetic). The end screen breaks the final score down step by step.
+A gauntlet with lives, difficulty tiers (your pick is remembered on this device under `stc:v1:journeyDifficulty`), timed mini-bosses, run objectives, floating power-up orbs, and an efficiency-weighted final score. Every boss you beat raises the **tempo**: the hit window narrows a little, so each run escalates and ends, and skill decides how long it lasts (a steady player's Normal run lasts about 3–6 minutes). Bosses that run out of time escape and cost a life. Power-ups go into two slots and are used when you choose (keys 1 / 2). When you accept a special boss and beat it, you draft one of three perks (below). Every hit is graded PERFECT / GREAT / GOOD (cosmetic). The end screen breaks the final score down step by step.
 
 **Perk draft.** Only a special boss you accepted and then beat pauses the run (regular mini-boss defeats never do, so the run keeps flowing) and offers **3 random perks**; pick 1 and it lasts for the rest of the run. The clock and every timer stay frozen while you choose. A draft never repeats a card, never offers a perk you already own (Steady Hand can be taken up to 3 times), shows what's left when fewer than 3 remain, and is skipped once you own everything. Owned perks show as small pills under the power-up slots (hover one for its effect; the rules panel lists them all).
 
@@ -132,10 +134,11 @@ One seeded Journey run per day, the same for everyone. Open it with the **Daily 
 | Running (Journey) | **End Run** | After a confirm, end the run with the score so far |
 | Idle (Weenie) | **Extra easy** checkbox, **Countdown** slider (arrow keys) | Wider window (unranked) / seconds to get ready before the clock starts |
 | Countdown (Weenie) | **Reset** | Cancel the countdown. Space / Enter and presses do nothing until the clock starts |
-| Success (Classic) | **Chain** | Restart timer, keep streak |
-| Success (Weenie) | **Chain** (Space / Enter), where Stop was | Restart timer, keep streak. Ignores presses for 250 ms after it appears |
+| Success (Classic/Weenie) | **Chain** (Space / Enter), where Stop was | Restart timer, keep streak. Ignores presses for 250 ms after it appears |
 | Any stopped state | **Submit** | Push score to leaderboard (not on Weenie Extra easy runs) |
-| Any stopped state | **Reset** | Clear score and restart |
+| Any stopped state | **Reset** (R) | Clear score and restart |
+| Miss (Classic/Weenie) | **Reset** (Space / Enter / R) | Quick retry: then Space again to Start. Ignores presses for 0.4 s after the miss |
+| Fever run ended | **Play Again** (Space / Enter / R) | Back to Start Fever. Ignores presses for 0.4 s after the run ends |
 | After a streak ends / end screens | **Share** | Share the result card (or copy / download it) |
 | Journey start screen | **Play Daily** | Start today's Daily Challenge |
 
@@ -251,7 +254,7 @@ useLeaderboardStore ◄─► Supabase Postgres (scores, profiles)
 |---|---|---|
 | `profiles` | `id`, `display_name` | User display names |
 | `scores` | `user_id`, `mode`, `high_score`, `best_streak`, `updated_at` | Per-user high score per mode |
-| `leaderboard_daily` | (view) | Daily leaderboard + per-user score reads (required; definition not included in this repo — see Supabase Setup) |
+| `leaderboard_daily` | (view) | Daily leaderboard tab only (required for it; definition not included in this repo — see Supabase Setup) |
 
 The daily leaderboard resets at midnight UTC. UI shows "Daily reset in Xh Ym".
 
@@ -302,7 +305,7 @@ REACT_APP_SUPABASE_ANON_KEY=your-anon-key
 
 Run the following SQL in your Supabase SQL Editor:
 
-> **Note:** the app also reads from a `leaderboard_daily` **view** (daily leaderboard tab, personal-best lookups, and the pre-submit read in `submitScore`). That view is **required** for leaderboards to work, but its definition is **not** included in this repo — create it to match the columns the client selects (`user_id`, `mode`, `high_score`, `best_streak`, `updated_at`, `last_submit`, and a `profiles(display_name)` relation).
+> **Note:** the app also reads from a `leaderboard_daily` **view** for the **Daily** leaderboard tab only. That view is **required** for the Daily tab, but its definition is **not** included in this repo — create it to match the columns the client selects (`user_id`, `mode`, `high_score`, `best_streak`, `updated_at`, and a `profiles(display_name)` relation). Personal-best lookups and the pre-submit read in `submitScore` read the all-time `scores` table, and a submit never writes a `high_score` / `best_streak` lower than the stored one.
 
 ```sql
 -- Profiles table

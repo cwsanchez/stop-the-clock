@@ -6,6 +6,7 @@ import {
   normalizeFeverDifficulty,
   getFeverToleranceCs,
 } from '../game/judge';
+import { computeFeverScore } from '../game/feverScore';
 
 // A Fever run ends when this long passes without a hit.
 export const FEVER_INACTIVITY_MS = 5000;
@@ -150,10 +151,11 @@ const useGameStore = create((set, get) => ({
 
   endFeverRun: (elapsedMs) => {
     const { feverTotal, totalHits, feverStartMs } = get();
-    const totalMs = elapsedMs - feverStartMs;
-    const totalSecs = Math.max(totalMs / 1000, 0.1);
-    const efficiency = totalHits / totalSecs;
-    const finalScore = Math.round(feverTotal * efficiency * 100) / 100;
+    const { totalSecs, efficiency, finalScore } = computeFeverScore({
+      feverTotal,
+      totalHits,
+      durationMs: elapsedMs - feverStartMs,
+    });
 
     set({
       feverRunActive: false,
