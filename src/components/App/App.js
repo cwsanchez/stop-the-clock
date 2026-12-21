@@ -48,6 +48,7 @@ import { isStopSuccess, csToSeconds, getStopToleranceCs } from '../../utils/form
 import { shouldDecay } from '../../game/judge';
 import { feverRunBeatsBest } from '../../game/feverScore';
 import { isOverdriveActiveAt } from '../../game/feverHeat';
+import { getFeverCardGlowAnimation } from '../../game/feverVisuals';
 import {
   formatTargetCs,
   getActiveMutatorLabels,
@@ -1160,15 +1161,17 @@ export default function App() {
                       ? 'bg-amber-900/10 border-amber-400/10'
                       : 'bg-dark-800/30 border-gray-800/50'
                 }`}
-                style={
-                  isFever && feverRunActive && !prefersReducedMotion()
-                    ? feverOverdriveActive
-                      ? { animation: 'overdrive-glow 0.9s ease-in-out infinite' }
-                      : currentMultiplier >= 3
-                        ? { animation: 'fire-glow 1s ease-in-out infinite' }
-                        : {}
-                    : {}
-                }
+                style={(() => {
+                  // A slow box-shadow breath (feverVisuals.js); never a transform,
+                  // so the card itself never moves.
+                  const glow = isFever && getFeverCardGlowAnimation({
+                    active: feverRunActive,
+                    multiplier: currentMultiplier,
+                    overdriveActive: feverOverdriveActive,
+                    reducedMotion: prefersReducedMotion(),
+                  });
+                  return glow ? { animation: glow } : {};
+                })()}
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.5 }}

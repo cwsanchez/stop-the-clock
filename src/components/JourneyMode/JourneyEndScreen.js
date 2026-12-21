@@ -20,7 +20,7 @@ function DailyResult({ daily, result }) {
       className="w-full rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-center font-mono"
     >
       <span className="block text-[10px] uppercase tracking-wider text-amber-300/80">
-        Daily Challenge · {formatDateKey(daily.date)}
+        Daily Challenge · {getDifficultyLabel(daily.mutators?.difficulty)} · {formatDateKey(daily.date)}
       </span>
       <span className="block text-sm text-gray-300 mt-1">
         Today&apos;s best <span className="font-display tabular-nums text-amber-300">{best.toFixed(1)}</span>

@@ -2,7 +2,8 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Heart, Zap } from 'lucide-react';
 import useTimerStore from '../../stores/useTimerStore';
-import { OBJECTIVES, STARTING_LIVES } from '../../stores/useJourneyStore';
+import { OBJECTIVES, STARTING_LIVES, getObjectiveWaveProgress } from '../../stores/useJourneyStore';
+import { isBlindFinishHidden } from '../../game/classicMutators';
 import { formatTime, csToSeconds } from '../../utils/formatTime';
 import { getJourneyTolerance, getMaxTempoLevel, HIT_TIERS } from '../../game/judge';
 import { PERKS } from '../../game/perks';
@@ -157,15 +158,26 @@ export function PerkBadges({ owned, steadyHandHits = 0 }) {
 }
 
 /* ─── Objective Progress Bars ─── */
-export function ObjectiveProgress({ powerUpsCollected, totalHits, bossesDefeated }) {
+// Progress toward the current wave's targets (getObjectiveWaveProgress).
+// From Wave 2 on, a small "Wave N" tag sits above the bars; Wave 1 shows
+// none, so a first run looks exactly as before.
+export function ObjectiveProgress({ powerUpsCollected, totalHits, bossesDefeated, wave = 1 }) {
   const values = [powerUpsCollected, totalHits, bossesDefeated];
 
   return (
-    <div className="flex items-stretch gap-3 w-full max-w-md">
+    <div className="flex flex-col items-center w-full max-w-md">
+      {wave > 1 && (
+        <span
+          data-testid="objective-wave"
+          className="mb-1 text-[9px] font-mono uppercase tracking-[0.2em] text-amber-300/80"
+        >
+          Wave {wave}
+        </span>
+      )}
+    <div className="flex items-stretch gap-3 w-full" data-testid="objective-bars" data-wave={wave}>
       {OBJECTIVES.map((obj, i) => {
-        const current = Math.min(values[i], obj.target);
-        const pct = current / obj.target;
-        const complete = current >= obj.target;
+        const { current, target, complete } = getObjectiveWaveProgress(obj, values[i], wave);
+        const pct = current / target;
 
         return (
           <div key={obj.id} className="flex flex-col items-center flex-1 min-w-0">
@@ -194,11 +206,12 @@ export function ObjectiveProgress({ powerUpsCollected, totalHits, bossesDefeated
               className="text-[9px] font-mono mt-0.5 tabular-nums"
               style={{ color: complete ? '#4ade80' : '#6b7280' }}
             >
-              {current}/{obj.target}
+              {current}/{target}
             </span>
           </div>
         );
       })}
+    </div>
     </div>
   );
 }
@@ -283,15 +296,23 @@ export function journeyClockFontSize({ multiplier, active, minutesDigits = 2 }) 
 
 // `pulse` is the hit feedback (a pulse per hit unless motion is reduced);
 // `shake` is true while a life-lost flash shows (never with reduced motion).
+// `veiled` (Veiled Clock is up): the centiseconds fade out for the 35 cs
+// before the target (`targetCs`, .50 while it is forced) and snap back,
+// the same Blind Finish rule as the Classic mutator; the column keeps its
+// width, so nothing moves.
 // The clock's row is always as tall as the normal (below ×3) clock: a hidden
 // sizer holds the height and the digits are centred on top of it (absolute,
 // so they never size the row). Growing at ×3 then only paints larger into
 // the gaps around the clock and never moves anything below, such as the
 // HIT! button, while keeping the card short enough to keep HIT! on screen.
 const CLOCK_TEXT = 'font-display tracking-tight';
-export function JourneyTimer({ multiplier, active, pulse = null, shake = false }) {
+export function JourneyTimer({
+  multiplier, active, pulse = null, shake = false, veiled = false, targetCs = 0,
+}) {
   const elapsedMs = useTimerStore(state => state.elapsedMs);
+  const running = useTimerStore(state => state.running);
   const { minutes, seconds, centiseconds } = formatTime(elapsedMs);
+  const veilHidden = isBlindFinishHidden(elapsedMs, { blind: veiled && active, running, targetCs });
   const fontSize = journeyClockFontSize({ multiplier, active, minutesDigits: minutes.length });
   const reservedFontSize = journeyClockFontSize({ multiplier: 1, active: true });
   const intensity = Math.min((multiplier - 1) / 4, 1);
@@ -328,7 +349,14 @@ export function JourneyTimer({ multiplier, active, pulse = null, shake = false }
           <span className="mx-1 opacity-40">:</span>
           <span className="tabular-nums">{seconds}</span>
           <span className="mx-1 opacity-40">:</span>
-          <span className="tabular-nums">{centiseconds}</span>
+          <span
+            className="tabular-nums transition-opacity duration-100"
+            data-testid="journey-clock-cs"
+            data-veil-hidden={veilHidden ? 'true' : 'false'}
+            style={veilHidden ? { opacity: 0 } : undefined}
+          >
+            {centiseconds}
+          </span>
         </div>
       </div>
       {active && (

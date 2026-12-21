@@ -49,16 +49,19 @@
     text-shadow: 0 0 15px rgba(255, 68, 0, 0.7), 0 0 50px rgba(255, 68, 0, 0.4), 0 0 80px rgba(255, 0, 68, 0.2);
   }
 
+  /* 3×+ / Overdrive glows are kept tight (M6): wide 100–150 px halos washed
+     over the whole clock row and, clipped by the digit roll boxes, drew a
+     visible rectangle behind the minutes / seconds. */
   .text-shadow-fever-fire {
-    text-shadow: 0 0 20px rgba(255, 0, 68, 0.8), 0 0 60px rgba(255, 68, 0, 0.5), 0 0 100px rgba(255, 0, 68, 0.3);
+    text-shadow: 0 0 14px rgba(255, 0, 68, 0.7), 0 0 36px rgba(255, 68, 0, 0.38), 0 0 64px rgba(255, 0, 68, 0.18);
   }
 
   .text-shadow-fever-inferno {
-    text-shadow: 0 0 25px rgba(255, 0, 100, 0.9), 0 0 60px rgba(255, 34, 0, 0.7), 0 0 100px rgba(255, 0, 68, 0.5), 0 0 150px rgba(255, 140, 0, 0.3);
+    text-shadow: 0 0 16px rgba(255, 0, 100, 0.75), 0 0 40px rgba(255, 34, 0, 0.42), 0 0 72px rgba(255, 0, 68, 0.22);
   }
 
   .text-shadow-fever-overdrive {
-    text-shadow: 0 0 22px rgba(253, 224, 71, 0.95), 0 0 55px rgba(251, 191, 36, 0.7), 0 0 95px rgba(245, 158, 11, 0.45);
+    text-shadow: 0 0 14px rgba(253, 224, 71, 0.8), 0 0 36px rgba(251, 191, 36, 0.42), 0 0 66px rgba(245, 158, 11, 0.22);
   }
 }
 
@@ -77,21 +80,23 @@
   }
 }
 
+/* Fever card glow: box-shadow only (no transform), a gentle breath rather
+   than a throb (M6 toned the peak down; durations live in feverVisuals.js). */
 @keyframes fire-glow {
   0%, 100% {
-    box-shadow: 0 0 20px rgba(255, 68, 0, 0.3), 0 0 60px rgba(255, 0, 68, 0.15);
+    box-shadow: 0 0 18px rgba(255, 68, 0, 0.26), 0 0 48px rgba(255, 0, 68, 0.12);
   }
   50% {
-    box-shadow: 0 0 40px rgba(255, 68, 0, 0.5), 0 0 80px rgba(255, 0, 68, 0.25), 0 0 120px rgba(255, 140, 0, 0.1);
+    box-shadow: 0 0 30px rgba(255, 68, 0, 0.38), 0 0 66px rgba(255, 0, 68, 0.18);
   }
 }
 
 @keyframes overdrive-glow {
   0%, 100% {
-    box-shadow: 0 0 24px rgba(251, 191, 36, 0.35), 0 0 64px rgba(245, 158, 11, 0.18);
+    box-shadow: 0 0 20px rgba(251, 191, 36, 0.3), 0 0 52px rgba(245, 158, 11, 0.15);
   }
   50% {
-    box-shadow: 0 0 46px rgba(253, 224, 71, 0.55), 0 0 90px rgba(245, 158, 11, 0.3), 0 0 130px rgba(251, 191, 36, 0.15);
+    box-shadow: 0 0 34px rgba(253, 224, 71, 0.42), 0 0 72px rgba(245, 158, 11, 0.22);
   }
 }
 
@@ -146,14 +151,16 @@
 }
 
 /* Tactile clock-digit lock-in pop on successful stops / hits (zero layout shift). */
+/* --lock-in-scale / --lock-in-brightness come from Timer.js
+   (src/game/feverVisuals.js): 1.06 / 1.32 by default, gentler in Fever. */
 @keyframes timer-lock-in-0 {
   0% { transform: scale(1); filter: brightness(1); }
-  32% { transform: scale(1.06); filter: brightness(1.32); }
+  32% { transform: scale(var(--lock-in-scale, 1.06)); filter: brightness(var(--lock-in-brightness, 1.32)); }
   100% { transform: scale(1); filter: brightness(1); }
 }
 @keyframes timer-lock-in-1 {
   0% { transform: scale(1); filter: brightness(1); }
-  32% { transform: scale(1.06); filter: brightness(1.32); }
+  32% { transform: scale(var(--lock-in-scale, 1.06)); filter: brightness(var(--lock-in-brightness, 1.32)); }
   100% { transform: scale(1); filter: brightness(1); }
 }
 .timer-lock-in-0 {

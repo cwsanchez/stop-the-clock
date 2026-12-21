@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Zap } from 'lucide-react';
-import useJourneyStore, { POWERUPS } from '../../stores/useJourneyStore';
+import useJourneyStore, { POWERUPS, HALF_SECOND_TARGET_CS, isVeilActive } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { pressHandlers } from '../../utils/pressHandlers';
 import { prefersReducedMotion } from '../../utils/motion';
@@ -90,8 +90,9 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     bossOrbs,
     specialBossOffer, currentSpecialBoss, specialBossMultiplierEndMs, specialBonusBoss,
     forceHalfSecond, reaperOrbs, difficulty, tempoLevel, bossDeadline, specialBossProgress,
-    perks, perkDraft, steadyHandHits,
+    perks, perkDraft, steadyHandHits, objectiveWave,
   } = useJourneyStore();
+  const veiled = useJourneyStore(isVeilActive);
   const personalBest = useGameStore((s) => s.personalBest);
   const {
     shieldFlash, lifeLostFlash, escapedBoss, hitFeedback, multiplierBumps, tierSwell,
@@ -336,6 +337,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
           active={journeyActive}
           pulse={hitFeedback}
           shake={lifeLostFlash}
+          veiled={veiled}
+          targetCs={forceHalfSecond ? HALF_SECOND_TARGET_CS : 0}
         />
         {journeyActive && <HitTierLabel feedback={hitFeedback} />}
 
@@ -346,7 +349,9 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
             data-testid="journey-status"
             className="h-5 max-w-full truncate whitespace-nowrap text-xs sm:text-sm leading-5 font-mono tracking-wide mt-2 text-purple-300/70"
           >
-            {currentMultiplier >= 4
+            {forceHalfSecond
+              ? 'Target .50 — hit on the half second! 🕰️'
+              : currentMultiplier >= 4
               ? 'COSMIC POWER! Keep going! ✨'
               : currentMultiplier >= 3
                 ? 'Blazing through! ⚔️'
@@ -395,6 +400,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
             powerUpsCollected={powerUpsCollected}
             totalHits={totalHits}
             bossesDefeated={bossesDefeated}
+            wave={objectiveWave}
           />
         </div>
       )}

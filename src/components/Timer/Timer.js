@@ -16,17 +16,38 @@ import {
   getOverdriveRemainingMs,
   isOverdriveActiveAt,
 } from '../../game/feverHeat';
+import {
+  feverShakeKeyframes,
+  getFeverShake,
+  getFeverTimerScale,
+  getLockInBrightness,
+  getLockInScale,
+  getTimerFallbackFontSize,
+  getTimerFontSize,
+} from '../../game/feverVisuals';
+
+// Container query units (cqi) size the digits to the Timer's own width.
+// Browsers without them get the min(rem, vw) fallback.
+const SUPPORTS_CQI = typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+  && CSS.supports('width', '1cqi');
 
 function TimerDigit({ value, label }) {
   return (
     <div className="flex flex-col items-center" data-testid={`timer-${label}`} data-value={value}>
-      <div className="relative overflow-hidden">
+      {/*
+        No overflow clipping here: an overflow-hidden box clipped the Fever
+        text-shadow glow into a hard-edged rectangle that lit up behind the
+        minutes / seconds digits at 3×+ (the M6 "seconds highlight"). The
+        roll is a short fade with a small offset instead, so nothing needs
+        clipping and the glow falls off naturally like the cs column's.
+      */}
+      <div className="relative" data-testid={`timer-${label}-roll`}>
         <AnimatePresence mode="popLayout">
           <motion.span
             key={value}
-            initial={{ y: 20, opacity: 0 }}
+            initial={{ y: 6, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -20, opacity: 0 }}
+            exit={{ y: -6, opacity: 0 }}
             transition={{ duration: 0.1 }}
             className="inline-block tabular-nums"
           >
@@ -41,9 +62,10 @@ function TimerDigit({ value, label }) {
   );
 }
 
+// Sized in em so it scales with the (container-sized) digits.
 function TimerSeparator({ colorClass }) {
   return (
-    <span className={`text-4xl sm:text-5xl md:text-6xl font-display mx-1 self-start mt-1 ${colorClass}`}>
+    <span className={`text-[0.5em] font-display mx-[0.08em] self-start mt-[0.08em] ${colorClass}`}>
       :
     </span>
   );
@@ -75,12 +97,14 @@ function FeverBadge({ multiplier, overdriveActive = false, reducedMotion = false
       initial={{ opacity: 0, scale: 0.8, rotate: -5 }}
       animate={{
         opacity: 1,
-        scale: !reducedMotion && (isMax || overdriveActive) ? [1, 1.05, 1] : 1,
+        // A slow, small breath at 4×+ / Overdrive (was 1.05 every 0.4 s,
+        // which read as part of the box shake).
+        scale: !reducedMotion && (isMax || overdriveActive) ? [1, 1.025, 1] : 1,
         rotate: reducedMotion ? 0 : [-5, 5, -3, 3, 0],
       }}
       transition={{
         duration: 0.5,
-        scale: !reducedMotion && (isMax || overdriveActive) ? { repeat: Infinity, duration: 0.4 } : undefined,
+        scale: !reducedMotion && (isMax || overdriveActive) ? { repeat: Infinity, duration: 1.2 } : undefined,
       }}
       className="absolute -top-4 -right-4 sm:-top-6 sm:-right-8 z-20"
     >
@@ -286,6 +310,14 @@ export default function Timer() {
 
   // Crisp, brief lock-in pop on a hit (Classic / Weenie stop-success, or Fever hit).
   // Zero layout shift; disabled when prefers-reduced-motion is enabled.
+  // Fever's digits grow a little with the multiplier, within a hard cap
+  // (src/game/feverVisuals.js), and are sized to the Timer's own width so
+  // they never overflow the card on a 360 px phone.
+  const timerScale = getFeverTimerScale({
+    active: isFever && feverRunActive,
+    multiplier,
+    overdriveActive: overdriveNow,
+  });
   const isLockInActive = !reducedMotion && (
     phase === 'stopped-success'
     || (isFever && feverRunActive && totalHits > 0)
@@ -329,25 +361,41 @@ export default function Timer() {
     return 'text-neon-cyan/40';
   };
 
-  const timerSizeClass = isFever && feverRunActive && multiplier >= 3
-    ? 'text-7xl sm:text-8xl md:text-9xl lg:text-[10rem]'
-    : 'text-6xl sm:text-7xl md:text-8xl lg:text-9xl';
+  const digitsStyle = {
+    fontSize: SUPPORTS_CQI ? getTimerFontSize(timerScale) : getTimerFallbackFontSize(timerScale),
+    '--lock-in-scale': getLockInScale({ fever: isFever, timerScale }),
+    '--lock-in-brightness': getLockInBrightness({ fever: isFever && feverRunActive, multiplier }),
+  };
 
-  const shakeIntensity = !reducedMotion && isFever && feverRunActive && multiplier >= 4;
+  // Bounded sway at 4×+ / Overdrive (max FEVER_SHAKE_MAX_PX, none with
+  // reduced motion); it replaced a ±1 px jitter every 0.15 s.
+  const feverShake = getFeverShake({
+    active: isFever && feverRunActive,
+    multiplier,
+    overdriveActive: overdriveNow,
+    reducedMotion,
+  });
 
   return (
     <motion.div
       className="relative select-none"
+      data-testid="timer-root"
+      data-timer-scale={timerScale}
+      data-shake-px={feverShake ? feverShake.amplitudePx : 0}
+      // The Timer is its own size container: its width comes from the card,
+      // never from the digits, so changing digit widths can't resize the
+      // card, and the digits (in cqi) always fit inside it.
+      style={{ containerType: 'inline-size' }}
       animate={
         phase === 'stopped-fail' && !isFever
           ? { x: [0, -6, 6, -4, 4, 0] }
-          : shakeIntensity
-            ? { x: [0, -1, 1, -1, 1, 0] }
-            : {}
+          : feverShake
+            ? { x: feverShakeKeyframes(feverShake) }
+            : { x: 0 }
       }
       transition={
-        shakeIntensity
-          ? { duration: 0.15, repeat: Infinity }
+        feverShake
+          ? { duration: feverShake.periodS, repeat: Infinity, ease: 'easeInOut' }
           : { duration: 0.4 }
       }
     >
@@ -374,7 +422,8 @@ export default function Timer() {
         data-testid="timer-digits"
         data-lock-in={isLockInActive ? 'true' : 'false'}
         data-overdrive={overdriveNow ? 'true' : 'false'}
-        className={`flex items-baseline justify-center font-display ${timerSizeClass} tracking-tight transition-colors duration-300 ${getTimerColor()} ${lockInClass}`}
+        className={`flex items-baseline justify-center font-display whitespace-nowrap tracking-tight transition-colors duration-300 ${getTimerColor()} ${lockInClass}`}
+        style={digitsStyle}
       >
         <TimerDigit value={minutes} label="min" />
         <TimerSeparator colorClass={getSeparatorColor()} />
@@ -436,8 +485,8 @@ export default function Timer() {
                   ? '0 0 10px rgba(255, 68, 0, 0.5)'
                   : 'none',
             }}
-            animate={reducedMotion ? { opacity: 0.9 } : { opacity: [0.5, 1, 0.5] }}
-            transition={reducedMotion ? undefined : { duration: 0.3, repeat: Infinity }}
+            animate={reducedMotion ? { opacity: 0.9 } : { opacity: [0.6, 1, 0.6] }}
+            transition={reducedMotion ? undefined : { duration: 1, repeat: Infinity }}
           />
           <FeverHeatHud
             heat={feverHeat}

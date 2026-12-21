@@ -297,4 +297,34 @@ describe('Daily Challenge', () => {
     expect(JSON.parse(localStorage.getItem(PROGRESS_KEY)).modes.journey.best).toBeGreaterThan(0);
     expect(JSON.parse(localStorage.getItem(DAILY_KEY)).days['2026-12-16'].attempts).toBe(1);
   });
+
+  test('Easy / Normal toggle (M6): defaults to Normal; an Easy daily records only the Easy best', () => {
+    useGameStore.getState().setMode('journey');
+    render(<App />);
+    expect(screen.getByTestId('daily-difficulty-normal')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('daily-difficulty-easy')).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByTestId('daily-difficulty-easy'));
+    expect(screen.getByTestId('daily-difficulty-easy')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('daily-challenge-card')).toHaveTextContent(/seeded Journey on Easy/);
+
+    playDaily(3);
+    expect(useJourneyStore.getState()).toMatchObject({ difficulty: 'easy', daily: { mutators: { difficulty: 'easy' } } });
+    const score = useJourneyStore.getState().finalScore;
+    expect(screen.getByTestId('daily-result')).toHaveTextContent(/Daily Challenge · Easy/);
+    expect(screen.getByTestId('daily-result')).toHaveTextContent(`Today's best ${score.toFixed(1)}`);
+    expect(JSON.parse(localStorage.getItem(DAILY_KEY)).days['2026-12-16']).toEqual({
+      best: 0, attempts: 0, easy: { best: score, attempts: 1 },
+    });
+    // Daily runs never touch the normal Journey best.
+    const progress = JSON.parse(localStorage.getItem(PROGRESS_KEY));
+    expect(progress ? progress.modes.journey.best : 0).toBe(0);
+
+    // Back on the start screen the card shows the selected difficulty's best.
+    advance(400);
+    fireEvent.click(button(/play again/i));
+    expect(screen.getByTestId('daily-difficulty-normal')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('daily-best')).toHaveTextContent("Today's best 0.0");
+    fireEvent.click(screen.getByTestId('daily-difficulty-easy'));
+    expect(screen.getByTestId('daily-best')).toHaveTextContent(`Today's best ${score.toFixed(1)} · 1 try`);
+  });
 });

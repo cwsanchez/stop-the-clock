@@ -90,9 +90,9 @@ const alphaOf = (style) => {
 };
 
 describe('boss arena configs', () => {
-  test('every Journey boss id (4 mini + 3 special) maps to its own arena', () => {
+  test('every Journey boss id (6 mini + 3 special) maps to its own arena', () => {
     expect(JOURNEY_BOSS_IDS.sort()).toEqual([...BOSS_ARENA_IDS].sort());
-    expect(BOSS_ARENA_IDS).toHaveLength(7);
+    expect(BOSS_ARENA_IDS).toHaveLength(9);
     JOURNEY_BOSS_IDS.forEach((id) => {
       const arena = getBossArena(id);
       expect(arena).not.toBeNull();
@@ -103,8 +103,8 @@ describe('boss arena configs', () => {
         arena[k].forEach((c) => expect(c).toBeGreaterThanOrEqual(0));
       });
     });
-    // Seven distinct motifs: no two bosses share a backdrop.
-    expect(new Set(BOSS_ARENA_IDS.map((id) => BOSS_ARENAS[id].motif)).size).toBe(7);
+    // Nine distinct motifs: no two bosses share a backdrop.
+    expect(new Set(BOSS_ARENA_IDS.map((id) => BOSS_ARENAS[id].motif)).size).toBe(9);
   });
 
   test('arena names and accents match the bosses they belong to', () => {
@@ -124,6 +124,15 @@ describe('boss arena configs', () => {
     expect(BOSS_ARENAS.phantomLord.motif).toBe('prismWaves');
     expect(BOSS_ARENAS.lichKing.motif).toBe('auroraCurtains');
     expect(BOSS_ARENAS.soulReaper.motif).toBe('eclipseAsh');
+  });
+
+  test('M6 motifs: Pendulum swings an arc, Veiled Clock drifts mist rings', () => {
+    expect(BOSS_ARENAS.pendulum.motif).toBe('pendulumArc');
+    expect(BOSS_ARENAS.veiled.motif).toBe('veilRings');
+    expect(pickArenaId(['pendulum'])).toBe('pendulum');
+    expect(pickArenaId([undefined, 'veiled'])).toBe('veiled');
+    // A special boss still takes priority over the new mini-bosses.
+    expect(pickArenaId(['phantomLord', 'pendulum'])).toBe('phantomLord');
   });
 
   test('unknown, empty and non-string ids have no arena', () => {

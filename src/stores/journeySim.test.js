@@ -1,4 +1,8 @@
 import useJourneyStore from './useJourneyStore';
+import { PERKS } from '../game/perks';
+
+// Every pick a run can make (Steady Hand stacks): the most drafts possible.
+const PERK_PICKS_MAX = PERKS.reduce((n, p) => n + (p.maxStacks || 1), 0);
 
 // A seeded simulation of whole Journey runs, played through the real store:
 // tick() every 250 ms (as the game loop does) and journeyPress() for every
@@ -161,11 +165,14 @@ test('a steady average player\'s median Normal run ends within 3–6 minutes', (
   expect(r.medianSeconds).toBeLessThanOrEqual(360);
   // Every run ends: the tempo, not patience, decides it.
   expect(r.maxSeconds).toBeLessThan(MAX_RUN_MS / 1000);
-  // …with the perks it drafted along the way: one per special boss beaten,
-  // and at most 3 are accepted per run (perks after every boss, M1: median
-  // 217 s; drafts only after special bosses: median 183 s).
-  expect(r.medianPerks).toBeGreaterThanOrEqual(2);
-  expect(r.medianPerks).toBeLessThanOrEqual(3);
+  // …with the perks it drafted along the way: one per special boss beaten
+  // (perks after every boss, M1: median 217 s; drafts only after special
+  // bosses: median 183 s). Until M6 a run accepted at most 3 special
+  // bosses; objective waves (Wave 2+) now keep offering them, so a steady
+  // player drafts more than 3 (M6: median 8 perks, 183 s; over 160 seeds
+  // the median run is 188 s).
+  expect(r.medianPerks).toBeGreaterThan(3);
+  expect(r.medianPerks).toBeLessThanOrEqual(PERK_PICKS_MAX);
 });
 
 test('Easy runs end too, a little later than Normal', () => {

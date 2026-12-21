@@ -1022,6 +1022,10 @@ export default function JourneyStageCanvas({
           phase,
           weight: 0,
           chain: clamp((st.streak || 0) / 12, 0, 1),
+          // Whole beats so far (the Pendulum swings to alternate sides).
+          beat: st.beat === 'clock'
+            ? Math.floor(((getElapsedNow() || 0) + (st.forceHalfSecond ? 500 : 0)) / 1000)
+            : Math.floor(eng.timeSec),
           drawStamp,
         };
         ctx.save();
