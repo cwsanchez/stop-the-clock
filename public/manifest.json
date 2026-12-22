@@ -1,11 +1,11 @@
 {
   "short_name": "Stop the Clock",
   "name": "Stop the Clock!",
-  "description": "A precision timing game. Stop the clock exactly when centiseconds hit 00 to score points and build your streak.",
+  "description": "Precision timing game — stop the clock on :00 across Casual, Classic, Fever, and Journey modes.",
   "icons": [
     {
       "src": "favicon.ico",
-      "sizes": "64x64 32x32 24x24 16x16",
+      "sizes": "48x48 32x32 16x16",
       "type": "image/x-icon"
     },
     {

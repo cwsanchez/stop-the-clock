@@ -247,9 +247,9 @@ describe('Classic: fixed-slot Space / Enter Start → Stop → Chain', () => {
     expect(phase()).toBe('idle');
   });
 
-  test('Weenie Hut Jr keeps its slot and gets the same Space retry after a miss', () => {
+  test('Casual keeps its slot and gets the same Space retry after a miss', () => {
     render(<App />);
-    fireEvent.click(modeTab('Weenie Hut Jr'));
+    fireEvent.click(modeTab('Casual'));
     expect(screen.getByTestId('weenie-main-slot')).toBeInTheDocument();
     space();
     advance(SLOT_ARM_DELAY_MS);

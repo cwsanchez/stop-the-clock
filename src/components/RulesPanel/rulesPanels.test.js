@@ -87,22 +87,23 @@ test('the Fever rules show the numbers the game uses', () => {
   expect(text).toContain("Easy bests are kept separately and aren't on the leaderboard");
 });
 
-test('the Weenie Hut Jr rules show its real hit window', () => {
+test('the Casual rules show its real hit window', () => {
   render(<ClassicRulesPanel mode="weenie" />);
-  const text = panelText('How Weenie Hut Jr Works');
+  const text = panelText('How Casual Works');
   const cs = STOP_TOLERANCE_CS.weenie;
   expect(text).toContain(`within ${tol(cs)} of :00`);
   expect(text).toContain(`(:${100 - cs} to :${String(cs).padStart(2, '0')})`);
 });
 
-test('the Weenie Hut Jr rules show the Extra easy window and that it is unranked', () => {
+test('the Casual rules show the Extra easy window and that it is unranked', () => {
   render(<ClassicRulesPanel mode="weenie" />);
-  const text = panelText('How Weenie Hut Jr Works');
+  const text = panelText('How Casual Works');
   const cs = STOP_TOLERANCE_CS.weenieExtraEasy;
   expect(text).toContain(`widens that to ${tol(cs)} (:${100 - cs} to :${cs})`);
   expect(text).toContain("Extra easy runs aren't ranked");
   expect(text).toContain('Countdown (up to 5s) gives you time to get ready before the clock starts');
   expect(text).not.toMatch(/start gap/i);
+  expect(text).not.toMatch(/weenie/i);
   expect(text).toContain('Space or Enter works as Start / Stop / Chain');
 });
 

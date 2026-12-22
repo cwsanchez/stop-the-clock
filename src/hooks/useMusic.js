@@ -15,8 +15,11 @@ function isHidden() {
 // run starts, so the AudioContext is only touched after a user gesture.
 // Fever / Journey get the 120 BPM groove; Classic / Weenie a beatless
 // ambient pad that carries on across stops and chains (see musicState.js).
-// The Music toggle (musicMuted) is separate from the SFX mute (muted).
+// The master mute (muted) silences both SFX and music; the separate Music
+// toggle (musicMuted) mutes music only while preserving preference across
+// master mute/unmute.
 export default function useMusic() {
+  const muted = useSettingsStore((s) => s.muted);
   const musicMuted = useSettingsStore((s) => s.musicMuted);
   const phase = useTimerStore((s) => s.phase);
   const mode = useGameStore((s) => s.mode);
@@ -49,6 +52,7 @@ export default function useMusic() {
   const {
     playing, ducked, intensity, style, lingerMs,
   } = getMusicState({
+    muted,
     musicMuted,
     hidden,
     mode,

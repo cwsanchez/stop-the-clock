@@ -28,7 +28,7 @@ const INITIAL_FEVER_2_STATE = {
 };
 
 const useGameStore = create((set, get) => ({
-  mode: 'classic', // 'classic' | 'weenie' | 'fever' | 'journey'
+  mode: 'weenie', // 'weenie' (Casual) | 'classic' | 'fever' | 'journey'
   score: 0,
   personalBest: 0,
   bestStreak: 0,

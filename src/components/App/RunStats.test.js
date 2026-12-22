@@ -125,7 +125,7 @@ describe('Classic: offsets recorded, histogram + Share after the miss', () => {
     fireEvent.click(button(/^stop$/i));
     await act(async () => { fireEvent.click(button(/share your classic result/i)); });
     expect(writeText).toHaveBeenCalledWith(
-      '⏱️ Stop the Clock! Classic — Streak 1\n🟩🟥\navg 146 ms late · 1 of 2 perfect',
+      '⏱️ Stop the Clock! Classic — Streak 1\n🟩🟥\navg 146 ms late · 1 of 2 perfect\nlocalhost',
     );
     expect(screen.getByTestId('share-feedback')).toHaveTextContent('Copied!');
     delete window.navigator.clipboard;
@@ -144,7 +144,7 @@ describe('Classic: offsets recorded, histogram + Share after the miss', () => {
     fireEvent.click(button(/^stop$/i));
     advance(400); // Reset arms after a miss
     fireEvent.click(button(/reset/i));
-    fireEvent.click(modeTab('Weenie Hut Jr') || screen.getAllByRole('button').find((b) => /weenie/i.test(b.textContent)));
+    fireEvent.click(modeTab('Casual') || screen.getAllByRole('button').find((b) => /casual/i.test(b.textContent)));
     expect(useRunStatsStore.getState().offsets.classic).toEqual([]);
   });
 });
@@ -158,7 +158,7 @@ test('Weenie on Extra easy: the summary is labelled Extra easy', () => {
   fireEvent.click(button(/^start$/i));
   advanceClockTo(1400);
   fireEvent.click(screen.getByTestId('weenie-stop')); // miss
-  expect(button('Share your Weenie Hut Jr (Extra easy) result')).toBeInTheDocument();
+  expect(button('Share your Casual (Extra easy) result')).toBeInTheDocument();
   act(() => { useSettingsStore.setState({ weenieExtraEasy: false }); });
 });
 

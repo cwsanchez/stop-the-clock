@@ -404,12 +404,29 @@ describe('useMusic', () => {
     expect(lastRamp(master())).toBe(AMBIENT_MASTER_GAIN);
   });
 
-  test('SFX mute does not stop the music', () => {
-    render(<MusicHarness />);
+  test('master mute stops music and master unmute restores previous music preference', () => {
+    render(<><MusicHarness /><MusicToggle /></>);
     act(() => { useTimerStore.setState({ phase: 'running', running: true }); });
-    const rampCount = master().gain.linearRampToValueAtTime.mock.calls.length;
+    expect(lastRamp(master())).toBe(AMBIENT_MASTER_GAIN);
+
+    // Master mute silences music without overwriting musicMuted.
     act(() => { useSettingsStore.getState().setMuted(true); });
-    expect(master().gain.linearRampToValueAtTime.mock.calls.length).toBe(rampCount);
+    expect(lastRamp(master())).toBe(0);
+    expect(useSettingsStore.getState().musicMuted).toBe(false);
+    expect(screen.getByTestId('music-muted-strike')).toBeInTheDocument();
+
+    // Master unmute restores music because musicMuted was false.
+    act(() => { useSettingsStore.getState().setMuted(false); });
+    expect(lastRamp(master())).toBe(AMBIENT_MASTER_GAIN);
+    expect(screen.queryByTestId('music-muted-strike')).not.toBeInTheDocument();
+
+    // If user turns music off, then master-mutes and unmutes, music stays off.
+    act(() => { useSettingsStore.getState().setMusicMuted(true); });
+    expect(lastRamp(master())).toBe(0);
+    act(() => { useSettingsStore.getState().setMuted(true); });
+    act(() => { useSettingsStore.getState().setMuted(false); });
+    expect(useSettingsStore.getState().musicMuted).toBe(true);
+    expect(lastRamp(master())).toBe(0);
   });
 
   test('unmount stops the music and removes the listener', () => {

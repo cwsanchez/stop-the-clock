@@ -9,6 +9,8 @@ export default function UserHeader() {
   const { user, profile, signOut, setShowAuthModal } = useAuthStore();
   const [showProfile, setShowProfile] = useState(false);
 
+  if (!supabaseConfigured && !user) return null;
+
   return (
     <div className="flex items-center gap-2">
       <AnimatePresence mode="wait">

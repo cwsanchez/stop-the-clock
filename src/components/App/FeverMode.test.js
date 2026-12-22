@@ -135,7 +135,7 @@ describe('Fever difficulty selector and persistence', () => {
     expect(easyBtn()).toHaveAttribute('aria-pressed', 'true');
 
     // Hidden on other modes.
-    ['Classic', 'Weenie Hut Jr', 'Journey'].forEach((name) => {
+    ['Classic', 'Casual', 'Journey'].forEach((name) => {
       fireEvent.click(modeTab(name));
       expect(screen.queryByTestId('fever-difficulty-select')).not.toBeInTheDocument();
     });

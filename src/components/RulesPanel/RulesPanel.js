@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Info } from 'lucide-react';
 import { hasSeenRules, markRulesSeen } from '../../lib/rulesSeen';
@@ -18,6 +18,23 @@ export default function RulesPanel({ mode, title, icon: Icon, theme, widthClass 
   const rootRef = useRef(null);
   const closeRef = useRef(null);
   const titleId = useId();
+
+  // Keep the open panel's bottom inside the viewport wherever the card sits
+  // (the body scrolls instead). Measured from the panel's own top, so it
+  // holds on short screens and in every mode.
+  const [maxH, setMaxH] = useState(null);
+  useLayoutEffect(() => {
+    if (!expanded) return undefined;
+    const measure = () => {
+      const dialog = rootRef.current && rootRef.current.querySelector('[role="dialog"]');
+      if (!dialog) return;
+      const top = dialog.getBoundingClientRect().top;
+      setMaxH(Math.max(160, Math.floor(window.innerHeight - top - 20)));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [expanded]);
 
   // First visit to this mode: open once, and remember it.
   useEffect(() => {
@@ -85,15 +102,16 @@ export default function RulesPanel({ mode, title, icon: Icon, theme, widthClass 
           {expanded && (
             <motion.div
               role="dialog"
+              style={maxH ? { maxHeight: maxH } : undefined}
               aria-modal="true"
               aria-labelledby={titleId}
               initial={{ opacity: 0, y: -6, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -6, scale: 0.95 }}
               transition={{ duration: 0.15 }}
-              className={`absolute right-0 top-9 ${widthClass} bg-dark-800 border rounded-2xl shadow-2xl overflow-hidden z-30 ${theme.panel}`}
+              className={`absolute right-0 top-9 ${widthClass} max-w-[calc(100vw-2.5rem)] max-h-[calc(100vh-23rem)] flex flex-col bg-dark-800 border rounded-2xl shadow-2xl overflow-hidden z-30 ${theme.panel}`}
             >
-              <div className={`flex items-center justify-between px-4 py-2.5 ${theme.header}`}>
+              <div className={`shrink-0 flex items-center justify-between px-4 py-2.5 ${theme.header}`}>
                 <div className="flex items-center gap-2">
                   <Icon size={13} className={theme.accent} />
                   <span id={titleId} className={`text-xs font-display uppercase tracking-wider ${theme.accent}`}>
@@ -110,7 +128,10 @@ export default function RulesPanel({ mode, title, icon: Icon, theme, widthClass 
                   <X size={13} />
                 </button>
               </div>
-              <div className="px-4 py-3 space-y-1.5 text-xs font-mono text-gray-400">
+              <div
+                data-testid="rules-panel-body"
+                className="min-h-0 overflow-y-auto overscroll-contain px-4 py-3 space-y-1.5 text-xs font-mono text-gray-400"
+              >
                 {children}
               </div>
             </motion.div>
