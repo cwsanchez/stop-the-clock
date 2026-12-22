@@ -54,7 +54,7 @@ The difficulty picker UI lives in `src/components/JourneyMode/DifficultySelect.j
 **Life is lost when:**
 
 1. **Hard miss** — player taps HIT outside the current hit window.
-2. **Inactivity** — 5 seconds of game time pass without any hit (time paused doesn't count; switching tabs pauses the run).
+2. **Inactivity** — 5 seconds of game time pass without any hit (`INACTIVITY_PENALTY_MS = 5000`), after an **8-second warm-up grace** at the start of every run (`INACTIVITY_WARMUP_MS = 8000`, so no inactivity loss occurs before 8 s of run time; time paused doesn't count and switching tabs pauses the run). When triggered, Journey shows an explicit short status notice (`No hit for 5s — lost a life` or `No hit for 5s — shield broken`).
 3. **A boss escapes** — a mini-boss's time limit runs out before it is beaten, or an accepted special boss's 60 s run out before it is beaten.
 4. **Reaper orbs slip away** — during the Soul Reaper, any number of reaper orbs expiring in the same tick cost one life.
 
@@ -431,7 +431,7 @@ The Journey game loop is the store's `tick(elapsedMs)`. `useJourneyGame.js` runs
 
 ```
 tick(elapsedMs):
-├── Inactivity (>= 5000 ms since last hit AND last penalty) → journeyMiss()
+├── Inactivity (>= 8000 ms run warm-up, >= 5000 ms since last hit AND last penalty) → journeyMiss() + reason: 'inactivity'
 ├── Show multiplier decay on the HUD (the judge decides it at hit time)
 ├── Boss time limit (Date.now() >= bossDeadline) → 'bossEscaped' + journeyMiss()
 ├── Boss spawn (Date.now() >= bossSpawnTime, no current boss) → spawnBoss()
@@ -600,6 +600,7 @@ Quick-reference for every constant you'd want to tweak:
 | Multiplier cap | `src/game/judge.js` | `MAX_MULTIPLIER` | `5` |
 | Multiplier decay time | `src/game/judge.js` | `DECAY_AFTER_MS` | `1500` ms |
 | Inactivity penalty time | `useJourneyStore.js` | `INACTIVITY_PENALTY_MS` | `5000` ms |
+| Inactivity warm-up grace | `useJourneyStore.js` | `INACTIVITY_WARMUP_MS` | `8000` ms |
 | Game loop tick rate | `useJourneyGame.js` | `setInterval` → `tick()` | `250` ms |
 | First boss spawn delay | `useJourneyStore.js` | `FIRST_BOSS_DELAY_MS` | `3 500` ms |
 | Boss spawn delay (gap) | `useJourneyStore.js` | `BOSS_SPAWN_DELAY_MS` | `4 500` ms |

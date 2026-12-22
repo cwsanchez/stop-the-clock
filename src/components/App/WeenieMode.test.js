@@ -352,7 +352,7 @@ describe('Chain sits where Stop was', () => {
     // Same size classes as Stop had; only the colours differ.
     const size = (cls) => cls.split(/\s+/).filter((c) => /^(w-|h-|px-|py-|text-sm|rounded-)/.test(c)).sort();
     expect(size(chain.className)).toEqual(size(stopClasses));
-    expect(size(chain.className)).toEqual(expect.arrayContaining(['w-36', 'h-[46px]']));
+    expect(size(chain.className)).toEqual(expect.arrayContaining(['w-44', 'h-[46px]']));
     // Chain is the primary action (Space / Enter), and alone in the slot.
     expect(chain).toHaveAttribute('data-primary-action');
     expect(slot().querySelectorAll('button')).toHaveLength(1);
@@ -407,15 +407,18 @@ describe('Chain sits where Stop was', () => {
     expect(phase()).toBe('running');
   });
 
-  test('after a miss the slot is empty and Reset is below', () => {
+  test('after a miss Try Again sits in the slot and Reset is below', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /^start$/i }));
     advance(SLOT_ARM_DELAY_MS);
     now += 500;
     fireEvent.click(stopBtn());
     expect(phase()).toBe('stopped-fail');
-    expect(slot().querySelectorAll('button')).toHaveLength(0);
+    const tryAgain = screen.getByTestId('weenie-try-again');
+    expect(slot()).toContainElement(tryAgain);
+    expect(tryAgain).toHaveAttribute('data-primary-action');
     expect(screen.getByRole('button', { name: /reset/i })).toBeInTheDocument();
+    expect(slot()).not.toContainElement(screen.getByRole('button', { name: /reset/i }));
   });
 
   test('Classic gets the same fixed slot: Chain replaces Stop, armed, primary for Space / Enter', () => {

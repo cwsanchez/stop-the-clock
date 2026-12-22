@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useTimerStore, { getElapsedNow, timerClock } from '../../stores/useTimerStore';
-import useJourneyStore from '../../stores/useJourneyStore';
+import useJourneyStore, { INACTIVITY_PENALTY_MS } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useSound from '../../hooks/useSound';
@@ -41,6 +41,8 @@ export default function useJourneyGame({ resetTimerLoop }) {
   const [shieldFlash, setShieldFlash] = useState(false);
   const [lifeLostFlash, setLifeLostFlash] = useState(false);
   const [escapedBoss, setEscapedBoss] = useState(null); // shown briefly
+  const [inactivityNotice, setInactivityNotice] = useState(null);
+  const inactivityNoticeTimerRef = useRef(null);
   // The last hit's tier label; `n` counts hits so the clock pulse restarts,
   // `motion` is false when the player asked for reduced motion.
   const [hitFeedback, setHitFeedback] = useState(null);
@@ -66,7 +68,16 @@ export default function useJourneyGame({ resetTimerLoop }) {
   useEffect(() => {
     return () => {
       if (journeyIntervalRef.current) clearInterval(journeyIntervalRef.current);
+      if (inactivityNoticeTimerRef.current) clearTimeout(inactivityNoticeTimerRef.current);
     };
+  }, []);
+
+  const clearInactivityNotice = useCallback(() => {
+    if (inactivityNoticeTimerRef.current) {
+      clearTimeout(inactivityNoticeTimerRef.current);
+      inactivityNoticeTimerRef.current = null;
+    }
+    setInactivityNotice(null);
   }, []);
 
   // Feedback for anything that costs a life (or the shield instead). With
@@ -119,6 +130,21 @@ export default function useJourneyGame({ resetTimerLoop }) {
 
       const { events, ended } = useJourneyStore.getState().tick(tState.elapsedMs);
       events.forEach((e) => {
+        if (e.reason === 'inactivity') {
+          const secs = INACTIVITY_PENALTY_MS / 1000;
+          if (inactivityNoticeTimerRef.current) clearTimeout(inactivityNoticeTimerRef.current);
+          setInactivityNotice((prev) => ({
+            n: (prev?.n || 0) + 1,
+            shielded: e.type === 'shieldBroken',
+            text: e.type === 'shieldBroken'
+              ? `No hit for ${secs}s — shield broken`
+              : `No hit for ${secs}s — lost a life`,
+          }));
+          inactivityNoticeTimerRef.current = setTimeout(() => {
+            setInactivityNotice(null);
+            inactivityNoticeTimerRef.current = null;
+          }, 2200);
+        }
         if (e.type === 'shieldBroken') flashShieldBreak();
         else if (e.type === 'lifeLost') flashLifeLost();
         else if (e.type === 'bossEscaped') {
@@ -152,15 +178,17 @@ export default function useJourneyGame({ resetTimerLoop }) {
     if (isRulesPanelOpen()) return;
     setHitFeedback(null);
     setTierSwell({ n: 0, tier: 0 });
+    clearInactivityNotice();
     useRunStatsStore.getState().clear('journey');
     resetTimerLoop();
     resetTimer();
     setTimeout(() => {
       startTimer();
       const ms = useTimerStore.getState().elapsedMs;
-      startJourney(ms, { daily });
+      const previousBest = daily ? 0 : useGameStore.getState().personalBest;
+      startJourney(ms, { daily, previousBest });
     }, 50);
-  }, [resetTimerLoop, resetTimer, startTimer, startJourney]);
+  }, [resetTimerLoop, resetTimer, startTimer, startJourney, clearInactivityNotice]);
 
   const handleStart = useCallback(() => startRun(null), [startRun]);
   // Today's run, fixed when it starts (a run begun before midnight counts
@@ -209,6 +237,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
     }
 
     const { tier, offsetMs, perfectStreak, points, multiplier: newMultiplier, oldMultiplier } = result;
+    clearInactivityNotice();
     const chainBonus = perfectChainPoints(useJourneyStore.getState().perks, perfectStreak);
     const totalPoints = (points || 0) + chainBonus;
     const boostedPoints = totalPoints > oldMultiplier ? totalPoints : null;
@@ -240,7 +269,7 @@ export default function useJourneyGame({ resetTimerLoop }) {
       }
     }
     return result;
-  }, [journeyPress, handleJourneyEnd, flashShieldBreak, flashLifeLost, playHitTier, playMultiplierChime, playBossDefeat]);
+  }, [journeyPress, handleJourneyEnd, flashShieldBreak, flashLifeLost, playHitTier, playMultiplierChime, playBossDefeat, clearInactivityNotice]);
 
   const handleHit = useCallback(() => {
     if (!journeyActive) return;
@@ -324,13 +353,15 @@ export default function useJourneyGame({ resetTimerLoop }) {
     setEscapedBoss(null);
     setShieldFlash(false);
     setLifeLostFlash(false);
+    clearInactivityNotice();
     useRunStatsStore.getState().clear('journey');
     resetTimerLoop();
     resetTimer();
     startTimer();
     if (wasRunning) timerClock.startTime = performance.now();
-    startJourney(0, { daily: nextDaily });
-  }, [resetTimerLoop, resetTimer, startTimer, startJourney]);
+    const previousBest = nextDaily ? 0 : useGameStore.getState().personalBest;
+    startJourney(0, { daily: nextDaily, previousBest });
+  }, [resetTimerLoop, resetTimer, startTimer, startJourney, clearInactivityNotice]);
 
   const pauseControls = useJourneyPause({ onEndRun: handleEndRun, onRestart: handleQuickRestart });
 
@@ -338,14 +369,16 @@ export default function useJourneyGame({ resetTimerLoop }) {
     resetJourney();
     setHitFeedback(null);
     setTierSwell({ n: 0, tier: 0 });
+    clearInactivityNotice();
     resetTimerLoop();
     resetTimer();
-  }, [resetJourney, resetTimerLoop, resetTimer]);
+  }, [resetJourney, resetTimerLoop, resetTimer, clearInactivityNotice]);
 
   return {
     shieldFlash,
     lifeLostFlash,
     escapedBoss,
+    inactivityNotice,
     hitFeedback,
     multiplierBumps,
     tierSwell,

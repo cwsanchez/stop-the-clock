@@ -4,7 +4,7 @@ import {
   DAILY_DIFFICULTIES, DAILY_DIFFICULTY, formatDateKey, getDailyRun, localDateKey,
 } from '../../game/daily';
 import { getDifficultyLabel } from '../../game/judge';
-import { dailyHistory, getDailyRecord } from '../../lib/dailyBest';
+import { dailyHistory, getDailyRecord, getDailyStreak } from '../../lib/dailyBest';
 
 export const DAILY_RULE = 'Retry as often as you like: your best score today counts. Saved on this device only.';
 
@@ -17,6 +17,7 @@ export default function DailyChallengeCard({ onStart }) {
   const today = localDateKey();
   const run = getDailyRun(today, difficulty);
   const record = getDailyRecord(today, undefined, difficulty);
+  const streak = getDailyStreak(today);
   const past = dailyHistory(undefined, difficulty).filter((d) => d.date !== today);
   // Easy first, reading left to right from gentler to harder.
   const options = ['easy', ...DAILY_DIFFICULTIES.filter((d) => d !== 'easy')];
@@ -67,13 +68,20 @@ export default function DailyChallengeCard({ onStart }) {
       </p>
       <p className="text-[11px] font-mono text-amber-200/70" data-testid="daily-rule">{DAILY_RULE}</p>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-mono text-gray-400" data-testid="daily-best">
-          Today&apos;s best{' '}
-          <span className="text-base font-display tabular-nums text-amber-300">{record.best.toFixed(1)}</span>
-          {record.attempts > 0 && (
-            <span className="text-gray-500"> · {record.attempts} {record.attempts === 1 ? 'try' : 'tries'}</span>
+        <div className="flex flex-col">
+          <span className="text-xs font-mono text-gray-400" data-testid="daily-best">
+            Today&apos;s best{' '}
+            <span className="text-base font-display tabular-nums text-amber-300">{record.best.toFixed(1)}</span>
+            {record.attempts > 0 && (
+              <span className="text-gray-500"> · {record.attempts} {record.attempts === 1 ? 'try' : 'tries'}</span>
+            )}
+          </span>
+          {streak > 0 && (
+            <span className="text-[11px] font-mono text-amber-300/80" data-testid="daily-streak">
+              🔥 {streak}-day streak
+            </span>
           )}
-        </span>
+        </div>
         <button
           type="button"
           onClick={() => onStart(difficulty)}

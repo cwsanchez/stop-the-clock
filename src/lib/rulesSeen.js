@@ -1,5 +1,6 @@
-// Which modes' "how to play" panels the player has already been shown, so
-// each one auto-opens only on the first visit to that mode.
+// Legacy localStorage helper from when rules panels auto-opened on first visit.
+// RulesPanel no longer auto-opens; this module is kept harmless for backwards
+// compatibility with existing stored keys and test setup.
 //
 // Stored shape: { classic: true, fever: true, ... } (absent = not seen yet)
 

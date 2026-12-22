@@ -16,7 +16,7 @@ A precision-timing game where milliseconds decide everything. Built with **React
 4. **Stop / Hit** when the display reads **:00** (or within tolerance, depending on mode).
 5. **Submit** your score to the global leaderboard when you're done (when signed in).
 
-**Tip:** Press **Space** or **Enter** to Start / Stop / Chain / HIT! when no text field or dialog has focus — a Casual or Classic streak plays entirely on Space. After a miss (or when a Fever run ends) Space / Enter press **Reset** / **Play Again** instead, and **R** does too at any stopped moment. Those wait 0.4 s after the run ends (`RETRY_ARM_DELAY_MS` in `Controls.js`), and a held key never repeats, so the press that ended a run can't also wipe its result. On touch screens, Stop, HIT! and Chain register the moment your finger goes down.
+**Tip:** Press **Space** or **Enter** to Start / Stop / Chain / HIT! when no text field or dialog has focus — a Casual or Classic streak plays entirely on Space. After a Casual or Classic miss, Space / Enter press **Try Again** to start a fresh attempt in one press (or press **R** to Reset back to idle). When a Fever or Journey run ends, Space / Enter / **R** press **Play Again**. All post-end retries wait 0.4 s (`RETRY_ARM_DELAY_MS` in `Controls.js`), and a held key never repeats, so the press that ended a run can't also wipe its result. On touch screens, Stop, HIT! and Chain register the moment your finger goes down.
 
 **Fair timing:** The display is redrawn every animation frame, but every Stop / HIT! is judged on the exact `performance.now()` time of the input event, not the last painted frame — so a `:00` can't slip between frames. When the clock stops, it freezes on exactly the value that was judged.
 
@@ -81,7 +81,7 @@ During a run, each hit's timing shows under the clock (`PERFECT`, or e.g. `GREAT
 
 ### Journey ⚔️
 
-A gauntlet with lives, difficulty tiers (your pick is remembered on this device under `stc:v1:journeyDifficulty`), timed mini-bosses, run objectives, floating power-up orbs, and an efficiency-weighted final score. Every boss you beat raises the **tempo**: the hit window narrows a little, so each run escalates and ends, and skill decides how long it lasts (a steady player's Normal run lasts about 3–6 minutes). Bosses that run out of time escape and cost a life. Power-ups go into two slots and are used when you choose (keys 1 / 2). When you accept a special boss and beat it, you draft one of three perks (below). Every hit is graded PERFECT / GREAT / GOOD (cosmetic). The end screen breaks the final score down step by step.
+A gauntlet with lives, difficulty tiers (your pick is remembered on this device under `stc:v1:journeyDifficulty`), timed mini-bosses, run objectives, floating power-up orbs, and an efficiency-weighted final score. Every run starts with an **8 s warm-up grace** before the 5 s inactivity penalty begins (and shows an explicit status notice whenever inactivity costs a life or breaks a shield). Every boss you beat raises the **tempo**: the hit window narrows a little, so each run escalates and ends, and skill decides how long it lasts (a steady player's Normal run lasts about 3–6 minutes). Bosses that run out of time escape and cost a life. Power-ups go into two slots and are used when you choose (keys 1 / 2). When you accept a special boss and beat it, you draft one of three perks (below). Every hit is graded PERFECT / GREAT / GOOD (cosmetic). The end screen breaks the final score down step by step.
 
 **Perk draft.** Only a special boss you accepted and then beat pauses the run (regular mini-boss defeats never do, so the run keeps flowing) and offers **3 random perks**; pick 1 and it lasts for the rest of the run. The clock and every timer stay frozen while you choose. A draft never repeats a card, never offers a perk you already own (Steady Hand can be taken up to 3 times), shows what's left when fewer than 3 remain, and is skipped once you own everything. Owned perks show as small pills under the power-up slots (hover one for its effect; the rules panel lists them all).
 
@@ -152,9 +152,10 @@ One seeded Journey run per day, the same for everyone. Open it with the **Daily 
 | Countdown (Casual) | **Reset** | Cancel the countdown. Space / Enter and presses do nothing until the clock starts |
 | Success (Casual/Classic) | **Chain** (Space / Enter), where Stop was | Restart timer, keep streak. Ignores presses for 250 ms after it appears |
 | Any stopped state | **Submit** | Push score to leaderboard (when signed in; not on Casual Extra easy or mutator runs) |
-| Any stopped state | **Reset** (R) | Clear score and restart |
-| Miss (Casual/Classic) | **Reset** (Space / Enter / R) | Quick retry: then Space again to Start. Ignores presses for 0.4 s after the miss |
+| Any stopped state | **Reset** (R) | Clear score and return to idle |
+| Miss (Casual/Classic) | **Try Again** (Space / Enter) | One-press retry into a fresh attempt (waits 0.4 s after the miss). **R** / **Reset** returns to idle |
 | Fever run ended | **Play Again** (Space / Enter / R) | Back to Start Fever. Ignores presses for 0.4 s after the run ends |
+| Journey run ended | **Play Again** (Space / Enter / R) | Back to Journey start screen. Ignores presses for 0.4 s after the run ends |
 | After a streak ends / end screens | **Share** | Share the result card (or copy / download it) |
 | Journey start screen | **Play Daily** | Start today's Daily Challenge |
 
@@ -204,7 +205,8 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 - **Per-User Scores** — High score + best streak saved per mode in Supabase
 - **Precision Timer** — `requestAnimationFrame` display + inputs judged on exact `performance.now()` at the moment of input
 - **Offline Play** — no backend required; Supabase only adds accounts + leaderboards
-- **Local Progress** — offline / guest best score and current + best streak per mode saved on the device (`localStorage` key `stc:v1:progress`)
+- **Local Progress & Retention** — offline / guest best score and current + best streak per mode saved on the device (`localStorage` key `stc:v1:progress`); post-run personal-best delta (`NEW BEST!` or distance short of best) across all four modes once a best exists, plus a local consecutive-day Daily Challenge streak
+- **Non-intrusive Onboarding** — compact inline mode hints inside the idle card (hidden during active runs), with full scrollable rules always one click away behind the `(i)` button (never auto-opens)
 - **Daily Challenge** — one seeded Journey run per local day (Normal, or Easy with the same seed), the same for everyone; best of the day kept locally per difficulty (`stc:v1:daily`), separate from leaderboards and personal bests
 - **Accuracy Histogram** — how early / late your stops were, after a streak ends and on the Fever / Journey end screens
 - **Share Card & Link Preview** — a canvas-drawn PNG result card (mode pill, gold DAILY pill + date for the Daily Challenge, and the live game URL), shared via the Web Share API with text / clipboard / download fallbacks; custom neon stopwatch favicon/app icons (`public/favicon.ico`, `logo192.png`, `logo512.png`) and Open Graph / Twitter Card preview (`public/og-preview.png`)
@@ -487,6 +489,7 @@ All gameplay constants live in a handful of files — no hunting required.
 | Max simultaneous targets | `spawnFloatingTarget()` in `useJourneyStore.js` | `2` |
 | Target expiry | `spawnFloatingTarget()` in `useJourneyStore.js` | `6 000 ms` |
 | Inactivity penalty threshold | `INACTIVITY_PENALTY_MS` in `useJourneyStore.js` | `5 000 ms` |
+| Inactivity warm-up grace | `INACTIVITY_WARMUP_MS` in `useJourneyStore.js` | `8 000 ms` (first inactivity check waits 8 s after run start) |
 | Multiplier decay threshold | `DECAY_AFTER_MS` in `src/game/judge.js` (decided at hit time) | `1 500 ms` |
 | Boss defeat rewards | `BOSS_DEFEAT_POINTS`, `defeatBoss()` in `useJourneyStore.js` | `+50 pts, multiplier +1, tempo +1` |
 | Objective targets | `OBJECTIVES` in `useJourneyStore.js` | Power-ups 4 / Hits 40 / Bosses 3 |

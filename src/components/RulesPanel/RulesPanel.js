@@ -1,15 +1,14 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Info } from 'lucide-react';
-import { hasSeenRules, markRulesSeen } from '../../lib/rulesSeen';
 import useRulesPanelStore from '../../stores/useRulesPanelStore';
 import { blurAfterPointerClick } from '../../utils/motion';
 
 // The "How <mode> works" panel behind the (i) button in a game card's
-// top-right corner. It opens by itself the first time a player visits the
-// mode. While open it is modal: a backdrop covers the card (so Start / HIT
-// can't be pressed through it), Space / Enter don't reach the game, and the
-// Start handlers refuse to start. Closing it hands focus back to the page so
+// top-right corner. It only opens when the player clicks (i) (never auto-opens).
+// While open it is modal: a backdrop covers the card (so Start / HIT can't be
+// pressed through it), Space / Enter don't reach the game, and the Start
+// handlers refuse to start. Closing it hands focus back to the page so
 // Space / Enter drive the game again.
 //
 // `theme` holds full Tailwind class strings so the build can see them.
@@ -35,13 +34,6 @@ export default function RulesPanel({ mode, title, icon: Icon, theme, widthClass 
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [expanded]);
-
-  // First visit to this mode: open once, and remember it.
-  useEffect(() => {
-    if (hasSeenRules(mode)) return;
-    markRulesSeen(mode);
-    setExpanded(true);
-  }, [mode]);
 
   useEffect(() => {
     useRulesPanelStore.setState({ open: expanded });

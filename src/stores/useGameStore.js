@@ -31,6 +31,7 @@ const useGameStore = create((set, get) => ({
   mode: 'weenie', // 'weenie' (Casual) | 'classic' | 'fever' | 'journey'
   score: 0,
   personalBest: 0,
+  runPreviousBest: null, // personalBest snapshot when a Casual/Classic streak begins
   bestStreak: 0,
   isNewBest: false,
   lastResult: null, // 'success' | 'fail' | null
@@ -45,6 +46,7 @@ const useGameStore = create((set, get) => ({
   feverRunActive: false,
   feverEnded: false,
   feverRunDifficulty: DEFAULT_FEVER_DIFFICULTY,
+  feverPreviousBest: null, // personalBest snapshot when a Fever run begins
   lastHitElapsedMs: 0,
   lastJudgedWindow: null, // window id of the last judged Fever press
   feverFinalScore: 0,
@@ -56,6 +58,7 @@ const useGameStore = create((set, get) => ({
   setMode: (mode) => set({
     mode,
     score: 0,
+    runPreviousBest: null,
     lastResult: null,
     isNewBest: false,
     currentMultiplier: 1,
@@ -67,6 +70,7 @@ const useGameStore = create((set, get) => ({
     feverRunActive: false,
     feverEnded: false,
     feverRunDifficulty: DEFAULT_FEVER_DIFFICULTY,
+    feverPreviousBest: null,
     lastHitElapsedMs: 0,
     lastJudgedWindow: null,
     feverFinalScore: 0,
@@ -93,7 +97,9 @@ const useGameStore = create((set, get) => ({
 
   failAttempt: () => set({ lastResult: 'fail' }),
 
-  resetGame: () => set({ score: 0, lastResult: null, isNewBest: false }),
+  resetGame: () => set({ score: 0, runPreviousBest: null, lastResult: null, isNewBest: false }),
+
+  snapshotRunPreviousBest: () => set((s) => ({ runPreviousBest: s.personalBest })),
 
   setPersonalBest: (personalBest) => set({ personalBest }),
   setBestStreak: (bestStreak) => set({ bestStreak }),
@@ -101,10 +107,11 @@ const useGameStore = create((set, get) => ({
   clearResult: () => set({ lastResult: null, isNewBest: false }),
 
   // Fever mode actions
-  startFeverRun: (elapsedMs, difficulty = DEFAULT_FEVER_DIFFICULTY) => set({
+  startFeverRun: (elapsedMs, difficulty = DEFAULT_FEVER_DIFFICULTY) => set((state) => ({
     feverRunActive: true,
     feverEnded: false,
     feverRunDifficulty: normalizeFeverDifficulty(difficulty),
+    feverPreviousBest: state.personalBest,
     currentMultiplier: 1,
     perfectStreak: 0,
     feverHitStreak: 0,
@@ -118,7 +125,7 @@ const useGameStore = create((set, get) => ({
     lastResult: null,
     feverMultiplierResetNotified: false,
     ...INITIAL_FEVER_2_STATE,
-  }),
+  })),
 
   // Judges a Fever press at game-clock time `pressMs` and applies a hit,
   // Heat Charge, Overdrive 2× bonus beats, or a 1-slip Heat Shield save.
@@ -295,6 +302,7 @@ const useGameStore = create((set, get) => ({
     feverRunActive: false,
     feverEnded: false,
     feverRunDifficulty: DEFAULT_FEVER_DIFFICULTY,
+    feverPreviousBest: null,
     lastHitElapsedMs: 0,
     lastJudgedWindow: null,
     feverFinalScore: 0,

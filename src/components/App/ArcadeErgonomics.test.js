@@ -172,15 +172,16 @@ describe('Classic: fixed-slot Space / Enter Start → Stop → Chain', () => {
     expect(useClassicMutatorsStore.getState().runMutators).toMatchObject({ marked: true, blind: true });
   });
 
-  test('after a miss, Space waits out the arm delay, then Resets; Space again Starts', () => {
+  test('after a miss, Space waits out the arm delay, then Try Again starts a fresh run directly', () => {
     render(<App />);
     space();
     advance(SLOT_ARM_DELAY_MS);
     now += 1500;
     space(); // miss
     expect(phase()).toBe('stopped-fail');
-    const reset = screen.getByTestId('reset-button');
-    expect(reset).toHaveAttribute('data-primary-action');
+    const tryAgain = screen.getByTestId('classic-try-again');
+    expect(tryAgain).toHaveAttribute('data-primary-action');
+    expect(screen.getByTestId('reset-button')).not.toHaveAttribute('data-primary-action');
 
     space(); // the press that missed, doubled: ignored
     advance(RETRY_ARM_DELAY_MS - 50);
@@ -188,9 +189,7 @@ describe('Classic: fixed-slot Space / Enter Start → Stop → Chain', () => {
     expect(phase()).toBe('stopped-fail');
 
     advance(50);
-    space(); // Reset
-    expect(phase()).toBe('idle');
-    space(); // Start
+    space(); // Try Again starts a fresh attempt in one press
     expect(phase()).toBe('running');
   });
 
@@ -247,7 +246,7 @@ describe('Classic: fixed-slot Space / Enter Start → Stop → Chain', () => {
     expect(phase()).toBe('idle');
   });
 
-  test('Casual keeps its slot and gets the same Space retry after a miss', () => {
+  test('Casual keeps its slot and gets one-press Space Try Again after a miss', () => {
     render(<App />);
     fireEvent.click(modeTab('Casual'));
     expect(screen.getByTestId('weenie-main-slot')).toBeInTheDocument();
@@ -256,11 +255,12 @@ describe('Classic: fixed-slot Space / Enter Start → Stop → Chain', () => {
     now += 1500;
     space(); // miss
     expect(phase()).toBe('stopped-fail');
+    expect(screen.getByTestId('weenie-try-again')).toHaveAttribute('data-primary-action');
     space();
     expect(phase()).toBe('stopped-fail');
     advance(RETRY_ARM_DELAY_MS);
     space();
-    expect(phase()).toBe('idle');
+    expect(phase()).toBe('running');
   });
 });
 
