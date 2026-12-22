@@ -64,7 +64,7 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
         Each hit adds 1 to your <strong className="text-orange-300">streak</strong>. Chain restarts the clock to keep it going
       </RuleRow>
       <RuleRow icon="✗" iconClass="text-red-500">
-        A miss <strong className="text-red-400">ends the streak</strong>. Reset to start a new one
+        A miss <strong className="text-red-400">ends the streak</strong>. Press Try Again to start a new one
       </RuleRow>
       <RuleRow icon="⭐" iconClass="text-neon-yellow">
         <strong className="text-yellow-300">Best</strong> is your longest streak{isWeenie ? ', kept separately from Classic' : ''}

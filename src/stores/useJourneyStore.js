@@ -15,6 +15,7 @@ import { createDailyRngs, DAILY_DIFFICULTY } from '../game/daily';
 // numbers players see are the numbers the game uses.
 export const STARTING_LIVES = 5;
 export const INACTIVITY_PENALTY_MS = 5000; // no hit for this long costs a life
+export const INACTIVITY_WARMUP_MS = 8000; // first inactivity check waits this long after run start
 export const FIRST_BOSS_DELAY_MS = 3500; // first mini-boss after the run starts
 export const BOSS_SPAWN_DELAY_MS = 4500; // gap after a mini-boss is defeated or escapes
 export const BOSS_RAMP_START_SECS = 75; // +1 requirement starting here
@@ -285,6 +286,8 @@ const INITIAL_STATE = {
   // recordDailyScore() returned ({ best, attempts, isNewBest, previousBest }).
   daily: null,
   dailyResult: null,
+  // Pre-run personal best for non-daily runs (used for end-screen best delta).
+  previousBest: 0,
 };
 
 const useJourneyStore = create((set, get) => ({
@@ -301,12 +304,13 @@ const useJourneyStore = create((set, get) => ({
 
   // `daily` (getDailyRun()) makes this a Daily Challenge run: its
   // difficulty, and seeded draws instead of Math.random.
-  startJourney: (elapsedMs, { daily = null } = {}) => {
+  startJourney: (elapsedMs, { daily = null, previousBest = 0 } = {}) => {
     dailyRngs = daily ? createDailyRngs(daily.seed) : null;
     set({
       ...INITIAL_STATE,
       difficulty: daily ? (daily.mutators?.difficulty || DAILY_DIFFICULTY) : get().difficulty,
       daily,
+      previousBest: daily ? 0 : (Number(previousBest) > 0 ? Number(previousBest) : 0),
       difficultySelected: true,
       journeyActive: true,
       journeyStartMs: elapsedMs,
@@ -919,13 +923,18 @@ const useJourneyStore = create((set, get) => ({
 
     const msSinceLastHit = elapsedMs - s.lastHitElapsedMs;
     const msSinceLastPenalty = elapsedMs - s.lastInactivityPenaltyMs;
+    const inWarmUp = (elapsedMs - s.journeyStartMs) < INACTIVITY_WARMUP_MS;
 
-    if (msSinceLastHit >= INACTIVITY_PENALTY_MS && msSinceLastPenalty >= INACTIVITY_PENALTY_MS) {
+    if (!inWarmUp && msSinceLastHit >= INACTIVITY_PENALTY_MS && msSinceLastPenalty >= INACTIVITY_PENALTY_MS) {
       const result = s.journeyMiss();
       // lastHitElapsedMs is left alone: it is the real last hit, which the
       // judge uses for multiplier decay.
       set({ lastInactivityPenaltyMs: elapsedMs });
-      if (lostLife(result)) return { events, ended: true };
+      events.push({
+        type: result.shielded ? 'shieldBroken' : 'lifeLost',
+        reason: 'inactivity',
+      });
+      if (!result.shielded && result.livesRemaining <= 0) return { events, ended: true };
     }
 
     s = get();

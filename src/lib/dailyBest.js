@@ -9,7 +9,7 @@
 // migration); `easy: { best, attempts }` is present only once an Easy daily
 // has been played that day (M6). Only the most recent DAILY_HISTORY_DAYS
 // days are kept.
-import { DAILY_DIFFICULTY, isDateKey, normalizeDailyDifficulty } from '../game/daily';
+import { DAILY_DIFFICULTY, isDateKey, localDateKey, normalizeDailyDifficulty } from '../game/daily';
 
 export const DAILY_KEY = 'stc:v1:daily';
 export const DAILY_VERSION = 1;
@@ -128,4 +128,34 @@ export function dailyHistory(storage, difficulty = DAILY_DIFFICULTY) {
   return Object.keys(days).sort().reverse()
     .filter((date) => !easy || days[date].easy)
     .map((date) => ({ date, ...pickRecord(days[date], difficulty) }));
+}
+
+function prevDateKey(dateKey) {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return localDateKey(new Date(y, m - 1, d - 1));
+}
+
+function hasCompletedDaily(day) {
+  if (!day || typeof day !== 'object') return false;
+  return day.attempts > 0
+    || day.best > 0
+    || Boolean(day.easy && (day.easy.attempts > 0 || day.easy.best > 0));
+}
+
+// Consecutive local days with at least one completed Daily Challenge (Normal
+// or Easy), computed purely from the existing local history (up to
+// DAILY_HISTORY_DAYS). If today isn't completed yet, a streak ending yesterday
+// is still active so the player sees it before playing today.
+export function getDailyStreak(todayKey = localDateKey(), storage) {
+  if (!isDateKey(todayKey)) return 0;
+  const { days } = loadDaily(storage);
+  let cursor = hasCompletedDaily(days[todayKey])
+    ? todayKey
+    : prevDateKey(todayKey);
+  let streak = 0;
+  while (hasCompletedDaily(days[cursor])) {
+    streak += 1;
+    cursor = prevDateKey(cursor);
+  }
+  return streak;
 }

@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Swords, Play, Star } from 'lucide-react';
-import useJourneyStore, { STARTING_LIVES } from '../../stores/useJourneyStore';
+import useJourneyStore, { STARTING_LIVES, INACTIVITY_WARMUP_MS } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
 import { JOURNEY_DIFFICULTIES, getDifficultyScoreMultiplier, getJourneyTolerance } from '../../game/judge';
 import { csToSeconds } from '../../utils/formatTime';
@@ -44,9 +44,11 @@ export default function DifficultySelect({ onSelect, onStart, onStartDaily }) {
         </h2>
       </motion.div>
 
-      <p className="text-sm font-mono text-gray-400 text-center max-w-md">
-        Survive with {STARTING_LIVES} lives. Hit the timer, defeat mini-bosses, complete objectives.
-        How far can you go?
+      <p
+        data-testid="mode-inline-hint"
+        className="text-xs sm:text-sm font-mono text-gray-400 text-center max-w-md leading-relaxed"
+      >
+        Hit :00 nonstop with {STARTING_LIVES} lives — beat timed mini-bosses, survive rising tempo ({INACTIVITY_WARMUP_MS / 1000}s warm-up).
       </p>
 
       <div className="flex items-center gap-2" data-testid="journey-best">

@@ -45,8 +45,9 @@ import useBeatPulse from '../../hooks/useBeatPulse';
 import useMusic from '../../hooks/useMusic';
 import useStartCountdown from '../../hooks/useStartCountdown';
 import { isStopSuccess, csToSeconds, getStopToleranceCs } from '../../utils/formatTime';
-import { shouldDecay } from '../../game/judge';
+import { shouldDecay, FEVER_TOLERANCE_CS, FEVER_EASY_TOLERANCE_CS } from '../../game/judge';
 import { feverRunBeatsBest } from '../../game/feverScore';
+import { formatBestDelta } from '../../game/bestDelta';
 import { isOverdriveActiveAt } from '../../game/feverHeat';
 import { getFeverCardGlowAnimation } from '../../game/feverVisuals';
 import {
@@ -133,6 +134,72 @@ function PressOffsetReadout() {
     </p>
   );
 }
+// Subtle one-line mode hint shown inside the card while idle (replaces the
+// old auto-opening rules modal; full rules stay one click away via (i)).
+function ModeInlineHint({ mode, phase, countingDown, feverRunActive, feverEnded, extraEasy, feverDifficulty }) {
+  const isIdle = mode === 'fever'
+    ? phase === 'idle' && !feverRunActive && !feverEnded
+    : phase === 'idle' && !countingDown;
+  if (!isIdle) return null;
+
+  let text = '';
+  let colorClass = 'text-gray-400';
+  if (mode === 'weenie') {
+    const tol = csToSeconds(getStopToleranceCs('weenie', { extraEasy }));
+    text = `Stop within ±${tol}s of :00 to build a streak.`;
+    colorClass = 'text-amber-200/70';
+  } else if (mode === 'classic') {
+    text = 'Stop on exact :00 to build a streak — one miss resets it.';
+    colorClass = 'text-cyan-200/70';
+  } else if (mode === 'fever') {
+    const tol = feverDifficulty === 'easy'
+      ? (FEVER_EASY_TOLERANCE_CS / 100).toFixed(2)
+      : csToSeconds(FEVER_TOLERANCE_CS);
+    text = `Nonstop clock — hit within ±${tol}s of :00 to build multiplier & Overdrive.`;
+    colorClass = 'text-red-200/70';
+  } else {
+    return null;
+  }
+
+  return (
+    <p
+      data-testid="mode-inline-hint"
+      className={`mt-1.5 px-2 text-center text-xs font-mono leading-relaxed max-w-md mx-auto ${colorClass}`}
+    >
+      {text}
+    </p>
+  );
+}
+
+// Casual / Classic: local personal-best delta shown after a miss when a
+// previous best existed (never shown on the very first run or Extra easy).
+function StreakBestDelta({ phase, mode, score, extraEasy }) {
+  const runPreviousBest = useGameStore((s) => s.runPreviousBest);
+  const runMutators = useClassicMutatorsStore((s) => s.runMutators);
+  if (phase !== 'stopped-fail' || !STREAK_MODES.includes(mode)) return null;
+  const mutated = hasActiveMutators(runMutators);
+  if (mode === 'weenie' && extraEasy && !mutated) return null;
+
+  const delta = formatBestDelta({ score, previousBest: runPreviousBest, decimals: 0 });
+  if (!delta) return null;
+
+  return (
+    <p
+      data-testid="best-delta"
+      role="status"
+      className={`mt-1.5 text-center text-xs font-mono ${
+        delta.kind === 'newBest'
+          ? 'text-neon-yellow font-semibold'
+          : delta.kind === 'tied'
+            ? (mode === 'weenie' ? 'text-amber-300' : 'text-neon-cyan')
+            : 'text-gray-400'
+      }`}
+    >
+      {delta.kind === 'newBest' ? `★ ${delta.text} ★` : delta.text}
+    </p>
+  );
+}
+
 // Classic / Weenie: after the miss that ends a streak, how the streak's
 // stops landed and a Share button.
 // Takes the phase / mode / score App already reads, so it adds no store
@@ -234,7 +301,7 @@ function GameMessage({ countingDown = false }) {
       color: isWeenie ? 'text-amber-400' : 'text-neon-green',
     },
     'stopped-fail': {
-      text: canSubmit ? 'Missed! Submit your score or reset.' : 'Missed! Reset to try again.',
+      text: canSubmit ? 'Missed! Submit your score or try again.' : 'Missed! Try again.',
       color: 'text-red-400',
     },
   };
@@ -629,10 +696,16 @@ export default function App() {
       }, 50);
     } else if (isClassic) {
       clearResult();
+      if (useGameStore.getState().runPreviousBest === null) {
+        useGameStore.getState().snapshotRunPreviousBest();
+      }
       useClassicMutatorsStore.getState().startRun('classic');
       startTimer();
     } else {
       clearResult();
+      if (useGameStore.getState().runPreviousBest === null) {
+        useGameStore.getState().snapshotRunPreviousBest();
+      }
       useClassicMutatorsStore.getState().startRun('weenie');
       const gapMs = isWeenie ? useSettingsStore.getState().weenieStartGapMs : 0;
       // Presses during the countdown do nothing: there is no Stop button (or
@@ -991,6 +1064,14 @@ export default function App() {
     }
   }, [isFever, mode, cancelCountdown, resetFever, resetTimerLoop, resetTimer, resetGame, setPersonalBest, setBestStreak]);
 
+  // One-press post-miss retry in Casual / Classic: clears the finished attempt
+  // and immediately starts a fresh run (respecting Casual's optional countdown).
+  const handleRetry = useCallback(() => {
+    if (isRulesPanelOpen()) return;
+    handleReset();
+    handleStart();
+  }, [handleReset, handleStart]);
+
   // Only offered while idle. Ranked and Extra easy streaks never mix: the
   // shown streak restarts from the saved one (ranked) or from 0.
   const handleExtraEasyChange = useCallback((on) => {
@@ -1254,6 +1335,15 @@ export default function App() {
                     <Timer />
                   </div>
                   <GameMessage countingDown={countdown.active} />
+                  <ModeInlineHint
+                    mode={mode}
+                    phase={phase}
+                    countingDown={countdown.active}
+                    feverRunActive={feverRunActive}
+                    feverEnded={feverEnded}
+                    extraEasy={weenieExtraEasy}
+                    feverDifficulty={feverDifficulty}
+                  />
                   {isFever ? (
                     feverRunActive && feverShieldSaved ? (
                       <div className="h-7 mt-1 flex items-center justify-center">
@@ -1270,7 +1360,10 @@ export default function App() {
                       <HitTierLabel feedback={feverRunActive ? feverHitFeedback : null} />
                     )
                   ) : (
-                    <PressOffsetReadout />
+                    <>
+                      <PressOffsetReadout />
+                      <StreakBestDelta phase={phase} mode={mode} score={score} extraEasy={weenieExtraEasy} />
+                    </>
                   )}
 
                   <AnimatePresence>
@@ -1290,6 +1383,7 @@ export default function App() {
                     onStart={handleStart}
                     onStop={handleStop}
                     onChain={handleChain}
+                    onRetry={handleRetry}
                     onSubmit={handleSubmit}
                     onReset={handleReset}
                     onFeverHit={handleFeverHit}

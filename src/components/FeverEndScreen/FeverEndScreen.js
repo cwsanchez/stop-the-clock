@@ -5,6 +5,7 @@ import useGameStore from '../../stores/useGameStore';
 import useRunStatsStore from '../../stores/useRunStatsStore';
 import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
 import { getActiveMutatorLabels } from '../../game/classicMutators';
+import { formatBestDelta } from '../../game/bestDelta';
 import RunSummary from '../RunSummary/RunSummary';
 
 export default function FeverEndScreen() {
@@ -15,6 +16,7 @@ export default function FeverEndScreen() {
     feverFinalScore,
     feverEfficiency,
     feverRunDifficulty,
+    feverPreviousBest,
     personalBest,
   } = useGameStore();
   const entries = useRunStatsStore((s) => s.offsets.fever);
@@ -24,7 +26,8 @@ export default function FeverEndScreen() {
 
   const efficiencyPct = (feverEfficiency * 100).toFixed(1);
   const isHighEff = feverEfficiency >= 0.8;
-  const isNewBest = feverFinalScore > personalBest && personalBest > 0;
+  const prevBest = feverPreviousBest !== null ? feverPreviousBest : personalBest;
+  const bestDelta = formatBestDelta({ score: feverFinalScore, previousBest: prevBest, decimals: 1 });
   const isEasy = feverRunDifficulty === 'easy';
 
   return (
@@ -65,6 +68,20 @@ export default function FeverEndScreen() {
           <span className="text-5xl sm:text-6xl font-display text-red-400 tabular-nums drop-shadow-[0_0_20px_rgba(255,68,0,0.5)]">
             {feverFinalScore.toFixed(1)}
           </span>
+          {bestDelta && (
+            <p
+              data-testid="best-delta"
+              className={`text-xs font-mono mt-2 ${
+                bestDelta.kind === 'newBest'
+                  ? 'text-neon-yellow font-semibold'
+                  : bestDelta.kind === 'tied'
+                    ? 'text-amber-300'
+                    : 'text-gray-400'
+              }`}
+            >
+              {bestDelta.kind === 'newBest' ? `★ ${bestDelta.text} ★` : bestDelta.text}
+            </p>
+          )}
         </motion.div>
       </div>
 
@@ -98,17 +115,6 @@ export default function FeverEndScreen() {
           delay={0.45}
         />
       </div>
-
-      {isNewBest && (
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.6 }}
-          className="text-center text-xs font-mono text-neon-yellow mt-3"
-        >
-          ★ New Personal Best! ★
-        </motion.p>
-      )}
 
       <RunSummary
         className="mt-5"

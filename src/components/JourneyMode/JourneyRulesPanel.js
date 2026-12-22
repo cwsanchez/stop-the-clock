@@ -3,7 +3,7 @@ import { Swords } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import {
   OBJECTIVES, POWERUPS, MINI_BOSSES, POWERUP_SLOTS, OBJECTIVE_WAVE_GROWTH,
-  STARTING_LIVES, INACTIVITY_PENALTY_MS, FIRST_BOSS_DELAY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
+  STARTING_LIVES, INACTIVITY_PENALTY_MS, INACTIVITY_WARMUP_MS, FIRST_BOSS_DELAY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
   SPECIAL_BOSS_DURATION_MS, SPECIAL_BOSS_POINT_FACTOR,
 } from '../../stores/useJourneyStore';
 import {
@@ -53,7 +53,7 @@ export default function JourneyRulesPanel() {
   return (
     <RulesPanel mode="journey" title="How Journey Mode Works" icon={Swords} theme={THEME} widthClass="w-80">
       <RuleRow icon="❤️" iconClass="text-red-400">
-        Start with <strong className="text-red-300">{STARTING_LIVES} lives</strong> — hard miss or {secs(INACTIVITY_PENALTY_MS)}s without a hit costs 1 life
+        Start with <strong className="text-red-300">{STARTING_LIVES} lives</strong> — hard miss or {secs(INACTIVITY_PENALTY_MS)}s without a hit costs 1 life ({secs(INACTIVITY_WARMUP_MS)}s warm-up at run start)
       </RuleRow>
       <RuleRow icon="⚔️" iconClass="text-purple-400">
         Timer <strong className="text-purple-300">never stops</strong> — keep hitting at :00 nonstop

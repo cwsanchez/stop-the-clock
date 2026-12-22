@@ -1,5 +1,5 @@
 import {
-  DAILY_KEY, DAILY_HISTORY_DAYS, loadDaily, getDailyRecord, recordDailyScore, dailyHistory,
+  DAILY_KEY, DAILY_HISTORY_DAYS, loadDaily, getDailyRecord, recordDailyScore, dailyHistory, getDailyStreak,
 } from './dailyBest';
 import { PROGRESS_KEY } from './localProgress';
 
@@ -110,5 +110,35 @@ describe('Easy / Normal daily bests (M6)', () => {
     }));
     expect(loadDaily().days['2026-12-16']).toEqual({ best: 5, attempts: 1 });
     expect(getDailyRecord('2026-12-16', undefined, 'easy')).toEqual({ best: 0, attempts: 0 });
+  });
+});
+
+describe('getDailyStreak (local consecutive days)', () => {
+  test('returns 0 when no daily runs exist or when the date key is invalid', () => {
+    expect(getDailyStreak('2026-12-16')).toBe(0);
+    expect(getDailyStreak('invalid')).toBe(0);
+  });
+
+  test('counts consecutive local days including Normal or Easy completions', () => {
+    recordDailyScore('2026-12-14', 40);
+    recordDailyScore('2026-12-15', 30, undefined, 'easy');
+    recordDailyScore('2026-12-16', 50);
+    expect(getDailyStreak('2026-12-16')).toBe(3);
+  });
+
+  test('keeps an active streak ending yesterday before today is played, and resets after a gap', () => {
+    recordDailyScore('2026-12-14', 40);
+    recordDailyScore('2026-12-15', 55);
+    expect(getDailyStreak('2026-12-16')).toBe(2);
+    expect(getDailyStreak('2026-12-17')).toBe(0);
+  });
+
+  test('stops counting at a missed day', () => {
+    recordDailyScore('2026-12-12', 20);
+    recordDailyScore('2026-12-13', 25);
+    // 2026-12-14 missed
+    recordDailyScore('2026-12-15', 30);
+    recordDailyScore('2026-12-16', 35);
+    expect(getDailyStreak('2026-12-16')).toBe(2);
   });
 });

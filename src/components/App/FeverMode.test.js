@@ -250,7 +250,7 @@ describe('Fever score separation and Reset', () => {
     expect(easyBtn()).toHaveAttribute('aria-pressed', 'true');
     expect(bestValue()).toBe(String(easyScore));
 
-    // Play a second Easy run that beats the previous Easy best -> New Personal Best!
+    // Play a second Easy run that beats the previous Easy best -> NEW BEST!
     startFever();
     for (let s = 1; s <= 6; s += 1) {
       hitAt(s * 1000);
@@ -258,7 +258,7 @@ describe('Fever score separation and Reset', () => {
     hitAt(6500);
     const higherEasyScore = useGameStore.getState().score;
     expect(higherEasyScore).toBeGreaterThan(easyScore);
-    expect(screen.getByText(/new personal best/i)).toBeInTheDocument();
+    expect(screen.getByTestId('best-delta')).toHaveTextContent(/NEW BEST!/);
     advance(400); // Play Again arms after the run ends
     fireEvent.click(screen.getByRole('button', { name: /play again/i }));
     expect(bestValue()).toBe(String(higherEasyScore));
@@ -271,7 +271,7 @@ describe('Fever score separation and Reset', () => {
     hitAt(1500);
     expect(screen.queryByTestId('fever-end-difficulty')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Share your Fever result' })).toBeInTheDocument();
-    expect(screen.queryByText(/new personal best/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('best-delta')).toHaveTextContent(/Best 50 · .* short/);
     const afterNormal = JSON.parse(localStorage.getItem(PROGRESS_KEY));
     expect(afterNormal.modes.fever.best).toBe(50);
     expect(afterNormal.modes.feverEasy.best).toBe(higherEasyScore);
@@ -308,7 +308,7 @@ describe('Fever score separation and Reset', () => {
     // Submit Score is hidden and note explains why; submitScore is never called.
     expect(screen.queryByRole('button', { name: /submit score/i })).not.toBeInTheDocument();
     expect(screen.getByTestId('fever-easy-note')).toHaveTextContent("Easy runs aren't on the Fever leaderboard");
-    expect(screen.getByText(/new personal best/i)).toBeInTheDocument();
+    expect(screen.getByTestId('best-delta')).toHaveTextContent(/NEW BEST!/);
     expect(submitScore).not.toHaveBeenCalled();
 
     // Play Again keeps Easy selected and shows the updated local Easy best.

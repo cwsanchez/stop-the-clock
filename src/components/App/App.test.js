@@ -197,54 +197,41 @@ test('a clicked mode tab gives up focus so Space starts the game', () => {
   expect(useTimerStore.getState().phase).toBe('running');
 });
 
-describe('first-run rules panels', () => {
+describe('rules panels (on-demand only, never auto-open)', () => {
   beforeEach(() => {
     localStorage.removeItem(RULES_SEEN_KEY);
   });
+
+  function openPanel(name) {
+    fireEvent.click(screen.getByRole('button', { name }));
+  }
 
   function closePanel() {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   }
 
-  test('each mode opens its rules once, on the first visit only', () => {
-    const { unmount } = render(<App />);
-    // Classic is the first mode a new player sees.
-    expect(screen.getByRole('dialog', { name: 'How Classic Works' })).toBeInTheDocument();
-    closePanel();
-
-    fireEvent.click(modeTab('Casual'));
-    expect(screen.getByRole('dialog', { name: 'How Casual Works' })).toBeInTheDocument();
-    closePanel();
-
-    fireEvent.click(modeTab('Fever'));
-    expect(screen.getByRole('dialog', { name: 'How Fever Mode Works' })).toBeInTheDocument();
-    closePanel();
-
-    fireEvent.click(modeTab('Journey'));
-    expect(screen.getByRole('dialog', { name: 'How Journey Mode Works' })).toBeInTheDocument();
-    closePanel();
-
-    expect(JSON.parse(localStorage.getItem(RULES_SEEN_KEY))).toEqual({
-      classic: true, weenie: true, fever: true, journey: true,
-    });
-
-    // Revisit every mode, and "reload": nothing opens by itself any more.
-    fireEvent.click(modeTab('Classic'));
-    unmount();
+  test('no mode auto-opens its rules on first visit; (i) opens each panel on demand', () => {
     render(<App />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    ['Casual', 'Fever', 'Journey', 'Classic'].forEach((name) => {
-      fireEvent.click(modeTab(name));
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
 
-    // The (i) button still opens it on demand.
-    fireEvent.click(screen.getByRole('button', { name: 'How Classic Works' }));
-    expect(screen.getByRole('dialog', { name: 'How Classic Works' })).toBeInTheDocument();
+    [
+      ['Classic', 'How Classic Works'],
+      ['Casual', 'How Casual Works'],
+      ['Fever', 'How Fever Mode Works'],
+      ['Journey', 'How Journey Mode Works'],
+    ].forEach(([tab, title]) => {
+      fireEvent.click(modeTab(tab));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      openPanel(title);
+      expect(screen.getByRole('dialog', { name: title })).toBeInTheDocument();
+      closePanel();
+      expect(screen.getByRole('button', { name: title })).toHaveAttribute('aria-expanded', 'false');
+    });
   });
 
   test('the game cannot start while the panel is open, and can once it is closed', () => {
     render(<App />);
+    openPanel('How Classic Works');
     expect(screen.getByRole('dialog', { name: 'How Classic Works' })).toBeInTheDocument();
 
     // Neither the button nor Space / Enter starts the game.
@@ -268,6 +255,7 @@ describe('first-run rules panels', () => {
 
   test('Escape closes the panel and Enter then starts the game', () => {
     render(<App />);
+    openPanel('How Classic Works');
     const close = screen.getByRole('button', { name: 'Close' });
     expect(document.activeElement).toBe(close);
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -280,6 +268,7 @@ describe('first-run rules panels', () => {
   test('the Journey panel blocks Begin Journey while open', async () => {
     useGameStore.getState().setMode('journey');
     render(<App />);
+    openPanel('How Journey Mode Works');
     expect(screen.getByRole('dialog', { name: 'How Journey Mode Works' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /begin journey/i }));
     await wait(80);

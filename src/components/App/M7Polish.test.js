@@ -139,7 +139,7 @@ describe('M7: Offline UI cleanup & honest post-miss copy', () => {
     jest.useRealTimers();
 
     expect(screen.queryByRole('button', { name: /submit/i })).not.toBeInTheDocument();
-    expect(await screen.findByText('Missed! Reset to try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Missed! Try again.')).toBeInTheDocument();
     expect(screen.queryByText(/submit your score/i)).not.toBeInTheDocument();
   });
 
@@ -160,7 +160,7 @@ describe('M7: Offline UI cleanup & honest post-miss copy', () => {
     jest.useRealTimers();
 
     expect(screen.getByRole('button', { name: /^submit$/i })).toBeInTheDocument();
-    expect(await screen.findByText('Missed! Submit your score or reset.')).toBeInTheDocument();
+    expect(await screen.findByText('Missed! Submit your score or try again.')).toBeInTheDocument();
   });
 });
 

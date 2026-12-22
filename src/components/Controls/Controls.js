@@ -91,9 +91,9 @@ function ActionButton({ onClick, icon: Icon, label, variant = 'default', disable
   );
 }
 
-// Every button in Weenie Hut Jr's main slot has this size, so Start, the
-// countdown, Stop and Chain all cover the same rectangle.
-const SLOT_SIZE = 'w-36 h-[46px] justify-center';
+// Every button in Weenie Hut Jr / Classic's main slot has this size, so Start,
+// the countdown, Stop, Chain, and Try Again all cover the same rectangle.
+const SLOT_SIZE = 'w-44 h-[46px] justify-center whitespace-nowrap';
 
 // Weenie Hut Jr's countdown: the number of seconds left, in the
 // Start button's place. Deliberately not a button and not the primary
@@ -124,7 +124,7 @@ function CountdownDisplay({ remainingMs }) {
   );
 }
 
-export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, onFeverHit, countdownMs = null }) {
+export default function Controls({ onStop, onStart, onChain, onRetry, onSubmit, onReset, onFeverHit, countdownMs = null }) {
   const { phase } = useTimerStore();
   const { score, mode, feverRunActive, feverEnded, feverRunDifficulty } = useGameStore();
   const { user } = useAuthStore();
@@ -250,9 +250,9 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
   const submitButton = canSubmit && (
     <ActionButton onClick={onSubmit} icon={Trophy} label="Submit" variant="submit" />
   );
-  // After a miss, Reset is the Space / Enter primary action (a quick retry);
-  // otherwise Space / Enter belong to the main slot (Start / Stop / Chain).
-  // R presses Reset whenever it is shown.
+  // After a miss, Try Again sits in the main slot as the Space / Enter primary
+  // action (one-press retry into a fresh attempt, after RETRY_ARM_DELAY_MS).
+  // Reset stays below as a secondary action (and R shortcut) to return to idle.
   const failed = phase === 'stopped-fail';
   const resetButton = (
     <ActionButton
@@ -262,16 +262,15 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
       variant="reset"
       armDelayMs={failed ? RETRY_ARM_DELAY_MS : 0}
       testId="reset-button"
-      primary={failed}
       resetAction
     />
   );
 
   // Classic and Weenie Hut Jr share one layout: one fixed slot for Start,
-  // (Weenie's countdown,) Stop and Chain. After a hit, Chain appears exactly
-  // where Stop was, so a mouse player can keep clicking in rhythm and a
-  // keyboard player can keep pressing Space / Enter. Submit / Reset sit in
-  // the row below.
+  // (Weenie's countdown,) Stop, Chain, and Try Again. After a hit, Chain
+  // appears where Stop was; after a miss, Try Again appears in that same slot
+  // so Space / Enter (or clicking it) starts a fresh attempt in one press.
+  // Submit / Reset sit in the row below.
   const slotPrefix = isWeenie ? 'weenie' : 'classic';
   return (
     <motion.div
@@ -314,6 +313,18 @@ export default function Controls({ onStop, onStart, onChain, onSubmit, onReset, 
               className={SLOT_SIZE}
               armDelayMs={SLOT_ARM_DELAY_MS}
               testId={`${slotPrefix}-chain`}
+              primary
+            />
+          )}
+          {phase === 'stopped-fail' && (
+            <ActionButton
+              onClick={onRetry || onReset}
+              icon={RotateCcw}
+              label="Try Again"
+              variant={isWeenie ? 'start-weenie' : 'start'}
+              className={SLOT_SIZE}
+              armDelayMs={RETRY_ARM_DELAY_MS}
+              testId={`${slotPrefix}-try-again`}
               primary
             />
           )}

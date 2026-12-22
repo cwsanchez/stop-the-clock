@@ -112,12 +112,17 @@ test('Pause freezes the clock and inactivity life loss, and Resume carries on ex
   advance(1000);
   expect(getElapsedNow()).toBe(4000);
 
-  // The inactivity limit still counts from the run's last hit (its start):
-  // the first life goes just after 5 s of game time, not 25 s.
-  advanceClockTo(4900);
+  // The 8 s run-start warm-up grace still counts in game time, not wall time:
+  // the first inactivity life goes just after 8 s of game time (not 28 s),
+  // then the normal 5 s inactivity cadence applies after.
+  advanceClockTo(7900);
   expect(journey().lives).toBe(5);
-  advanceClockTo(5300);
+  advanceClockTo(8300);
   expect(journey().lives).toBe(4);
+  advanceClockTo(13000);
+  expect(journey().lives).toBe(4);
+  advanceClockTo(13500);
+  expect(journey().lives).toBe(3);
 });
 
 test('a press during the pause does nothing; after Resume, Space hits again', () => {

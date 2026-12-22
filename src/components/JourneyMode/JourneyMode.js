@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Zap } from 'lucide-react';
-import useJourneyStore, { POWERUPS, HALF_SECOND_TARGET_CS, isVeilActive } from '../../stores/useJourneyStore';
+import useJourneyStore, {
+  POWERUPS, HALF_SECOND_TARGET_CS, INACTIVITY_WARMUP_MS, isVeilActive,
+} from '../../stores/useJourneyStore';
+import useTimerStore from '../../stores/useTimerStore';
 import useGameStore from '../../stores/useGameStore';
 import useRulesPanelStore from '../../stores/useRulesPanelStore';
 import { pressHandlers } from '../../utils/pressHandlers';
@@ -83,7 +86,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   // Bumped when a power-up orb is pressed with every slot full (the slots say so).
   const [slotsFullNotice, setSlotsFullNotice] = useState(0);
   const {
-    lives, journeyActive, journeyEnded, currentMultiplier, perfectStreak, hitsWithoutMiss,
+    lives, journeyActive, journeyEnded, journeyStartMs, currentMultiplier, perfectStreak, hitsWithoutMiss,
     currentBoss, bossProgress, bossesDefeated,
     bossDefeatedAnimation, floatingTargets, powerUpSlots, powerUpEndsAt,
     journeyScore, totalHits, difficultySelected,
@@ -93,11 +96,12 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     forceHalfSecond, reaperOrbs, difficulty, tempoLevel, bossDeadline, specialBossProgress,
     perks, perkDraft, steadyHandHits, objectiveWave,
   } = useJourneyStore();
+  const inWarmUp = useTimerStore((s) => (s.elapsedMs - journeyStartMs) < INACTIVITY_WARMUP_MS);
   const veiled = useJourneyStore(isVeilActive);
   const personalBest = useGameStore((s) => s.personalBest);
   const rulesOpen = useRulesPanelStore((s) => s.open);
   const {
-    shieldFlash, lifeLostFlash, escapedBoss, hitFeedback, multiplierBumps, tierSwell,
+    shieldFlash, lifeLostFlash, escapedBoss, inactivityNotice, hitFeedback, multiplierBumps, tierSwell,
     handleStart, handleStartDaily, handleHit, handleCollectTarget, handleUsePowerUp, handleClickBossOrb, handleClickReaperOrb, handleReset,
     frozen, paused, confirmingEnd, confirmingRestart, pause, resume,
     requestEndRun, cancelEndRun, confirmEndRun,
@@ -349,17 +353,31 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
           // multiplier changes can't move HIT! on a narrow phone.
           <p
             data-testid="journey-status"
-            className="h-5 max-w-full truncate whitespace-nowrap text-xs sm:text-sm leading-5 font-mono tracking-wide mt-2 text-purple-300/70"
+            role={inactivityNotice ? 'status' : undefined}
+            data-inactivity-notice={inactivityNotice ? 'true' : undefined}
+            className={`h-5 max-w-full truncate whitespace-nowrap text-xs sm:text-sm leading-5 font-mono tracking-wide mt-2 ${
+              inactivityNotice
+                ? inactivityNotice.shielded
+                  ? 'text-blue-300 font-semibold'
+                  : 'text-red-300 font-semibold'
+                : totalHits === 0 && inWarmUp && !forceHalfSecond
+                  ? 'text-purple-200/85'
+                  : 'text-purple-300/70'
+            }`}
           >
-            {forceHalfSecond
-              ? 'Target .50 — hit on the half second! 🕰️'
-              : currentMultiplier >= 4
-              ? 'COSMIC POWER! Keep going! ✨'
-              : currentMultiplier >= 3
-                ? 'Blazing through! ⚔️'
-                : currentMultiplier >= 2
-                  ? 'Building momentum... 🔮'
-                  : 'Hit when centiseconds reach :00!'}
+            {inactivityNotice
+              ? inactivityNotice.text
+              : forceHalfSecond
+                ? 'Target .50 — hit on the half second! 🕰️'
+                : totalHits === 0 && inWarmUp
+                  ? `Warm-up: ${INACTIVITY_WARMUP_MS / 1000}s to land your first hit`
+                  : currentMultiplier >= 4
+                    ? 'COSMIC POWER! Keep going! ✨'
+                    : currentMultiplier >= 3
+                      ? 'Blazing through! ⚔️'
+                      : currentMultiplier >= 2
+                        ? 'Building momentum... 🔮'
+                        : 'Hit when centiseconds reach :00!'}
           </p>
         )}
 

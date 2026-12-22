@@ -1,10 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import JourneyRulesPanel from '../JourneyMode/JourneyRulesPanel';
 import FeverRulesPanel from '../FeverRulesPanel/FeverRulesPanel';
 import ClassicRulesPanel from '../ClassicRulesPanel/ClassicRulesPanel';
 import {
   OBJECTIVES, POWERUPS, MINI_BOSSES, POWERUP_SLOTS, SPECIAL_BOSS_POINT_FACTOR, SPECIAL_BOSS_DURATION_MS,
-  STARTING_LIVES, INACTIVITY_PENALTY_MS, FIRST_BOSS_DELAY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
+  STARTING_LIVES, INACTIVITY_PENALTY_MS, INACTIVITY_WARMUP_MS, FIRST_BOSS_DELAY_MS, BOSS_SPAWN_DELAY_MS, BOSS_TIME_SLACK_MS,
 } from '../../stores/useJourneyStore';
 import { FEVER_INACTIVITY_MS } from '../../stores/useGameStore';
 import {
@@ -13,11 +13,12 @@ import {
 } from '../../game/judge';
 import { STOP_TOLERANCE_CS } from '../../utils/formatTime';
 
-// Each panel opens by itself on a first visit, so a clear localStorage
-// shows its rules straight away.
+// Rules panels never auto-open; clicking the (i) button opens them on demand.
 beforeEach(() => localStorage.clear());
 
 function panelText(name) {
+  expect(screen.queryByRole('dialog', { name })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name }));
   return screen.getByRole('dialog', { name }).textContent.replace(/\s+/g, ' ');
 }
 
@@ -30,6 +31,7 @@ test('the Journey rules show the numbers the game uses', () => {
 
   expect(text).toContain(`${STARTING_LIVES} lives`);
   expect(text).toContain(`${s(INACTIVITY_PENALTY_MS)} without a hit`);
+  expect(text).toContain(`${s(INACTIVITY_WARMUP_MS)} warm-up at run start`);
   expect(text).toContain(`+${MULTIPLIER_STEP}× (max ${MAX_MULTIPLIER}×)`);
   expect(text).toContain(`${s(DECAY_AFTER_MS)}+ between hits`);
 
@@ -110,6 +112,7 @@ test('the Casual rules show the Extra easy window and that it is unranked', () =
 test('the Classic rules say only an exact :00 hits', () => {
   render(<ClassicRulesPanel mode="classic" />);
   expect(STOP_TOLERANCE_CS.classic).toBe(0);
-  expect(panelText('How Classic Works')).toContain('Only an exact :00 is a hit');
-  expect(panelText('How Classic Works')).not.toMatch(/extra easy|countdown|\/ chain/i);
+  const text = panelText('How Classic Works');
+  expect(text).toContain('Only an exact :00 is a hit');
+  expect(text).not.toMatch(/extra easy|countdown|\/ chain/i);
 });

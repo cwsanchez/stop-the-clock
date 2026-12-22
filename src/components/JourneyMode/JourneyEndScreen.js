@@ -1,19 +1,23 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Swords, Target, Clock, TrendingUp, Trophy, RotateCcw, Shield, Zap } from 'lucide-react';
+import { Swords, Target, Clock, TrendingUp, Trophy, RotateCcw, Zap } from 'lucide-react';
 import useJourneyStore, { OBJECTIVES, BOSS_DEFEAT_POINTS } from '../../stores/useJourneyStore';
 import useAuthStore from '../../stores/useAuthStore';
 import useGameStore from '../../stores/useGameStore';
 import { supabaseConfigured } from '../../lib/supabaseClient';
 import { getDifficultyLabel, getDifficultyScoreMultiplier } from '../../game/judge';
+import { formatBestDelta } from '../../game/bestDelta';
 import useRunStatsStore from '../../stores/useRunStatsStore';
 import RunSummary from '../RunSummary/RunSummary';
 import { formatDateKey } from '../../game/daily';
+import { getDailyStreak } from '../../lib/dailyBest';
 import { DAILY_RULE } from '../DailyChallenge/DailyChallengeCard';
+import { RETRY_ARM_DELAY_MS } from '../Controls/Controls';
 
 // A Daily Challenge run's result: today's best (kept on this device only).
 function DailyResult({ daily, result }) {
   const best = result ? result.best : 0;
+  const streak = getDailyStreak(daily.date);
   return (
     <div
       data-testid="daily-result"
@@ -30,6 +34,11 @@ function DailyResult({ daily, result }) {
       </span>
       {result && result.isNewBest && (
         <span className="block text-xs text-neon-yellow mt-1">★ New best today! ★</span>
+      )}
+      {streak > 0 && (
+        <span data-testid="daily-result-streak" className="block text-xs text-amber-300/90 mt-1">
+          🔥 {streak}-day daily streak
+        </span>
       )}
       <span className="block text-[10px] text-gray-500 mt-1">{DAILY_RULE} Not sent to the leaderboards.</span>
     </div>
@@ -140,18 +149,34 @@ function ScoreBreakdown({ breakdown, bossesDefeated, diffLabel, delay }) {
 
 export default function JourneyEndScreen({ onSubmit, onReset }) {
   const {
-    finalScore, journeyScore, totalHits, totalSeconds,
+    finalScore, totalHits, totalSeconds,
     efficiency, bossesDefeated, powerUpsCollected, difficulty, scoreBreakdown,
-    daily, dailyResult,
+    daily, dailyResult, previousBest,
   } = useJourneyStore();
   const entries = useRunStatsStore((s) => s.offsets.journey);
   const { user } = useAuthStore();
   const { score } = useGameStore();
 
+  // Guard Play Again against a HIT mashed at the moment of death (same 0.4 s
+  // arm delay used by Fever Play Again and Casual/Classic Try Again).
+  const armedRef = useRef(false);
+  useEffect(() => {
+    armedRef.current = false;
+    const timer = setTimeout(() => { armedRef.current = true; }, RETRY_ARM_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const handlePlayAgain = useCallback(() => {
+    if (!armedRef.current) return;
+    onReset();
+  }, [onReset]);
+
   const efficiencyPct = (efficiency * 100).toFixed(1);
   const isHighEff = efficiency >= 0.8;
   const diffLabel = getDifficultyLabel(difficulty);
   const diffMultiplier = getDifficultyScoreMultiplier(difficulty);
+  const prevBest = daily ? (dailyResult?.previousBest ?? 0) : previousBest;
+  const bestDelta = formatBestDelta({ score: finalScore, previousBest: prevBest, decimals: 1 });
 
   return (
     <motion.div
@@ -189,8 +214,64 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
           >
             Includes ×{diffMultiplier} {diffLabel} difficulty bonus
           </span>
+          {bestDelta && (
+            <p
+              data-testid="best-delta"
+              className={`text-xs font-mono mt-2 ${
+                bestDelta.kind === 'newBest'
+                  ? 'text-neon-yellow font-semibold'
+                  : bestDelta.kind === 'tied'
+                    ? 'text-purple-300'
+                    : 'text-gray-400'
+              }`}
+            >
+              {bestDelta.kind === 'newBest' ? `★ ${bestDelta.text} ★` : bestDelta.text}
+            </p>
+          )}
         </motion.div>
       </div>
+
+      {/* Primary actions sit right under the score so Play Again is in view on
+          both desktop (1280x800) and mobile (390x844) without scrolling. */}
+      <motion.div
+        className="flex flex-col items-center gap-2 mt-4 mb-5"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.25 }}
+      >
+        <div className="flex flex-wrap justify-center gap-3">
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={handlePlayAgain}
+            data-primary-action=""
+            data-reset-action=""
+            data-testid="journey-play-again"
+            className="flex items-center gap-2 px-6 py-3 rounded-xl border font-mono uppercase tracking-wider text-purple-300 bg-purple-500/15 border-purple-500/50 hover:bg-purple-500/25 hover:shadow-[0_0_20px_rgba(168,85,247,0.3)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 focus-visible:ring-offset-2 focus-visible:ring-offset-dark-900"
+          >
+            <RotateCcw size={18} />
+            Play Again
+          </motion.button>
+          {user && score > 0 && !daily && (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              onClick={onSubmit}
+              className="flex items-center gap-2 px-6 py-3 rounded-xl border font-mono uppercase tracking-wider text-neon-yellow bg-neon-yellow/10 border-neon-yellow/50 hover:bg-neon-yellow/20 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-yellow focus-visible:ring-offset-2 focus-visible:ring-offset-dark-900"
+            >
+              <Trophy size={18} />
+              Submit Score
+            </motion.button>
+          )}
+        </div>
+        {supabaseConfigured && !user && !daily && (
+          <p className="text-xs text-gray-600 font-mono mt-1">
+            Sign in to save scores & compete on the leaderboard
+          </p>
+        )}
+      </motion.div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4">
         <StatCard icon={Swords} label="Bosses" value={bossesDefeated} color="text-amber-400" delay={0.3} />
@@ -203,15 +284,6 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
           value={`${efficiencyPct}%`}
           color={isHighEff ? 'text-neon-green' : 'text-gray-300'}
           delay={0.5}
-        />
-      </div>
-
-      <div className="mt-3">
-        <ScoreBreakdown
-          breakdown={scoreBreakdown}
-          bossesDefeated={bossesDefeated}
-          diffLabel={diffLabel}
-          delay={0.52}
         />
       </div>
 
@@ -231,6 +303,15 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
       />
 
       <div className="mt-3">
+        <ScoreBreakdown
+          breakdown={scoreBreakdown}
+          bossesDefeated={bossesDefeated}
+          diffLabel={diffLabel}
+          delay={0.52}
+        />
+      </div>
+
+      <div className="mt-3">
         <ObjectiveSummary
           powerUpsCollected={powerUpsCollected}
           totalHits={totalHits}
@@ -238,41 +319,6 @@ export default function JourneyEndScreen({ onSubmit, onReset }) {
           delay={0.55}
         />
       </div>
-
-      <motion.div
-        className="flex flex-col items-center gap-3 mt-8"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.6 }}
-      >
-        <div className="flex gap-3">
-          <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={onReset}
-            className="flex items-center gap-2 px-6 py-3 rounded-xl border font-mono uppercase tracking-wider text-purple-300 bg-purple-500/10 border-purple-500/40 hover:bg-purple-500/20 transition-all"
-          >
-            <RotateCcw size={18} />
-            Play Again
-          </motion.button>
-          {user && score > 0 && !daily && (
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={onSubmit}
-              className="flex items-center gap-2 px-6 py-3 rounded-xl border font-mono uppercase tracking-wider text-neon-yellow bg-neon-yellow/10 border-neon-yellow/50 hover:bg-neon-yellow/20 transition-all"
-            >
-              <Trophy size={18} />
-              Submit Score
-            </motion.button>
-          )}
-        </div>
-        {supabaseConfigured && !user && !daily && (
-          <p className="text-xs text-gray-600 font-mono mt-1">
-            Sign in to save scores & compete on the leaderboard
-          </p>
-        )}
-      </motion.div>
     </motion.div>
   );
 }
