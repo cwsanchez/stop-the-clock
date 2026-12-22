@@ -38,7 +38,7 @@ import useAuthStore from '../../stores/useAuthStore';
 import useJourneyStore from '../../stores/useJourneyStore';
 import useSettingsStore from '../../stores/useSettingsStore';
 import useClassicMutatorsStore from '../../stores/useClassicMutatorsStore';
-import { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
+import useRulesPanelStore, { isRulesPanelOpen } from '../../stores/useRulesPanelStore';
 import useTimer from '../../hooks/useTimer';
 import useSound from '../../hooks/useSound';
 import useBeatPulse from '../../hooks/useBeatPulse';
@@ -159,13 +159,18 @@ function StreakSummary({ phase, mode, score, extraEasy }) {
 function GameMessage({ countingDown = false }) {
   const { phase } = useTimerStore();
   const {
-    lastResult, mode, feverRunActive, feverEnded, currentMultiplier, feverOverdriveActive,
+    lastResult, mode, score, feverRunActive, feverEnded, currentMultiplier, feverOverdriveActive,
   } = useGameStore();
+  const user = useAuthStore((s) => s.user);
   const extraEasy = useSettingsStore((s) => s.weenieExtraEasy);
+  const selectedMutators = useClassicMutatorsStore((s) => s.selectedByMode[mode] || s.selected);
   const runMutators = useClassicMutatorsStore((s) => s.runMutators);
   const targetCs = useClassicMutatorsStore((s) => s.targetCs);
   const isWeenie = mode === 'weenie';
   const isFever = mode === 'fever';
+  const activeMutators = runMutators || selectedMutators;
+  const isMutated = STREAK_MODES.includes(mode) && hasActiveMutators(activeMutators);
+  const canSubmit = Boolean(user) && score > 0 && !(isWeenie && extraEasy) && !isMutated;
   const markedRunningTarget = MUTATOR_MODES.includes(mode) && runMutators?.marked && targetCs !== null
     ? formatTargetCs(targetCs)
     : null;
@@ -225,10 +230,13 @@ function GameMessage({ countingDown = false }) {
       color: isWeenie ? 'text-amber-400' : 'text-neon-cyan',
     },
     'stopped-success': {
-      text: isWeenie ? 'Nice one! Keep it going! 🧽' : 'Perfect! Chain to keep going!',
+      text: isWeenie ? 'Nice one! Keep it going! ✨' : 'Perfect! Chain to keep going!',
       color: isWeenie ? 'text-amber-400' : 'text-neon-green',
     },
-    'stopped-fail': { text: 'Missed! Submit your score or reset.', color: 'text-red-400' },
+    'stopped-fail': {
+      text: canSubmit ? 'Missed! Submit your score or reset.' : 'Missed! Reset to try again.',
+      color: 'text-red-400',
+    },
   };
 
   const msg = countingDown
@@ -301,6 +309,7 @@ export default function App() {
   const isJourney = mode === 'journey';
   const isStreakMode = isClassic || isWeenie;
   const isMutatorMode = isClassic || isWeenie || isFever;
+  const rulesOpen = useRulesPanelStore((s) => s.open);
   const weenieExtraEasy = useSettingsStore((s) => s.weenieExtraEasy);
   const feverDifficulty = useSettingsStore((s) => s.feverDifficulty);
   const mutatorSelected = useClassicMutatorsStore((s) => s.selectedByMode[mode] || s.selected);
@@ -1070,7 +1079,7 @@ export default function App() {
     // drops transform animations (clock shake, pulses, slides) and keeps
     // opacity/colour changes, so results are still clearly signalled.
     <MotionConfig reducedMotion="user">
-    <div className="min-h-screen bg-dark-900 text-white overflow-hidden">
+    <div className="min-h-screen bg-dark-900 text-white overflow-x-hidden">
       <div className="fixed inset-0 pointer-events-none">
         {isFever && feverRunActive ? (
           <>
@@ -1139,24 +1148,32 @@ export default function App() {
           <div className="flex flex-col gap-6">
             <div className="flex flex-col items-center">
               <JourneyMode onSubmit={handleSubmit} resetTimerLoop={resetTimerLoop} />
-              <div className="w-full mt-6">
-                <Leaderboard />
-              </div>
+              {supabaseConfigured && (
+                <div className="w-full mt-6">
+                  <Leaderboard />
+                </div>
+              )}
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 lg:gap-8">
+          <div className={
+            supabaseConfigured
+              ? 'grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 lg:gap-8'
+              : 'w-full max-w-[800px] mx-auto'
+          }>
             <div className="flex flex-col items-center">
               <motion.div
                 data-flow-tier={activeFlowTier}
                 data-overdrive={isFever && feverRunActive && feverOverdriveActive ? 'true' : 'false'}
                 className={`relative w-full border rounded-3xl p-6 sm:p-10 backdrop-blur-sm transition-all duration-500 ${
                   isFever
-                    ? feverRunActive
-                      ? feverOverdriveActive
-                        ? 'bg-amber-950/25 border-amber-400/50 overflow-hidden'
-                        : 'bg-red-950/20 border-red-500/20 overflow-hidden'
-                      : 'bg-red-950/10 border-red-500/10 overflow-hidden'
+                    ? `${
+                      feverRunActive
+                        ? feverOverdriveActive
+                          ? 'bg-amber-950/25 border-amber-400/50'
+                          : 'bg-red-950/20 border-red-500/20'
+                        : 'bg-red-950/10 border-red-500/10'
+                    } ${rulesOpen ? 'overflow-visible' : 'overflow-hidden'}`
                     : isWeenie
                       ? 'bg-amber-900/10 border-amber-400/10'
                       : 'bg-dark-800/30 border-gray-800/50'
@@ -1296,14 +1313,18 @@ export default function App() {
                 </div>
               </motion.div>
 
-              <div className="w-full mt-6 lg:hidden">
-                <Leaderboard iconsOnly />
-              </div>
+              {supabaseConfigured && (
+                <div className="w-full mt-6 lg:hidden">
+                  <Leaderboard iconsOnly />
+                </div>
+              )}
             </div>
 
-            <div className="hidden lg:flex flex-col gap-6">
-              <Leaderboard iconsOnly />
-            </div>
+            {supabaseConfigured && (
+              <div className="hidden lg:flex flex-col gap-6">
+                <Leaderboard iconsOnly />
+              </div>
+            )}
           </div>
         )}
 

@@ -3,8 +3,19 @@
 import { binOffsets, emojiGrid, summarizeOffsets } from './accuracy';
 
 export const SHARE_TITLE = 'Stop the Clock!';
+export const DEFAULT_SHARE_URL = 'stop-the-clock.vercel.app';
 
-const MODE_LABELS = { classic: 'Classic', weenie: 'Weenie Hut Jr', fever: 'Fever', journey: 'Journey' };
+const MODE_LABELS = { classic: 'Classic', weenie: 'Casual', fever: 'Fever', journey: 'Journey' };
+
+// Display-friendly game URL without "https://" or trailing slash.
+// Uses window.location.origin + pathname when available, with a clean fallback.
+export function getShareUrl(loc = typeof window !== 'undefined' ? window.location : null) {
+  if (!loc || !loc.origin || loc.origin === 'null') return DEFAULT_SHARE_URL;
+  const raw = `${loc.origin}${loc.pathname || ''}`
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  return raw || DEFAULT_SHARE_URL;
+}
 
 export function modeLabel(mode, { extraEasy = false, difficulty = null, mutators = null } = {}) {
   const base = MODE_LABELS[mode] || 'Classic';
@@ -34,7 +45,7 @@ export function modeLabel(mode, { extraEasy = false, difficulty = null, mutators
 // `dailyDate` is the daily challenge's date key ("2026-12-16"), or null.
 // `date` is the run's local date key, shown on the card.
 export function buildShareResult({
-  mode, score, entries = [], extraEasy = false, difficulty = null, dailyDate = null, mutators = null, date,
+  mode, score, entries = [], extraEasy = false, difficulty = null, dailyDate = null, mutators = null, date, url,
 }) {
   const streakMode = mode === 'classic' || mode === 'weenie';
   const summary = summarizeOffsets(entries);
@@ -48,6 +59,7 @@ export function buildShareResult({
     bins: summary.count > 0 ? binOffsets(entries) : [],
     dailyDate,
     date: dailyDate || date || '',
+    url: url !== undefined ? url : getShareUrl(),
   };
 }
 
@@ -55,15 +67,18 @@ export function buildShareResult({
 //   ⏱️ Stop the Clock! Classic — Streak 12
 //   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟥
 //   avg 18 ms late · 12 of 13 perfect
+//   stop-the-clock.vercel.app
 // A daily run leads with "Daily 2026-12-16".
 export function buildShareText(result) {
   const head = result.dailyDate
     ? `⏱️ ${SHARE_TITLE} Daily ${result.dailyDate} — ${result.modeLabel}`
     : `⏱️ ${SHARE_TITLE} ${result.modeLabel}`;
+  const shareUrl = result.url !== undefined ? result.url : getShareUrl();
   return [
     `${head} — ${result.scoreLabel} ${result.scoreText}`,
     result.grid,
     result.summary,
+    shareUrl,
   ].filter(Boolean).join('\n');
 }
 

@@ -366,8 +366,8 @@ describe('Per-mode + combo best isolation and unranked Submit gating in Weenie H
     expect(screen.getByTestId('score-best-label')).toHaveTextContent('Mutator Best');
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('9');
 
-    // Switching back to Weenie and turning Blind Finish off restores vanilla Weenie PB (6) & streak (4)
-    fireEvent.click(modeTab('Weenie Hut Jr'));
+    // Switching back to Casual and turning Blind Finish off restores vanilla Casual PB (6) & streak (4)
+    fireEvent.click(modeTab('Casual'));
     expect(screen.getByTestId('score-best-value')).toHaveTextContent('2');
     fireEvent.click(screen.getByTestId('mutator-blind'));
     expect(screen.getByTestId('score-best-label')).toHaveTextContent(/^Best$/);
@@ -404,10 +404,10 @@ describe('Per-mode + combo best isolation and unranked Submit gating in Weenie H
     expect(screen.getByRole('button', { name: /submit/i })).toBeInTheDocument();
   });
 
-  test('Weenie Hut Jr rules panel describes the two mutators', () => {
+  test('Casual rules panel describes the two mutators', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'How Weenie Hut Jr Works' }));
-    const dialog = screen.getByRole('dialog', { name: 'How Weenie Hut Jr Works' });
+    fireEvent.click(screen.getByRole('button', { name: 'How Casual Works' }));
+    const dialog = screen.getByRole('dialog', { name: 'How Casual Works' });
     expect(dialog).toHaveTextContent(/Marked Target/i);
     expect(dialog).toHaveTextContent(/Blind Finish/i);
   });

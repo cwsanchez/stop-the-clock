@@ -142,8 +142,8 @@ describe('Mode-switch reset regression (Chris M4 playtest bug)', () => {
     advance(150); // let AnimatePresence digit exit settle
     expect(displayedTime()).toBe('00:14:85');
 
-    // Switch to Weenie Hut Jr: must be clean 00:00:00 idle with Start (no frozen 00:14:85 or "Missed!").
-    fireEvent.click(modeTab('Weenie Hut Jr'));
+    // Switch to Casual: must be clean 00:00:00 idle with Start (no frozen 00:14:85 or "Missed!").
+    fireEvent.click(modeTab('Casual'));
     expect(useTimerStore.getState()).toMatchObject({ elapsedMs: 0, running: false, phase: 'idle' });
     expect(timerClock.baseElapsed).toBe(0);
     advance(150);

@@ -5,6 +5,8 @@
 // date. Resolves to a Blob, or null when the browser has no 2D canvas
 // (jsdom, old browsers): callers then share text only.
 
+import { getShareUrl } from '../game/shareText';
+
 export const CARD_SIZE = 1080;
 
 const ACCENTS = {
@@ -57,6 +59,7 @@ export function fitScoreFontSize(scoreText, maxWidth = CARD_SIZE - 220) {
 // Everything the card shows, worked out up front (pure; unit tested).
 export function describeShareCard(result) {
   const daily = Boolean(result.dailyDate);
+  const url = result.url !== undefined ? result.url : getShareUrl();
   return {
     accent: cardAccent(result),
     modeAccent: ACCENTS[result.mode] || ACCENTS.classic,
@@ -69,6 +72,7 @@ export function describeShareCard(result) {
     scoreFontSize: fitScoreFontSize(result.scoreText),
     summary: result.summary || '',
     footer: daily ? 'DAILY CHALLENGE · SAME CLOCK FOR EVERYONE' : formatCardDate(result.date),
+    url,
   };
 }
 
@@ -228,12 +232,22 @@ function drawCard(ctx, result) {
   if (card.summary) {
     ctx.fillStyle = '#e5e7eb';
     ctx.font = `500 34px ${mono}`;
-    ctx.fillText(card.summary, S / 2, 915);
+    ctx.fillText(card.summary, S / 2, 905);
   }
   if (card.footer) {
     ctx.fillStyle = '#6b7280';
-    ctx.font = `500 26px ${mono}`;
-    ctx.fillText(card.footer, S / 2, 985);
+    ctx.font = `500 24px ${mono}`;
+    ctx.fillText(card.footer, S / 2, card.url ? 958 : 985);
+  }
+  if (card.url) {
+    let urlSize = 24;
+    ctx.font = `500 ${urlSize}px ${mono}`;
+    while (urlSize > 16 && textWidth(ctx, card.url, urlSize) > S - 160) {
+      urlSize -= 2;
+      ctx.font = `500 ${urlSize}px ${mono}`;
+    }
+    ctx.fillStyle = '#9ca3af';
+    ctx.fillText(card.url, S / 2, 998);
   }
 }
 

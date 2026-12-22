@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Flame, Baby, Zap, Swords, CalendarDays } from 'lucide-react';
+import { Flame, Sparkles, Zap, Swords, CalendarDays } from 'lucide-react';
 import useGameStore from '../../stores/useGameStore';
 import useTimerStore from '../../stores/useTimerStore';
 import useJourneyStore from '../../stores/useJourneyStore';
@@ -11,8 +11,8 @@ import { formatDateKey, localDateKey } from '../../game/daily';
 import { getDailyRecord } from '../../lib/dailyBest';
 
 const MODES = [
+  { key: 'weenie', label: 'Casual', icon: Sparkles, color: 'text-amber-400' },
   { key: 'classic', label: 'Classic', icon: Flame, color: 'text-neon-cyan' },
-  { key: 'weenie', label: 'Weenie Hut Jr', icon: Baby, color: 'text-amber-400' },
   { key: 'fever', label: 'Fever', icon: Zap, color: 'text-red-400' },
   { key: 'journey', label: 'Journey', icon: Swords, color: 'text-purple-400' },
 ];
@@ -51,11 +51,11 @@ function DailyChallengeLink({ disabled, onOpen }) {
       }}
       disabled={disabled}
       data-testid="daily-link"
-      className="flex flex-wrap justify-center max-w-full items-center gap-x-2 gap-y-0.5 px-3 py-1.5 rounded-2xl border border-amber-400/30 bg-amber-400/5 text-amber-300 font-mono text-xs hover:bg-amber-400/15 transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
+      className="inline-flex flex-nowrap justify-center max-w-full items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full sm:rounded-2xl border border-amber-400/30 bg-amber-400/5 text-amber-300 font-mono text-[11px] sm:text-xs whitespace-nowrap hover:bg-amber-400/15 transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60"
     >
-      <CalendarDays size={14} aria-hidden="true" />
-      <span className="uppercase tracking-wider">Daily Challenge</span>
-      <span className="text-amber-200/70 whitespace-nowrap">{formatDateKey(today)} · best {best.toFixed(1)}</span>
+      <CalendarDays size={13} className="shrink-0" aria-hidden="true" />
+      <span className="uppercase tracking-normal sm:tracking-wider shrink-0">Daily Challenge</span>
+      <span className="text-amber-200/70 truncate">{formatDateKey(today)} · best {best.toFixed(1)}</span>
     </button>
   );
 }
@@ -88,7 +88,7 @@ export default function ModeSwitcher({ resetTimerLoop } = {}) {
       <span className="text-xs font-mono uppercase tracking-[0.3em] text-gray-500">
         Game Mode
       </span>
-      <div className="relative flex items-center bg-dark-800/60 border border-gray-800/60 rounded-2xl p-1">
+      <div className="relative flex items-center w-full sm:w-auto bg-dark-800/60 border border-gray-800/60 rounded-2xl p-1">
         <motion.div
           className={sliderStyle.className}
           animate={{ x: sliderStyle.x }}
@@ -106,12 +106,12 @@ export default function ModeSwitcher({ resetTimerLoop } = {}) {
               handleSwitch(key);
             }}
             disabled={disabled}
-            className={`relative z-10 flex flex-1 sm:min-w-[8rem] justify-center items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl font-mono text-sm uppercase tracking-wider transition-all duration-300 disabled:cursor-not-allowed ${
+            className={`relative z-10 flex flex-1 flex-col sm:flex-row sm:min-w-[8rem] justify-center items-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 sm:py-2.5 rounded-xl font-mono text-[10px] sm:text-sm uppercase tracking-wide sm:tracking-wider transition-all duration-300 disabled:cursor-not-allowed ${
               mode === key ? color : 'text-gray-500 hover:text-gray-300'
             }`}
           >
             <Icon size={16} className="flex-shrink-0" />
-            <span className="hidden sm:inline whitespace-nowrap">{label}</span>
+            <span className="whitespace-nowrap">{label}</span>
           </button>
         ))}
       </div>
@@ -126,7 +126,7 @@ export default function ModeSwitcher({ resetTimerLoop } = {}) {
           animate={{ opacity: 1, y: 0 }}
           className="text-xs font-mono text-amber-400/70"
         >
-          ±{csToSeconds(getStopToleranceCs('weenie', { extraEasy }))}s forgiveness{extraEasy ? ' (extra easy)' : ''} — you got this! 🧽
+          ±{csToSeconds(getStopToleranceCs('weenie', { extraEasy }))}s forgiveness{extraEasy ? ' (extra easy)' : ''} — you got this! ✨
         </motion.p>
       )}
 

@@ -43,7 +43,7 @@ export default function ClassicMutators({ mode = 'classic', locked = false, onTo
       ? 'Unranked · Extra easy (no Best)'
       : 'Unranked · Separate combo best';
   const groupLabel = isWeenie
-    ? 'Weenie Hut Jr mutators'
+    ? 'Casual mutators'
     : isFever
       ? 'Fever mutators'
       : 'Classic mutators';

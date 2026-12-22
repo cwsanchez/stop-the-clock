@@ -48,6 +48,7 @@ function groove(ducked, intensity) {
 }
 
 export function getMusicState({
+  muted = false,
   musicMuted = false,
   hidden = false,
   mode = 'classic',
@@ -58,7 +59,7 @@ export function getMusicState({
   feverOverdriveActive = false,
   journey = {},
 } = {}) {
-  if (musicMuted || hidden) return SILENT;
+  if (muted || musicMuted || hidden) return SILENT;
 
   if (mode === 'journey') {
     if (!journey.journeyActive || journey.journeyEnded) return SILENT;

@@ -74,16 +74,15 @@ function TimerSeparator({ colorClass }) {
 function WeenieBadge() {
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.8, rotate: -5 }}
-      animate={{ opacity: 1, scale: 1, rotate: [-5, 5, -3, 3, 0] }}
-      transition={{ duration: 0.5 }}
-      className="absolute -top-4 -right-4 sm:-top-6 sm:-right-8 z-20"
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.35 }}
+      data-testid="casual-badge"
+      className="inline-flex items-center bg-amber-400/15 border border-amber-400/50 rounded-full px-3 py-0.5 shadow-lg shadow-amber-400/10"
     >
-      <div className="bg-amber-400/20 border-2 border-amber-400/50 rounded-xl px-2 py-1 sm:px-3 sm:py-1.5 transform rotate-12 shadow-lg shadow-amber-400/10">
-        <span className="text-[10px] sm:text-xs font-display uppercase tracking-wider text-amber-400 whitespace-nowrap">
-          🧽 Weenie Hut Jr
-        </span>
-      </div>
+      <span className="text-[11px] sm:text-xs font-display uppercase tracking-wider text-amber-400 whitespace-nowrap">
+        ✨ Casual
+      </span>
     </motion.div>
   );
 }
@@ -94,37 +93,36 @@ function FeverBadge({ multiplier, overdriveActive = false, reducedMotion = false
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.8, rotate: -5 }}
+      initial={{ opacity: 0, scale: 0.9 }}
       animate={{
         opacity: 1,
         // A slow, small breath at 4×+ / Overdrive (was 1.05 every 0.4 s,
         // which read as part of the box shake).
         scale: !reducedMotion && (isMax || overdriveActive) ? [1, 1.025, 1] : 1,
-        rotate: reducedMotion ? 0 : [-5, 5, -3, 3, 0],
       }}
       transition={{
-        duration: 0.5,
+        duration: 0.35,
         scale: !reducedMotion && (isMax || overdriveActive) ? { repeat: Infinity, duration: 1.2 } : undefined,
       }}
-      className="absolute -top-4 -right-4 sm:-top-6 sm:-right-8 z-20"
+      className="inline-flex"
     >
       <div
         data-testid="fever-badge"
-        className="rounded-xl px-2 py-1 sm:px-3 sm:py-1.5 transform rotate-12"
+        className="inline-flex items-center rounded-full px-3 py-0.5"
         style={overdriveActive ? {
           background: 'rgba(251, 191, 36, 0.22)',
-          border: '2px solid rgba(253, 224, 71, 0.8)',
+          border: '1.5px solid rgba(253, 224, 71, 0.8)',
           boxShadow: '0 0 18px rgba(251, 191, 36, 0.55), 0 0 34px rgba(245, 158, 11, 0.3)',
         } : {
           background: `rgba(255, ${Math.floor(68 - intensity * 68)}, 0, ${0.15 + intensity * 0.15})`,
-          border: `2px solid rgba(255, ${Math.floor(68 - intensity * 68)}, 0, ${0.4 + intensity * 0.3})`,
+          border: `1.5px solid rgba(255, ${Math.floor(68 - intensity * 68)}, 0, ${0.4 + intensity * 0.3})`,
           boxShadow: isMax
             ? '0 0 15px rgba(255, 34, 0, 0.4), 0 0 30px rgba(255, 0, 68, 0.2)'
             : `0 0 10px rgba(255, 68, 0, ${intensity * 0.3})`,
         }}
       >
         <span
-          className={`text-[10px] sm:text-xs font-display uppercase tracking-wider whitespace-nowrap ${
+          className={`text-[11px] sm:text-xs font-display uppercase tracking-wider whitespace-nowrap ${
             overdriveActive ? 'text-amber-200' : 'text-red-400'
           }`}
         >
@@ -399,13 +397,20 @@ export default function Timer() {
           : { duration: 0.4 }
       }
     >
-      {isWeenie && <WeenieBadge />}
-      {isFever && feverRunActive && (
-        <FeverBadge
-          multiplier={multiplier}
-          overdriveActive={overdriveNow}
-          reducedMotion={reducedMotion}
-        />
+      {(isWeenie || isFever) && (
+        <div
+          data-testid="timer-badge-slot"
+          className="flex items-center justify-center min-h-[28px] mb-2 sm:mb-3 px-8"
+        >
+          {isWeenie && <WeenieBadge />}
+          {isFever && feverRunActive && (
+            <FeverBadge
+              multiplier={multiplier}
+              overdriveActive={overdriveNow}
+              reducedMotion={reducedMotion}
+            />
+          )}
+        </div>
       )}
       {showMarkedTarget && <MarkedTargetBadge targetCs={targetCs} />}
 

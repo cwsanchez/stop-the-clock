@@ -10,13 +10,13 @@ A precision-timing game where milliseconds decide everything. Built with **React
 
 ## 🎮 How to Play
 
-1. **Sign in** with email + password to save scores, or play as a **guest** (scores won't be submitted). Without Supabase configured the app is guest-only and the Sign In button is hidden.
-2. **Pick a mode** from the top bar — Classic, Weenie Hut Jr, Fever, or Journey. Switching modes cleanly resets the clock and active run state (leaving saved bests and idle Classic/Weenie streaks intact).
+1. **Sign in** with email + password to save scores, or play as a **guest** (scores won't be submitted). Without Supabase configured the app runs cleanly offline — Sign In, the Guest badge, and the leaderboard panel are hidden.
+2. **Pick a mode** from the top bar — **Casual** (default), **Classic**, **Fever**, or **Journey**. Switching modes cleanly resets the clock and active run state (leaving saved bests and idle Casual/Classic streaks intact).
 3. **Start** the timer and watch the centiseconds fly.
 4. **Stop / Hit** when the display reads **:00** (or within tolerance, depending on mode).
-5. **Submit** your score to the global leaderboard when you're done.
+5. **Submit** your score to the global leaderboard when you're done (when signed in).
 
-**Tip:** Press **Space** or **Enter** to Start / Stop / Chain / HIT! when no text field or dialog has focus — a Classic or Weenie Hut Jr streak plays entirely on Space. After a miss (or when a Fever run ends) Space / Enter press **Reset** / **Play Again** instead, and **R** does too at any stopped moment. Those wait 0.4 s after the run ends (`RETRY_ARM_DELAY_MS` in `Controls.js`), and a held key never repeats, so the press that ended a run can't also wipe its result. On touch screens, Stop, HIT! and Chain register the moment your finger goes down.
+**Tip:** Press **Space** or **Enter** to Start / Stop / Chain / HIT! when no text field or dialog has focus — a Casual or Classic streak plays entirely on Space. After a miss (or when a Fever run ends) Space / Enter press **Reset** / **Play Again** instead, and **R** does too at any stopped moment. Those wait 0.4 s after the run ends (`RETRY_ARM_DELAY_MS` in `Controls.js`), and a held key never repeats, so the press that ended a run can't also wipe its result. On touch screens, Stop, HIT! and Chain register the moment your finger goes down.
 
 **Fair timing:** The display is redrawn every animation frame, but every Stop / HIT! is judged on the exact `performance.now()` time of the input event, not the last painted frame — so a `:00` can't slip between frames. When the clock stops, it freezes on exactly the value that was judged.
 
@@ -26,31 +26,31 @@ A precision-timing game where milliseconds decide everything. Built with **React
 
 | Mode | Icon | Tolerance | Core Mechanic | Scoring |
 |---|---|---|---|---|
+| **Casual** *(default)* | ✨ | ±0.05 s (±0.1 s on Extra easy) | Forgiving Stop → Chain → Build streak; optional countdown | Streak count (Extra easy: unranked) |
 | **Classic** | 🔥 | Exact `:00` only | Stop → Chain → Build streak | Streak count |
-| **Weenie Hut Jr** | 👶 | ±0.05 s (±0.1 s on Extra easy) | Same as Classic, with forgiveness; optional countdown | Streak count (Extra easy: unranked) |
 | **Fever** | ⚡ | ±0.05 s (±0.10 s on Easy) / exact (perfect) | Nonstop timer, multiplier ramp | `rawPoints × efficiency` (Easy: local best only) |
 | **Journey** | ⚔️ | Varies by difficulty, narrows with every boss | 5 lives, timed mini-bosses, rising tempo, objectives, power-ups | `(raw + bonuses) × efficiency × difficulty` |
 
-Each mode has its **own global leaderboard** and **per-user high score tracking**.
+Each mode has its **own global leaderboard** and **per-user high score tracking** (when Supabase is configured).
 
 ### Classic
 
 Stop the timer exactly on `:00`. Each success adds **+1** to your streak. One miss and the streak resets — submit before you lose it.
 
-Two optional **Mutators** (also available in **Weenie Hut Jr**; both OFF by default, freely combinable between runs, saved per mode on this device under `stc:v1:classicMutators` / `stc:v1:weenieMutators`):
+Two optional **Mutators** (also available in **Casual**; both OFF by default, freely combinable between runs, saved per mode on this device under `stc:v1:classicMutators` / `stc:v1:weenieMutators`):
 
-- **Marked Target** — aims for a rotating non-`:00` centisecond (`:25`, `:33`, `:50`, `:66`, `:75`) shown in a glowing `TARGET :XX` badge; picks a new non-repeating target after every hit. Uses Classic's exact window or Weenie Hut Jr's forgiving window (±0.05 s, or ±0.1 s on Extra easy). Early/late readouts and accuracy stats measure relative to the marked target.
+- **Marked Target** — aims for a rotating non-`:00` centisecond (`:25`, `:33`, `:50`, `:66`, `:75`) shown in a glowing `TARGET :XX` badge; picks a new non-repeating target after every hit. Uses Classic's exact window or Casual's forgiving window (±0.05 s, or ±0.1 s on Extra easy). Early/late readouts and accuracy stats measure relative to the marked target.
 - **Blind Finish** — hides only the centiseconds column (keeping minutes, seconds, and column width intact) for the final 35 cs before the target (`:65`–`:99` for `:00`, or the 35 cs preceding the Marked Target modulo 100, with a 200 ms grace period at the start of each run/Chain), snapping back immediately when you hit Stop.
 
 Mutator runs are **unranked** (no leaderboard Submit) and track a separate local **Mutator Best** per mode and combination (`stc:v1:classicMutatorBests` / `stc:v1:weenieMutatorBests`), leaving your vanilla personal best and saved streak untouched.
 
-### Weenie Hut Jr 🧽
+### Casual ✨
 
-Same rules, but with **±0.05 s forgiveness** (centiseconds 0–5 or 95–99 count as a hit). Extra confetti, a warm amber stage, SpongeBob vibes. A dead-on hit on the target still earns a **PERFECT!**. Supports the same two optional **Mutators** as Classic (saved separately under `stc:v1:weenieMutators` with separate combo bests under `stc:v1:weenieMutatorBests`), respecting Weenie's forgiving window and optional countdown.
+The default landing mode (internal key `'weenie'` kept for backwards-compatible saved progress and settings). Same rules as Classic, but with **±0.05 s forgiveness** (centiseconds 0–5 or 95–99 count as a hit), extra confetti, and a warm amber stage. A dead-on hit on the target still earns a **PERFECT!**. Supports the same two optional **Mutators** as Classic (saved separately under `stc:v1:weenieMutators` with separate combo bests under `stc:v1:weenieMutatorBests`), respecting Casual's forgiving window and optional countdown.
 
 Two options under the Start button, shown only before a game starts and saved on this device (`stc:v1:settings`):
 
-- **Extra easy** doubles the window to **±0.1 s** (centiseconds 0–10 or 90–99), the same window Journey's Easy starts with. Extra easy runs are **unranked**: there is no Submit button ("Extra easy runs aren't ranked"), they never raise your Weenie Hut Jr best, and a guest's saved streak is left alone (switching it on starts a fresh streak from 0; switching it off brings the saved one back). It's drawn as a pill switch but is a real checkbox underneath: Space toggles it and it shows a focus ring.
+- **Extra easy** doubles the window to **±0.1 s** (centiseconds 0–10 or 90–99), the same window Journey's Easy starts with. Extra easy runs are **unranked**: there is no Submit button ("Extra easy runs aren't ranked"), they never raise your Casual best, and a guest's saved streak is left alone (switching it on starts a fresh streak from 0; switching it off brings the saved one back). It's drawn as a pill switch but is a real checkbox underneath: Space toggles it and it shows a focus ring.
 - **Countdown** (0–5 s in 0.5 s steps, default 0) gives you seconds to get ready: Start shows a 3… 2… 1… countdown and the clock starts when it reaches 0. Presses, Space and Enter during the countdown do nothing; Reset or switching mode cancels it. It applies to Start only; Chain restarts the clock straight away as before.
 
 After a hit, **Chain** appears exactly where Stop was (same size, same spot) so a mouse player can keep clicking in rhythm; Submit and Reset sit below it. Classic uses the same fixed slot. Stop and Chain each ignore presses for 250 ms after they appear (`SLOT_ARM_DELAY_MS` in `Controls.js`), so a double click or double tap of Space can't stop and then instantly chain, or chain and then instantly stop.
@@ -73,7 +73,7 @@ The timer **never stops**. Keep hitting at `:00` (or the Marked Target) to build
 
 **Difficulty (Normal / Easy):** choose before starting (saved on this device under `stc:v1:settings`). **Easy** widens the near-hit window from **±0.05 s** to **±0.10 s** (same forgiveness as Journey Easy; Perfect stays exact). Heat Charge, Overdrive Wave, Heat Shield, decay, inactivity timeout, and scoring work identically. Easy bests are kept separately on this device (`feverEasy` in `stc:v1:progress`) and aren't submitted to the Fever leaderboard.
 
-**Fever Mutators (Marked Target & Blind Finish):** Both optional mutators from Classic / Weenie Hut Jr are available on **Normal and Easy Fever** (freely combinable between runs, saved per device under `stc:v1:feverMutators`). **Marked Target** rotates the target centisecond (`:25`, `:33`, `:50`, `:66`, `:75`) after every hit without repeating twice in a row; **Blind Finish** hides centiseconds for the final 35 cs before the target (after a 200 ms grace period) and snaps back when the run ends. Mutator runs are **unranked** (no leaderboard Submit) and track separate local combo bests per Fever difficulty (`stc:v1:feverMutatorBests` / `stc:v1:feverEasyMutatorBests`), leaving vanilla Fever and Easy Fever bests untouched.
+**Fever Mutators (Marked Target & Blind Finish):** Both optional mutators from Casual / Classic are available on **Normal and Easy Fever** (freely combinable between runs, saved per device under `stc:v1:feverMutators`). **Marked Target** rotates the target centisecond (`:25`, `:33`, `:50`, `:66`, `:75`) after every hit without repeating twice in a row; **Blind Finish** hides centiseconds for the final 35 cs before the target (after a 200 ms grace period) and snaps back when the run ends. Mutator runs are **unranked** (no leaderboard Submit) and track separate local combo bests per Fever difficulty (`stc:v1:feverMutatorBests` / `stc:v1:feverEasyMutatorBests`), leaving vanilla Fever and Easy Fever bests untouched.
 
 **Final Score** = `rawPoints × (totalHits / totalSeconds)`
 
@@ -121,13 +121,14 @@ One seeded Journey run per day, the same for everyone. Open it with the **Daily 
 
 ### Accuracy & sharing 📊
 
-- **Accuracy histogram.** Every judged press is recorded (how early or late it was, in the centiseconds the clock shows). After the miss that ends a Classic / Weenie Hut Jr streak, and on the Fever and Journey end screens, a small bar chart shows how your stops landed: early on the left, `:00` in the middle, late on the right, plus a line like "avg 18 ms late · 4 of 12 perfect". Recording never affects judging or scoring; the log starts fresh on Reset, a new run or a mode switch.
-- **Share.** The same screens have a **Share** button. It draws a result card (title, mode — with Extra easy / Daily when relevant — score or streak, histogram, accuracy and date) and shares it with your device's share sheet. Where image sharing isn't available it shares the text, then copies it ("Copied!"), then downloads the PNG ("Saved image"). Closing the share sheet does nothing. The text looks like:
+- **Accuracy histogram.** Every judged press is recorded (how early or late it was, in the centiseconds the clock shows). After the miss that ends a Casual / Classic streak, and on the Fever and Journey end screens, a small bar chart shows how your stops landed: early on the left, `:00` in the middle, late on the right, plus a line like "avg 18 ms late · 4 of 12 perfect". Recording never affects judging or scoring; the log starts fresh on Reset, a new run or a mode switch.
+- **Share.** The same screens have a **Share** button. It draws a result card (title, mode — with Extra easy / Daily when relevant — score or streak, histogram, accuracy, date, and the game URL) and shares it with your device's share sheet. Where image sharing isn't available it shares the text, then copies it ("Copied!"), then downloads the PNG ("Saved image"). Closing the share sheet does nothing. The text includes the live game URL:
 
   ```
   ⏱️ Stop the Clock! Classic — Streak 12
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟥
   avg 3 ms late · 12 of 13 perfect
+  stop-the-clock.vercel.app
   ```
 
   🟩 a perfect `:00`, 🟨 a hit off `:00`, 🟥 a miss (the last 30 presses).
@@ -139,7 +140,7 @@ One seeded Journey run per day, the same for everyone. Open it with the **Daily 
 | Phase | Button | Action |
 |---|---|---|
 | Idle | **Start** (Space / Enter) | Begin the timer |
-| Running (Classic/Weenie) | **Stop** (Space / Enter) | Attempt to stop at `:00` |
+| Running (Casual/Classic) | **Stop** (Space / Enter) | Attempt to stop at `:00` |
 | Running (Fever) | **HIT!** (Space / Enter) | Register a hit |
 | Running (Journey) | **HIT!** (Space / Enter) | Register a hit |
 | Running (Journey) | **Power-up slots** (1 / 2, and 3 with Extra Pocket) | Use the stored power-up in that slot (not a hit; does nothing while paused) |
@@ -147,12 +148,12 @@ One seeded Journey run per day, the same for everyone. Open it with the **Daily 
 | Running (Journey) | **Pause** (P) | Freeze the run; **Resume** (or P) carries on, **Restart** (or R) starts fresh immediately. Hiding the tab pauses too |
 | Running (Journey) | **Restart** (Shift+R / corner pill) | Pauses and asks to confirm, then starts a fresh run (same difficulty or Daily; abandoned run isn't saved) |
 | Running (Journey) | **End Run** | After a confirm, end the run with the score so far |
-| Idle (Weenie) | **Extra easy** checkbox, **Countdown** slider (arrow keys) | Wider window (unranked) / seconds to get ready before the clock starts |
-| Countdown (Weenie) | **Reset** | Cancel the countdown. Space / Enter and presses do nothing until the clock starts |
-| Success (Classic/Weenie) | **Chain** (Space / Enter), where Stop was | Restart timer, keep streak. Ignores presses for 250 ms after it appears |
-| Any stopped state | **Submit** | Push score to leaderboard (not on Weenie Extra easy runs) |
+| Idle (Casual) | **Extra easy** checkbox, **Countdown** slider (arrow keys) | Wider window (unranked) / seconds to get ready before the clock starts |
+| Countdown (Casual) | **Reset** | Cancel the countdown. Space / Enter and presses do nothing until the clock starts |
+| Success (Casual/Classic) | **Chain** (Space / Enter), where Stop was | Restart timer, keep streak. Ignores presses for 250 ms after it appears |
+| Any stopped state | **Submit** | Push score to leaderboard (when signed in; not on Casual Extra easy or mutator runs) |
 | Any stopped state | **Reset** (R) | Clear score and restart |
-| Miss (Classic/Weenie) | **Reset** (Space / Enter / R) | Quick retry: then Space again to Start. Ignores presses for 0.4 s after the miss |
+| Miss (Casual/Classic) | **Reset** (Space / Enter / R) | Quick retry: then Space again to Start. Ignores presses for 0.4 s after the miss |
 | Fever run ended | **Play Again** (Space / Enter / R) | Back to Start Fever. Ignores presses for 0.4 s after the run ends |
 | After a streak ends / end screens | **Share** | Share the result card (or copy / download it) |
 | Journey start screen | **Play Daily** | Start today's Daily Challenge |
@@ -163,7 +164,7 @@ Journey Mode also has **floating orbs** on the left/right edges. Tap one anytime
 
 ## 📊 Scoring Formulas
 
-### Classic & Weenie Hut Jr
+### Casual & Classic
 
 ```
 score = consecutive successful stops (streak)
@@ -197,26 +198,26 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 
 ## ✨ Features
 
-- **4 Game Modes** — Classic, Weenie Hut Jr, Fever, Journey
-- **Supabase Auth** — Email/password sign-up, guest mode for casual play
-- **Global Leaderboards** — Separate tab per mode (top 50 each). Fetched on load, after each submit, when the tab regains focus or becomes visible, and by a 60 s health check while the tab is visible
+- **4 Game Modes** — Casual (default), Classic, Fever, Journey
+- **Supabase Auth** — Email/password sign-up, guest mode when configured (hidden offline)
+- **Global Leaderboards** — Separate tab per mode (top 50 each) when Supabase is configured; hidden offline so the game card centers cleanly. Fetched on load, after each submit, when the tab regains focus or becomes visible, and by a 60 s health check while the tab is visible
 - **Per-User Scores** — High score + best streak saved per mode in Supabase
 - **Precision Timer** — `requestAnimationFrame` display + inputs judged on exact `performance.now()` at the moment of input
 - **Offline Play** — no backend required; Supabase only adds accounts + leaderboards
 - **Local Progress** — offline / guest best score and current + best streak per mode saved on the device (`localStorage` key `stc:v1:progress`)
 - **Daily Challenge** — one seeded Journey run per local day (Normal, or Easy with the same seed), the same for everyone; best of the day kept locally per difficulty (`stc:v1:daily`), separate from leaderboards and personal bests
 - **Accuracy Histogram** — how early / late your stops were, after a streak ends and on the Fever / Journey end screens
-- **Share Card** — a canvas-drawn PNG result card (mode pill, gold DAILY pill + date for the Daily Challenge), shared via the Web Share API, with text / clipboard / download fallbacks; works offline
-- **Press Readout** — after a Classic / Weenie stop, shows how far off :00 you were ("Early by 0.03s", "Late by 0.02s", "Perfect"); in Journey every hit shows its tier and offset ("GREAT · 12ms early")
+- **Share Card & Link Preview** — a canvas-drawn PNG result card (mode pill, gold DAILY pill + date for the Daily Challenge, and the live game URL), shared via the Web Share API with text / clipboard / download fallbacks; custom neon stopwatch favicon/app icons (`public/favicon.ico`, `logo192.png`, `logo512.png`) and Open Graph / Twitter Card preview (`public/og-preview.png`)
+- **Press Readout** — after a Casual / Classic stop, shows how far off :00 you were ("Early by 0.03s", "Late by 0.02s", "Perfect"); in Journey every hit shows its tier and offset ("GREAT · 12ms early")
 - **Dark Neon Theme** — Glowing timer, neon accents, parallax backgrounds
-- **Sound Effects & Musical Flow Escalation** — Web Audio harmonic chimes that climb a lush 2-octave major pentatonic scale across streaks (wrapping an octave cleanly at high streaks), bloom into warm add9 chord swells at 5/10/15 milestones, Fever/Journey PERFECT chains, and NEW BEST!, layer a subtle `:00` rhythmic sub-pulse/tick as a streak builds (stopping immediately when stopped, paused, or muted), and release cleanly with a low-pass descending power-down on misses; mute toggle in the header (remembered)
-- **Background Music, per mode** — synthesized with Web Audio (no audio files), silent on menus until a run starts, all in G to sit under the pentatonic SFX chimes. A separate Music toggle in the header (remembered) mutes music without muting sound effects, and music fades out when the tab is hidden.
+- **Sound Effects & Musical Flow Escalation** — Web Audio harmonic chimes that climb a lush 2-octave major pentatonic scale across streaks (wrapping an octave cleanly at high streaks), bloom into warm add9 chord swells at 5/10/15 milestones, Fever/Journey PERFECT chains, and NEW BEST!, layer a subtle `:00` rhythmic sub-pulse/tick as a streak builds (stopping immediately when stopped, paused, or muted), and release cleanly with a low-pass descending power-down on misses; master mute toggle in the header silences both SFX and music (remembered)
+- **Background Music, per mode** — synthesized with Web Audio (no audio files), silent on menus until a run starts, all in G to sit under the pentatonic SFX chimes. A separate Music toggle in the header (remembered) mutes music only while keeping SFX on (master-unmuting restores the saved music preference), and music fades out when the tab is hidden.
   - **Fever & Journey: adaptive 120 BPM groove** — a soft bass pulse, warm pad, arpeggio and light hi-hat on a 16th-note grid. It builds from bass + pad, to adding arpeggio + hi-hat, to an energy layer as the Fever multiplier or Journey boss pressure rises; Journey ducks it on pause, perk drafts and special-boss offers. It fades out when the run ends.
-  - **Classic & Weenie Hut Jr: ambient bed** — a gentle, beatless pad (no bass pulse, hi-hats, percussion or arpeggio): slow chords (one every 8 s) that swell in and crossfade, quieter than the groove, so it never fights the start / stop rhythm or the click / chime SFX. Soft high shimmer layers join at streak 3 and 10. It starts with the first Start and plays continuously for as long as the streak lives — a little softer (never faint) while waiting on Chain, straight through each Chain without restarting — and fades out on a miss, Reset, leaving the mode, the Music toggle or a hidden tab. A Weenie countdown is silent; the bed fades in as the clock starts.
+  - **Casual & Classic: ambient bed** — a gentle, beatless pad (no bass pulse, hi-hats, percussion or arpeggio): slow chords (one every 8 s) that swell in and crossfade, quieter than the groove, so it never fights the start / stop rhythm or the click / chime SFX. Soft high shimmer layers join at streak 3 and 10. It starts with the first Start and plays continuously for as long as the streak lives — a little softer (never faint) while waiting on Chain, straight through each Chain without restarting — and fades out on a miss, Reset, leaving the mode, the Music toggle, master mute or a hidden tab. A Casual countdown is silent; the bed fades in as the clock starts.
 - **Hit Juice & Micro-Animations** — clock-digit lock-in pop on hits, tactile press/ripple feel on primary buttons, smooth mode-colored glow swells on flow tier-ups; in Journey the clock shakes with a red flash on a lost life, the multiplier glows when it steps up, and a miss buzzes on phones that support vibration
 - **Reactive Stage & Flow Tiers** — every mode's game card has a 60 fps `<canvas>` backdrop (`JourneyStageCanvas`, one engine with a theme per mode) that evolves continuously across **Flow Tiers** as consecutive hits build (Tier 0–1 calm motes + crisp shockwave → Tier 2 orbital light arcs + beat-synced motes → Tier 3 full-stage harmonic wave ripples + exact `:00` gold shimmer → Tier 4 "Zone" aurora ribbons + radiant radial bursts, settling smoothly back to calm on a miss), all within each mode's own palette. It never takes clicks, keeps a dark halo behind the digits, pauses in hidden tabs, and draws nothing animated with reduced motion
 - **Boss Arenas (Journey)** — each of the 9 bosses cross-fades (~0.6 s) its own motif into the stage, tinting the flow look rather than replacing it, and dissolves back when the boss is beaten or escapes (`bossArenas.js`): The Sentinel violet iris arcs that tighten with your chain · Bucky emerald fireflies + forest aurora · Stone Golem amber hexagonal monolith lines thumping on the beat · Chrono Dragon crimson ember streaks + rim pulse · Pendulum blue swing track with brass end stops and a bob that ticks to alternate sides on every `.50` beat · Veiled Clock lavender mist rings and drifting fog · Phantom Lord fuchsia / cyan prism interference waves on the `.50` beat · Lich King mint frost aurora curtains + edge ticks · Soul Reaper crimson eclipse halo, falling ash and an obsidian vignette. Reduced motion shows a still gradient in the boss's colours. A special boss's ×3 timer, goal (with Phantom Lord's `.50` target) and escape notices share one compact strip above the boss card (it takes no space when there is nothing to show)
-- **Celebrations** — glowing badges and ring bursts on the stage: **NEW BEST!** (plus confetti), streak milestones every **5 in a row** in Classic / Weenie (a bigger burst every **10**), and **PERFECT!** for a dead-on :00 in Weenie Hut Jr (every Classic hit is a dead-on :00, so Classic has no separate PERFECT) or a Fever PERFECT (**PERFECT ×N** on a streak; a Fever run's first new best shows NEW BEST! instead). Purely visual: decided after a hit is judged and scored
+- **Celebrations** — glowing badges and ring bursts on the stage: **NEW BEST!** (plus confetti), streak milestones every **5 in a row** in Casual / Classic (a bigger burst every **10**), and **PERFECT!** for a dead-on :00 in Casual (every Classic hit is a dead-on :00, so Classic has no separate PERFECT) or a Fever PERFECT (**PERFECT ×N** on a streak; a Fever run's first new best shows NEW BEST! instead). Purely visual: decided after a hit is judged and scored
 - **Reduced Motion** — honours the OS "reduce motion" setting: no clock pulse / shake, flashes, confetti, canvas animation or large movement; text labels, celebration badges (fade only) and sounds stay
 - **Confetti** — Canvas Confetti particle explosions on personal bests and boss defeats
 - **Responsive** — Fully playable on mobile and desktop
@@ -234,8 +235,8 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 │  ┌────┴────┐  AuthModal    │
 │  │ Router  │               │
 │  ├─────────┤               │
+│  │Casual/  │       │       │
 │  │Classic/ │  Leaderboard  │  ← global rankings
-│  │Weenie/  │       │       │
 │  │Fever    │  ChallengeModal│ ← quick human check before submit
 │  │Journey  │               │
 │  └────┬────┘               │
@@ -246,7 +247,7 @@ In Fever and Journey only the first press in each `:00` window is judged; extra 
 Zustand Stores          Supabase
 ───────────────         ─────────
 useTimerStore  ◄──────► useTimer hook (rAF loop)
-useGameStore   ◄──────► Classic / Weenie / Fever state
+useGameStore   ◄──────► Casual / Classic / Fever state
 useJourneyStore◄──────► Journey mode state
 useAuthStore   ◄──────► Supabase Auth
 useLeaderboardStore ◄─► Supabase Postgres (scores, profiles)
@@ -307,7 +308,7 @@ npm install
 
 ### 2. Environment Variables (optional)
 
-Skip this step to play offline: without these variables the app runs in guest mode, hides Sign In, and shows "Leaderboards need Supabase — playing offline" in the leaderboard panel.
+Skip this step to play offline: without these variables the app runs cleanly offline, hiding Sign In, the Guest badge, and the leaderboard panel.
 
 To enable accounts and leaderboards, create a `.env` file in the project root (it is gitignored — never commit it):
 
@@ -401,7 +402,7 @@ src/
 ├── utils/
 │   ├── formatTime.js               # Time formatting + success-check with mode tolerance
 │   ├── pressHandlers.js            # Press-on-pointerdown + Space/Enter primary-action helpers
-│   ├── celebrations.js             # Which celebration a Classic / Weenie hit earns (new best, milestone, PERFECT)
+│   ├── celebrations.js             # Which celebration a Casual / Classic hit earns (new best, milestone, PERFECT)
 │   ├── shareCard.js                # Draws the PNG result card on an offscreen canvas
 │   └── shareResult.js              # Web Share (files → text) → clipboard → download
 ├── components/
@@ -409,7 +410,7 @@ src/
 │   ├── Timer/Timer.js              # Large animated timer display
 │   ├── Controls/Controls.js        # Start / Stop / Chain / HIT! / Submit / Reset
 │   ├── ScoreDisplay/ScoreDisplay.js
-│   ├── ModeSwitcher/ModeSwitcher.js # Mode toggle (Classic / Weenie / Fever / Journey)
+│   ├── ModeSwitcher/ModeSwitcher.js # Mode toggle (Casual / Classic / Fever / Journey)
 │   ├── UserHeader/UserHeader.js    # Auth status + sign in/out
 │   ├── CelebrationBadge/CelebrationBadge.js # NEW BEST! / streak / PERFECT badge pop on the stage card
 │   ├── AuthModal/AuthModal.js      # Email/password auth dialog
@@ -430,7 +431,7 @@ src/
 │       ├── JourneyStageCanvas.js   # Reactive 60 fps stage canvas shared by all modes (themes: journey / fever / classic / weenie)
 │       ├── stageMath.js            # Pure stage maths: beat, energy tiers, palettes, per-theme tuning
 │       ├── stageFx.js              # Tiny emitter for hit / miss / orb / celebrate stage events (with a mode channel)
-│       ├── bossArenas.js           # Pure boss arena configs, cross-fade maths and motif renderers (7 Journey bosses)
+│       ├── bossArenas.js           # Pure boss arena configs, cross-fade maths and motif renderers (9 Journey bosses)
 │       ├── SpecialBossOfferModal.js
 │       ├── PauseOverlay.js         # Pause / End Run buttons, PAUSED and End Run dialogs
 │       ├── DifficultySelect.js
@@ -450,9 +451,9 @@ All gameplay constants live in a handful of files — no hunting required.
 
 | What | File | Detail |
 |---|---|---|
-| Hit tolerance (Classic/Weenie) | `src/utils/formatTime.js` | `STOP_TOLERANCE_CS` / `getStopToleranceCs()` / `isStopSuccess()` — Weenie 5 cs (Extra easy 10 cs), Classic 0 |
+| Hit tolerance (Casual/Classic) | `src/utils/formatTime.js` | `STOP_TOLERANCE_CS` / `getStopToleranceCs()` / `isStopSuccess()` — Casual (`weenie`) 5 cs (Extra easy 10 cs), Classic 0 |
 | Hit tolerance (Fever) | `src/game/judge.js` | `FEVER_TOLERANCE_CS` (5 cs, Normal), `FEVER_EASY_TOLERANCE_CS` (10 cs, Easy), `getFeverToleranceCs()` |
-| Weenie countdown | `START_GAP_MAX_MS` / `START_GAP_STEP_MS` in `src/stores/useSettingsStore.js`; steps in `src/game/countdown.js` | 0–5 000 ms in 500 ms steps, default 0; saved as `weenieStartGapMs` |
+| Casual countdown | `START_GAP_MAX_MS` / `START_GAP_STEP_MS` in `src/stores/useSettingsStore.js`; steps in `src/game/countdown.js` | 0–5 000 ms in 500 ms steps, default 0; saved as `weenieStartGapMs` |
 | Journey tolerance (start of run) | `src/game/judge.js` | `JOURNEY_TOLERANCE_CS` — Easy 10, Normal 5, Insanity 0 (column 0 of the tempo table) |
 | Journey tempo table | `src/game/judge.js` | `TEMPO_TOLERANCE_CS` — window per tempo level: Easy 10 → 2 cs in 0.5 steps, Normal 5 → 2 cs in 0.2 steps, Insanity 0 |
 | Journey post-cap tempo | `src/game/judge.js` | `POST_CAP_STEP_CS` / `MIN_TOLERANCE_CS` — after the table, −0.2 cs per boss down to 0.5 cs (Easy and Normal; Insanity stays exact). Max level: Normal 23, Easy 24 |
@@ -473,22 +474,22 @@ All gameplay constants live in a handful of files — no hunting required.
 | What | Constant / Location | Default |
 |---|---|---|
 | Starting lives | `STARTING_LIVES` in `useJourneyStore.js` | `5` |
-| First boss spawn delay | `FIRST_BOSS_DELAY_MS` in `useJourneyStore.js` | `6 000 ms` |
-| Boss spawn delay (gap) | `BOSS_SPAWN_DELAY_MS` in `useJourneyStore.js` | `9 000 ms` |
-| Boss difficulty ramp | `BOSS_RAMP_START_SECS` / `BOSS_RAMP_STEP_SECS` in `useJourneyStore.js` | `+1` every 75 s after 120 s: `survivedSecs >= 120 ? Math.floor((survivedSecs - 120) / 75) + 1 : 0` |
+| First boss spawn delay | `FIRST_BOSS_DELAY_MS` in `useJourneyStore.js` | `3 500 ms` |
+| Boss spawn delay (gap) | `BOSS_SPAWN_DELAY_MS` in `useJourneyStore.js` | `4 500 ms` |
+| Boss difficulty ramp | `BOSS_RAMP_START_SECS` / `BOSS_RAMP_STEP_SECS` in `useJourneyStore.js` | `+1` every 50 s after 75 s: `survivedSecs >= 75 ? Math.floor((survivedSecs - 75) / 50) + 1 : 0` |
 | Boss time limit | `getBossTimeLimitMs()` / `BOSS_TIME_SLACK_MS` in `useJourneyStore.js` | requirement × (1 s per chain hit, or the orb spawn interval) + `10 000 ms` |
 | Difficulty list / labels | `JOURNEY_DIFFICULTIES` / `getDifficultyLabel()` in `src/game/judge.js` | Easy, Normal (default), Insanity; picker, rules panel and end screen read it. An unknown key (e.g. the removed `weenieJr`) falls back to Normal |
-| Tempo escalation | `TEMPO_TOLERANCE_CS`, `POST_CAP_STEP_CS`, `MIN_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated; an SD 5 ms player's Normal run ends in a median ~8½ min |
+| Tempo escalation | `TEMPO_TOLERANCE_CS`, `POST_CAP_STEP_CS`, `MIN_TOLERANCE_CS` in `src/game/judge.js` | +1 level per boss defeated; an SD 5 ms player's Normal run ends in a median ~3–6 min |
 | Power-up slots | `POWERUP_SLOTS`, `activatePowerUp()` in `useJourneyStore.js` | `2`; keys 1 / 2 |
-| Special boss offer gating | `SPECIAL_BOSS_MIN_PLAYTIME_SECS` / `SPECIAL_BOSS_COOLDOWN_SECS` in `useJourneyStore.js` | `> 40 s` playtime and `> 20 s` since last special boss |
+| Special boss offer gating | `SPECIAL_BOSS_MIN_PLAYTIME_SECS` / `SPECIAL_BOSS_COOLDOWN_SECS` in `useJourneyStore.js` | `> 25 s` playtime and `> 12 s` since last special boss |
 | Special boss risk | `tick()` in `useJourneyStore.js` | not beaten within `SPECIAL_BOSS_DURATION_MS` (60 s) → escapes, −1 life (Shield blocks) |
-| Floating target spawn interval | `POWERUP_SPAWN_MIN_MS` / `POWERUP_SPAWN_JITTER_MS` in `useJourneyStore.js` (spawned by `tick()`) | `8 000 – 12 000 ms` |
+| Floating target spawn interval | `POWERUP_SPAWN_MIN_MS` / `POWERUP_SPAWN_JITTER_MS` in `useJourneyStore.js` (spawned by `tick()`) | `5 000 – 8 000 ms` |
 | Max simultaneous targets | `spawnFloatingTarget()` in `useJourneyStore.js` | `2` |
 | Target expiry | `spawnFloatingTarget()` in `useJourneyStore.js` | `6 000 ms` |
 | Inactivity penalty threshold | `INACTIVITY_PENALTY_MS` in `useJourneyStore.js` | `5 000 ms` |
 | Multiplier decay threshold | `DECAY_AFTER_MS` in `src/game/judge.js` (decided at hit time) | `1 500 ms` |
 | Boss defeat rewards | `BOSS_DEFEAT_POINTS`, `defeatBoss()` in `useJourneyStore.js` | `+50 pts, multiplier +1, tempo +1` |
-| Objective targets | `OBJECTIVES` in `useJourneyStore.js` | Power-ups 6 / Hits 60 / Bosses 4 |
+| Objective targets | `OBJECTIVES` in `useJourneyStore.js` | Power-ups 4 / Hits 40 / Bosses 3 |
 | Objective bonus | `getObjectiveBonus()` / `OBJECTIVE_BONUS_MAX` in `useJourneyStore.js` | up to `150` |
 | Special-boss goals | `PHANTOM_LORD_HITS` / `LICH_KING_STREAK` / `SOUL_REAPER_ORBS` in `useJourneyStore.js` | 8 hits on .50 / 10 in a row / 6 orbs |
 | Power-up durations | `POWERUPS` array in `useJourneyStore.js` | 10 s / 15 s, from the moment the slot is used |

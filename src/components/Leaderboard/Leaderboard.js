@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trophy, Medal, Flame, Baby, Zap, Swords, Clock } from 'lucide-react';
+import { Trophy, Medal, Flame, Sparkles, Zap, Swords, Clock } from 'lucide-react';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import useLeaderboardStore from '../../stores/useLeaderboardStore';
 import useAuthStore from '../../stores/useAuthStore';
@@ -62,8 +62,8 @@ function DailyInfo() {
 }
 
 const TABS = [
+  { key: 'weenie', label: 'Casual', icon: Sparkles, activeClass: 'bg-amber-400/10 text-amber-400 border border-amber-400/20' },
   { key: 'classic', label: 'Classic', icon: Flame, activeClass: 'bg-neon-cyan/10 text-neon-cyan border border-neon-cyan/20' },
-  { key: 'weenie', label: 'Weenie Hut Jr', icon: Baby, activeClass: 'bg-amber-400/10 text-amber-400 border border-amber-400/20' },
   { key: 'fever', label: 'Fever Legends', icon: Zap, activeClass: 'bg-red-500/10 text-red-400 border border-red-500/20' },
   { key: 'journey', label: 'Epic Journeys', icon: Swords, activeClass: 'bg-purple-500/10 text-purple-400 border border-purple-500/20' },
 ];
@@ -136,7 +136,7 @@ export default function Leaderboard({ iconsOnly = false }) {
             {!iconsOnly && (
               <>
                 <span className="hidden sm:inline truncate">{label}</span>
-                <span className="sm:hidden truncate">{key === 'journey' ? 'Journey' : key === 'fever' ? 'Fever' : key === 'weenie' ? 'Weenie' : 'Classic'}</span>
+                <span className="sm:hidden truncate">{key === 'journey' ? 'Journey' : key === 'fever' ? 'Fever' : key === 'weenie' ? 'Casual' : 'Classic'}</span>
               </>
             )}
           </button>

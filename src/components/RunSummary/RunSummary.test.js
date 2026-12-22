@@ -128,7 +128,7 @@ test('RunSummary: histogram and Share together, stacked and centred', () => {
   const box = screen.getByTestId('run-summary');
   expect(box).toHaveClass('w-full', 'flex', 'flex-col', 'items-center');
   expect(within(box).getByRole('img')).toBeInTheDocument();
-  expect(within(box).getByRole('button', { name: 'Share your Weenie Hut Jr (Extra easy) result' })).toBeInTheDocument();
+  expect(within(box).getByRole('button', { name: 'Share your Casual (Extra easy) result' })).toBeInTheDocument();
 });
 
 test('RunSummary with no presses still offers Share, without a histogram', () => {

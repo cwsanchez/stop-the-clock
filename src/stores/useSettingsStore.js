@@ -5,14 +5,15 @@ import { DEFAULT_FEVER_DIFFICULTY, normalizeFeverDifficulty } from '../game/judg
 // clearing one never touches the other.
 export const SETTINGS_KEY = 'stc:v1:settings';
 
-// Weenie Hut Jr's Countdown before the clock starts: 0–5 s in 0.5 s steps.
+// Casual's Countdown before the clock starts: 0–5 s in 0.5 s steps.
 // Stored as `weenieStartGapMs` (its pre-5e name); keep that field so saved
 // values survive.
 export const START_GAP_MAX_MS = 5000;
 export const START_GAP_STEP_MS = 500;
 
-// `muted` silences sound effects only; `musicMuted` silences the background
-// music only. They are independent so players can keep one without the other.
+// `muted` is the master mute (silences both SFX and music); `musicMuted`
+// silences background music only while keeping SFX on. Unmuting `muted`
+// restores whatever `musicMuted` preference was saved.
 export const DEFAULT_SETTINGS = Object.freeze({
   muted: false,
   musicMuted: false,

@@ -117,8 +117,8 @@ describe('Classic Mutators toggles, persistence, and locking', () => {
       blind: true,
     });
 
-    // Visible in Weenie Hut Jr (exactly 2 pills, separate default-off selection)
-    fireEvent.click(modeTab('Weenie Hut Jr'));
+    // Visible in Casual (exactly 2 pills, separate default-off selection)
+    fireEvent.click(modeTab('Casual'));
     const weenieMutators = screen.getByTestId('classic-mutators');
     expect(within(weenieMutators).getAllByRole('button')).toHaveLength(2);
     expect(screen.getByTestId('mutator-marked')).toHaveAttribute('aria-pressed', 'false');

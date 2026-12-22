@@ -15,7 +15,7 @@ const result = (over) => buildShareResult({ score: 12, entries, date: '2026-12-1
 describe('share card layout (pure)', () => {
   test('mode pill text for every mode, with the variant after a dot', () => {
     expect(modeBadgeText('Classic')).toBe('CLASSIC');
-    expect(modeBadgeText('Weenie Hut Jr (Extra easy)')).toBe('WEENIE HUT JR · EXTRA EASY');
+    expect(modeBadgeText('Casual (Extra easy)')).toBe('CASUAL · EXTRA EASY');
     expect(modeBadgeText('Fever (Easy)')).toBe('FEVER · EASY');
     expect(modeBadgeText('Journey (Normal)')).toBe('JOURNEY · NORMAL');
     expect(modeBadgeText('')).toBe('CLASSIC');
@@ -39,7 +39,7 @@ describe('share card layout (pure)', () => {
 
   test.each([
     ['classic', {}, 'CLASSIC', '#00f0ff', 'STREAK', '12'],
-    ['weenie', { extraEasy: true }, 'WEENIE HUT JR · EXTRA EASY', '#fbbf24', 'STREAK', '12'],
+    ['weenie', { extraEasy: true }, 'CASUAL · EXTRA EASY', '#fbbf24', 'STREAK', '12'],
     ['fever', { difficulty: 'easy', score: 48.25 }, 'FEVER · EASY', '#ff4400', 'SCORE', '48.3'],
     ['journey', { difficulty: 'insanity', score: 1234.56 }, 'JOURNEY · INSANITY', '#a855f7', 'SCORE', '1234.6'],
   ])('%s card: badge, accent and score', (mode, over, badge, accent, label, score) => {
@@ -52,6 +52,7 @@ describe('share card layout (pure)', () => {
     expect(card.scoreLabel).toBe(label);
     expect(card.scoreText).toBe(score);
     expect(card.footer).toBe('SAT · DEC 19 · 2026');
+    expect(card.url).toBe('localhost');
   });
 
   test('Daily Journey: gold DAILY pill, mode pill keeps its colour, clear daily date', () => {
@@ -95,7 +96,7 @@ describe('renderShareCard', () => {
     const blob = await renderShareCard(r, doc);
     expect(blob).toBeInstanceOf(Blob);
     expect(texts).toEqual(expect.arrayContaining([
-      'STOP THE CLOCK!', 'DAILY', 'JOURNEY · NORMAL', 'SAT · DEC 19 · 2026', 'SCORE', '88.4',
+      'STOP THE CLOCK!', 'DAILY', 'JOURNEY · NORMAL', 'SAT · DEC 19 · 2026', 'SCORE', '88.4', 'localhost',
     ]));
   });
 

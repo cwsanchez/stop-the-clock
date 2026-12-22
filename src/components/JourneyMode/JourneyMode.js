@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Zap } from 'lucide-react';
 import useJourneyStore, { POWERUPS, HALF_SECOND_TARGET_CS, isVeilActive } from '../../stores/useJourneyStore';
 import useGameStore from '../../stores/useGameStore';
+import useRulesPanelStore from '../../stores/useRulesPanelStore';
 import { pressHandlers } from '../../utils/pressHandlers';
 import { prefersReducedMotion } from '../../utils/motion';
 import JourneyEndScreen from './JourneyEndScreen';
@@ -94,6 +95,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
   } = useJourneyStore();
   const veiled = useJourneyStore(isVeilActive);
   const personalBest = useGameStore((s) => s.personalBest);
+  const rulesOpen = useRulesPanelStore((s) => s.open);
   const {
     shieldFlash, lifeLostFlash, escapedBoss, hitFeedback, multiplierBumps, tierSwell,
     handleStart, handleStartDaily, handleHit, handleCollectTarget, handleUsePowerUp, handleClickBossOrb, handleClickReaperOrb, handleReset,
@@ -195,7 +197,7 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
     <div
       ref={cardRef}
       data-flow-tier={journeyFlowTier}
-      className={`${CARD} min-h-[500px] overflow-hidden sm:!pt-4`}
+      className={`${CARD} min-h-[500px] ${rulesOpen ? 'overflow-visible' : 'overflow-hidden'} sm:!pt-4`}
       style={
         journeyActive && currentMultiplier >= 3
           ? { animation: 'journey-glow 1.5s ease-in-out infinite' }
@@ -253,8 +255,8 @@ export default function JourneyMode({ onSubmit, resetTimerLoop }) {
             </div>
           )}
         </div>
-        {/* pr-5 on phones keeps clear of the rules (i) button in the corner */}
-        <div className="flex flex-col items-end gap-2 min-w-0 pr-5 sm:pr-0">
+        {/* Right padding keeps clear of the rules (i) button on both mobile and desktop */}
+        <div className="flex flex-col items-end gap-2 min-w-0 pr-8 sm:pr-6">
           <MultiplierHUD multiplier={currentMultiplier} bumps={multiplierBumps} />
           <TempoHUD difficulty={difficulty} level={tempoLevel} />
           {journeyActive && <PowerUpSlots slots={powerUpSlots} onUse={handleUsePowerUp} fullNotice={slotsFullNotice} />}

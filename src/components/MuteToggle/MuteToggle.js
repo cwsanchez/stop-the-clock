@@ -6,7 +6,7 @@ import { blurAfterPointerClick } from '../../utils/motion';
 export default function MuteToggle() {
   const muted = useSettingsStore((s) => s.muted);
   const toggleMuted = useSettingsStore((s) => s.toggleMuted);
-  const label = muted ? 'Unmute sound' : 'Mute sound';
+  const label = muted ? 'Unmute all sound' : 'Mute all sound';
 
   return (
     <button
@@ -16,7 +16,7 @@ export default function MuteToggle() {
         toggleMuted();
       }}
       // The label names what the button will do, so it's not also marked
-      // aria-pressed (screen readers would read "Unmute sound, pressed").
+      // aria-pressed (screen readers would read "Unmute all sound, pressed").
       aria-label={label}
       title={label}
       className={`flex items-center justify-center p-2 rounded-lg border transition-colors ${

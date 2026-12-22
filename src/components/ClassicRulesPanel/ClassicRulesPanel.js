@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Baby } from 'lucide-react';
+import { Flame, Sparkles } from 'lucide-react';
 import RulesPanel, { RuleRow } from '../RulesPanel/RulesPanel';
 import { STOP_TOLERANCE_CS, csToSeconds } from '../../utils/formatTime';
 import { START_GAP_MAX_MS } from '../../stores/useSettingsStore';
@@ -29,21 +29,21 @@ const THEMES = {
 // ":95 to :05" for a ±5 cs window.
 const windowRange = (cs) => `:${100 - cs} to :${String(cs).padStart(2, '0')}`;
 
-// Rules for the two stop-the-clock modes (Classic and Weenie Hut Jr). The
+// Rules for the two stop-the-clock modes (Casual and Classic). The
 // hit windows match isStopSuccess() in utils/formatTime.
 export default function ClassicRulesPanel({ mode = 'classic' }) {
   const isWeenie = mode === 'weenie';
   const theme = isWeenie ? THEMES.weenie : THEMES.classic;
-  const title = isWeenie ? 'How Weenie Hut Jr Works' : 'How Classic Works';
+  const title = isWeenie ? 'How Casual Works' : 'How Classic Works';
 
   return (
-    <RulesPanel mode={mode} title={title} icon={isWeenie ? Baby : Flame} theme={theme} widthClass="w-72">
+    <RulesPanel mode={mode} title={title} icon={isWeenie ? Sparkles : Flame} theme={theme} widthClass="w-72">
       <RuleRow icon="⏱" iconClass={theme.accent}>
         Press Start, then Stop the clock when the centiseconds read <strong className={theme.strong}>:00</strong>
       </RuleRow>
       {isWeenie ? (
-        <RuleRow icon="🧽" iconClass="text-amber-400">
-          Weenie Hut Jr is forgiving: anything within <strong className="text-amber-300">±{csToSeconds(STOP_TOLERANCE_CS.weenie)}s</strong> of :00 ({windowRange(STOP_TOLERANCE_CS.weenie)}) is a hit
+        <RuleRow icon="✨" iconClass="text-amber-400">
+          Casual is forgiving: anything within <strong className="text-amber-300">±{csToSeconds(STOP_TOLERANCE_CS.weenie)}s</strong> of :00 ({windowRange(STOP_TOLERANCE_CS.weenie)}) is a hit
         </RuleRow>
       ) : (
         <RuleRow icon="🎯" iconClass="text-neon-green">
@@ -51,7 +51,7 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
         </RuleRow>
       )}
       {isWeenie && (
-        <RuleRow icon="🍼" iconClass="text-amber-400">
+        <RuleRow icon="🌿" iconClass="text-amber-400">
           <strong className="text-amber-300">Extra easy</strong> (switch it on before you start) widens that to <strong className="text-amber-300">±{csToSeconds(STOP_TOLERANCE_CS.weenieExtraEasy)}s</strong> ({windowRange(STOP_TOLERANCE_CS.weenieExtraEasy)}). Extra easy runs aren't ranked: no leaderboard, no Best
         </RuleRow>
       )}
@@ -71,7 +71,7 @@ export default function ClassicRulesPanel({ mode = 'classic' }) {
       </RuleRow>
       <RuleRow icon="🎛️" iconClass={theme.accent}>
         <strong className={theme.strong}>Mutators</strong> (combine freely between runs; unranked with separate combo bests):{' '}
-        <strong className="text-pink-300">Marked Target</strong> (rotating target per hit{isWeenie ? ', using your Weenie window' : ''}),{' '}
+        <strong className="text-pink-300">Marked Target</strong> (rotating target per hit{isWeenie ? ', using your Casual window' : ''}),{' '}
         <strong className="text-violet-300">Blind Finish</strong> (centiseconds disappear for the final {BLIND_FINISH_LEAD_CS} cs before the target and snap back on Stop)
       </RuleRow>
       <RuleRow icon="⌨️" iconClass="text-gray-500" footer footerClass={theme.footer}>

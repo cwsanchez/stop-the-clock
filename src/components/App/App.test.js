@@ -106,12 +106,13 @@ function playOneStop(ms) {
   fireEvent.click(screen.getByRole('button', { name: /^stop$/i }));
 }
 
-test('renders without Supabase configured, offline as a guest', () => {
+test('renders without Supabase configured, offline without leaderboard or Guest badge', () => {
   render(<App />);
   expect(screen.getByRole('heading', { name: /stop the clock/i })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /^start$/i })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /sign in/i })).not.toBeInTheDocument();
-  expect(screen.getAllByText(/leaderboards need supabase/i).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/leaderboards need supabase/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/^guest$/i)).not.toBeInTheDocument();
 });
 
 test('hides the sign-in hint when Supabase is not configured', () => {
@@ -173,21 +174,21 @@ test('corrupt saved progress does not break the app', () => {
 
 test('mute toggle is remembered and its label says what it will do', () => {
   const { unmount } = render(<App />);
-  const btn = screen.getByRole('button', { name: 'Mute sound' });
+  const btn = screen.getByRole('button', { name: 'Mute all sound' });
   fireEvent.click(btn);
-  expect(btn).toHaveAccessibleName('Unmute sound');
+  expect(btn).toHaveAccessibleName('Unmute all sound');
   expect(JSON.parse(localStorage.getItem('stc:v1:settings'))).toEqual({ muted: true });
   unmount();
   render(<App />);
-  const again = screen.getByRole('button', { name: 'Unmute sound' });
+  const again = screen.getByRole('button', { name: 'Unmute all sound' });
   fireEvent.click(again);
-  expect(again).toHaveAccessibleName('Mute sound');
+  expect(again).toHaveAccessibleName('Mute all sound');
   expect(JSON.parse(localStorage.getItem('stc:v1:settings'))).toEqual({ muted: false });
 });
 
 test('a clicked mode tab gives up focus so Space starts the game', () => {
   render(<App />);
-  const tab = screen.getAllByRole('button').find((b) => /weenie hut jr/i.test(b.textContent));
+  const tab = screen.getAllByRole('button').find((b) => /casual/i.test(b.textContent));
   tab.focus();
   fireEvent.click(tab, { detail: 1 }); // a mouse click
   expect(document.activeElement).not.toBe(tab);
@@ -211,8 +212,8 @@ describe('first-run rules panels', () => {
     expect(screen.getByRole('dialog', { name: 'How Classic Works' })).toBeInTheDocument();
     closePanel();
 
-    fireEvent.click(modeTab('Weenie Hut Jr'));
-    expect(screen.getByRole('dialog', { name: 'How Weenie Hut Jr Works' })).toBeInTheDocument();
+    fireEvent.click(modeTab('Casual'));
+    expect(screen.getByRole('dialog', { name: 'How Casual Works' })).toBeInTheDocument();
     closePanel();
 
     fireEvent.click(modeTab('Fever'));
@@ -232,7 +233,7 @@ describe('first-run rules panels', () => {
     unmount();
     render(<App />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    ['Weenie Hut Jr', 'Fever', 'Journey', 'Classic'].forEach((name) => {
+    ['Casual', 'Fever', 'Journey', 'Classic'].forEach((name) => {
       fireEvent.click(modeTab(name));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
