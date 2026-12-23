@@ -236,8 +236,8 @@ describe('M7: Master mute & share URL', () => {
   });
 
   test('share text and share card both include the clean game URL and Casual label', () => {
-    const customUrl = getShareUrl({ origin: 'https://stop-the-clock.vercel.app', pathname: '/' });
-    expect(customUrl).toBe('stop-the-clock.vercel.app');
+    const customUrl = getShareUrl({ origin: 'https://stop-the-clock-three.vercel.app', pathname: '/' });
+    expect(customUrl).toBe('stop-the-clock-three.vercel.app');
     expect(getShareUrl(undefined)).toBe('localhost');
     expect(getShareUrl(null)).toBe(DEFAULT_SHARE_URL);
 
@@ -246,12 +246,12 @@ describe('M7: Master mute & share URL', () => {
     });
     const text = buildShareText(res);
     expect(text).toContain('Casual — Streak 7');
-    expect(text).toContain('stop-the-clock.vercel.app');
+    expect(text).toContain('stop-the-clock-three.vercel.app');
     expect(text).not.toContain('https://');
     expect(text).not.toMatch(/weenie/i);
 
     const card = describeShareCard(res);
     expect(card.modeBadge).toBe('CASUAL');
-    expect(card.url).toBe('stop-the-clock.vercel.app');
+    expect(card.url).toBe('stop-the-clock-three.vercel.app');
   });
 });

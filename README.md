@@ -128,7 +128,7 @@ One seeded Journey run per day, the same for everyone. Open it with the **Daily 
   ⏱️ Stop the Clock! Classic — Streak 12
   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟥
   avg 3 ms late · 12 of 13 perfect
-  stop-the-clock.vercel.app
+  stop-the-clock-three.vercel.app
   ```
 
   🟩 a perfect `:00`, 🟨 a hit off `:00`, 🟥 a miss (the last 30 presses).

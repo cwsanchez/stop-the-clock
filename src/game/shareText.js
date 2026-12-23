@@ -3,7 +3,7 @@
 import { binOffsets, emojiGrid, summarizeOffsets } from './accuracy';
 
 export const SHARE_TITLE = 'Stop the Clock!';
-export const DEFAULT_SHARE_URL = 'stop-the-clock.vercel.app';
+export const DEFAULT_SHARE_URL = 'stop-the-clock-three.vercel.app';
 
 const MODE_LABELS = { classic: 'Classic', weenie: 'Casual', fever: 'Fever', journey: 'Journey' };
 
@@ -67,7 +67,7 @@ export function buildShareResult({
 //   ⏱️ Stop the Clock! Classic — Streak 12
 //   🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩🟥
 //   avg 18 ms late · 12 of 13 perfect
-//   stop-the-clock.vercel.app
+//   stop-the-clock-three.vercel.app
 // A daily run leads with "Daily 2026-12-16".
 export function buildShareText(result) {
   const head = result.dailyDate

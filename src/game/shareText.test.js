@@ -55,8 +55,8 @@ test('no presses: no grid, no accuracy line, no bins, still includes URL', () =>
 });
 
 test('getShareUrl formats origin + pathname without protocol or trailing slash, with fallback', () => {
-  expect(getShareUrl({ origin: 'https://stop-the-clock.vercel.app', pathname: '/' }))
-    .toBe('stop-the-clock.vercel.app');
+  expect(getShareUrl({ origin: 'https://stop-the-clock-three.vercel.app', pathname: '/' }))
+    .toBe('stop-the-clock-three.vercel.app');
   expect(getShareUrl({ origin: 'https://example.com', pathname: '/games/stc/' }))
     .toBe('example.com/games/stc');
   expect(getShareUrl(null)).toBe(DEFAULT_SHARE_URL);
